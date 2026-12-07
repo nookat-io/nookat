@@ -1,7 +1,8 @@
 # [LPAGE-001] Add app store badges to the landing page
 
 - **Status:** Blocked
-- **Blocked by:** no store listings exist yet (DIST-003, DIST-004, DIST-005, DIST-006)
+- **Blocked by:** no store listings exist yet (DIST-004, DIST-005, DIST-006)
+- **Related:** DIST-017
 
 ## Problem
 
@@ -12,12 +13,12 @@ Badges and links for the Mac App Store, the Microsoft Store, the Snap Store and 
 
 The landing page lives in the separate `nookat-io/nookat-io.github.io` repository.
 Its download links point only at GitHub releases, through `LATEST_RELEASE_URL` in that repository's `src/lib/github.ts`.
-Nookat has no store listing or Homebrew cask yet.
+Nookat has no store listing yet.
+The page shows `brew install --cask nookat-io/tap/nookat` for the Nookat Homebrew tap, and DIST-017 changes it to `brew install --cask nookat`.
 
 ## Scope
 
 - Add a download section with the official badge of each store where Nookat is listed, linking to its listing.
-- Show the `brew install --cask nookat` command once the cask exists.
 - Keep the GitHub release download as the default for each platform.
 - Follow each store's badge and branding guidelines, and keep the section responsive.
 
