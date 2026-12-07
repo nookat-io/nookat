@@ -36,13 +36,13 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | Release | Theme | Tasks |
 | --- | --- | --- |
-| v0.1.11 | Trust on first install | DIST-008, DIST-003, UX-004, UX-006 |
+| v0.1.11 | Trust on first install | DIST-008, UX-004, UX-006 |
 | v0.1.12 | Nookat Engine | DIST-013, ENGINE-008, DIST-004 |
 | v0.1.13 | Models | MODEL-001, PERF-004 |
 | v0.1.14 | The wedge | the wedge (new task), TECH-002 |
 | v0.1.15 | Feels finished | UX-011, UX-012, UX-013, UX-014 |
 | v0.2.0 | Launch | TECH-003, UX-002, UX-003, UX-015 |
-| v0.2.1 | The Compose loop | DIST-007, ORCHESTRATION-001, MONITOR-004 |
+| v0.2.1 | The Compose loop | DIST-007, ORCHESTRATION-001, MONITOR-004, DIST-017 |
 | v0.2.2 | Proxies and private registries | ENGINE-006, ENGINE-004, ENGINE-005 |
 | v0.2.3 | Inside a container | MONITOR-001, MONITOR-003, DEBUG-001 |
 | v0.2.4 | At a glance | MONITOR-002, VOLUME-003, TRAY-005, TRAY-002 |
@@ -89,8 +89,6 @@ Write a task for each before its release starts.
 
 - **[DIST-008](distribution/DIST-008-macos-code-signing-notarization.md)** Sign and notarize the macOS build.
   It is blocked only by the Apple Developer Program membership, so buy it before the release starts.
-- **[DIST-003](distribution/DIST-003-homebrew-cask.md)** Publish a Homebrew cask.
-  Start with the `nookat-io/homebrew-tap` tap, so `brew install --cask nookat-io/tap/nookat` works, and submit to `homebrew/cask` once the app is notarized.
 - **[UX-004](ux/UX-004-improve-engine-status-monitoring.md)** Explain why the engine is unreachable.
   A new user without Docker meets a red "Error" first, so the screen installs or starts the engine instead, as the design review in #341 found.
   Also replace the "Engine management is available on macOS only" banner on Windows with the engines Nookat works with there, as DIST-016 suggests.
@@ -109,7 +107,7 @@ It installs without network access apart from the VM image, leaves `~/.colima`, 
   It is the largest task in the roadmap, so the release carries only small tasks next to it.
   With DIST-008 done, every bundled Mach-O needs the Developer ID signature and the hardened runtime, and `limactl` keeps its virtualization entitlements.
   The #214 measurement decides whether `krunkit` is bundled with the engine.
-  Add `~/.nookat/vm`, `~/.nookat/engine` and `~/.nookat/bin` to the `zap` stanza of the DIST-003 cask.
+  The cask in `nookat-io/homebrew-tap` already zaps all of `~/.nookat`, so make its `zap` stop the engine VM first, and give it a `sha256` per architecture if the DMG splits.
 - **[ENGINE-008](engine/ENGINE-008-docker-engine-restart-functionality.md)** Restart the engine.
   It is small, and the engine settings in v0.2.2 offer it after every change.
 - **[DIST-004](distribution/DIST-004-app-store-packaging-submission-macos.md)** Package and submit to the Mac App Store.
@@ -193,6 +191,8 @@ A visitor installs Nookat with one command, and the app feels finished to someon
 - **[ORCHESTRATION-001](orchestration/ORCHESTRATION-001-docker-compose-service-management.md)** Manage Docker Compose projects.
   Answer its open question with the Compose plugin that DIST-013 bundles, so behaviour stays identical to `docker compose`.
 - **[MONITOR-004](monitor/MONITOR-004-log-aggregation-filtering.md)** Follow, tail and combine container logs, including the combined view of a Compose project.
+- **[DIST-017](distribution/DIST-017-homebrew-official-cask.md)** Move the Homebrew cask into `homebrew/cask`, so `brew install --cask nookat` works without the tap.
+  It waits on the notarization from DIST-008 and on Homebrew's notability threshold, which the launch is the likeliest to clear, and it ships on its own as soon as both are met.
 - **New: models pinned per project.**
   Decide the mechanism once the project view exists, for example Compose's top-level `models:` element.
 
@@ -264,7 +264,7 @@ A visitor installs Nookat with one command, and the app feels finished to someon
 - **[DIST-006](distribution/DIST-006-snap-craft-packaging-submission-ubuntu.md)** Package and submit to the Snap Store.
   Decide its confinement together with DIST-015, as both tasks ask.
 - **[LPAGE-001](landing-page/LPAGE-001-update-landing-page-appstore-msstore-snapstore.md)** Add app store badges to the landing page, starting with the Snap Store.
-  The `brew` command is already on the site through DIST-003, and the Microsoft Store badge follows DIST-005.
+  The `brew` command for the Nookat tap is already on the site, and the Microsoft Store badge follows DIST-005.
 
 **Decision:** whether the Models page comes to Linux, using the launch data on Linux users.
 

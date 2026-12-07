@@ -1,7 +1,7 @@
 # [DIST-013] Ship Colima inside Nookat as the built-in Nookat Engine on macOS
 
 - **Status:** Not started
-- **Related:** DIST-003, DIST-004, DIST-008, DIST-015, ENGINE-008, ENGINE-009, MODEL-001, TRAY-005, UX-004, #74
+- **Related:** DIST-004, DIST-008, DIST-015, DIST-017, ENGINE-008, ENGINE-009, MODEL-001, TRAY-005, UX-004, #74
 
 ## Problem
 
@@ -99,7 +99,8 @@ The terminal gets nothing from Nookat in return: no `docker`, no Compose and no 
   - The VM images Colima 0.10.3 cached on a development Mac are 317 MB and 342 MB.
   - Expected DMGs: about 80 MB for Apple silicon, against about 140 MB for a universal build with both engines.
 - The new engine settings are new config fields, so they need a `v3.rs` as described under Config versioning in `CLAUDE.md`.
-- The Homebrew cask from DIST-003 must `zap` `~/.nookat/vm`, `~/.nookat/engine` and `~/.nookat/bin` as well.
+- The Homebrew cask in `nookat-io/homebrew-tap` already zaps all of `~/.nookat`, so its `zap` must stop the engine VM before it deletes `~/.nookat/vm`.
+- A DMG per architecture needs `arch` and a `sha256` per architecture in that cask, and `.github/scripts/homebrew-cask.mjs` must bump both, since it refuses a cask with more than one `sha256`.
 - A bundled VM engine rules out the Mac App Store sandbox, which DIST-004 already questions.
 - Open question: an offline DMG that also bundles the VM image and starts Colima with `--disk-image`.
   Colima 0.10.3 accepts the official image there without `--force-disk-image`, but the DMG grows to about 420 MB for Apple silicon and every Nookat update downloads it again.

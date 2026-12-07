@@ -1,0 +1,92 @@
+name: '[CD] Homebrew tap'
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published release to put in the cask, like v0.1.11'
+        required: true
+        type: string
+
+concurrency:
+  group: homebrew-tap
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bump-cask:
+    runs-on: ubuntu-22.04
+    environment: homebrew-tap
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+
+      - name: Find the published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag like v0.1.11"
+            exit 1
+          fi
+
+          state=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"')
+          if [ "$state" != "false false" ]; then
+            echo "::error::$TAG is a draft or a prerelease, and the cask follows published releases only"
+            exit 1
+          fi
+
+          version="${TAG#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dmg-url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/Nookat_${version}_universal.dmg" >> "$GITHUB_OUTPUT"
+
+      - name: Hash the DMG users download
+        id: dmg
+        env:
+          DMG_URL: ${{ steps.release.outputs.dmg-url }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 5 --output "$RUNNER_TEMP/Nookat.dmg" "$DMG_URL"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/Nookat.dmg" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the tap
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nookat-io/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: homebrew-tap
+
+      - name: Update the cask
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA256: ${{ steps.dmg.outputs.sha256 }}
+        run: node .github/scripts/homebrew-cask.mjs homebrew-tap/Casks/nookat.rb "$VERSION" "$SHA256"
+
+      - name: Push the cask
+        working-directory: homebrew-tap
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "The cask is already at $VERSION"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --all --message "nookat $VERSION"
+          git push origin HEAD:main
