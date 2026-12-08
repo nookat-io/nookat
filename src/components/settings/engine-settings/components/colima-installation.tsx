@@ -1,6 +1,7 @@
+import { Download } from 'lucide-react';
 import { Button } from '../../../ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '../../../ui/card';
-import { Settings, Download, Package, Terminal } from 'lucide-react';
+import { RadioGroup } from '../../../ui/radio-group';
+import { SettingsSection } from '../../settings-section';
 import {
   BinaryInstallPlan,
   InstallationOperation,
@@ -9,10 +10,12 @@ import {
   InstallationProgress as InstallationProgressType,
 } from '../types';
 import { InstallationProgress } from './installation-progress';
-import { MethodCard } from './method-card';
+import { InstallMethodOption } from './install-method-option';
 import { Callout } from '../../../ui/callout';
 
 const BYTES_PER_MB = 1_000_000;
+
+const METHODS: InstallationMethod[] = ['homebrew', 'binary'];
 
 interface ColimaInstallationProps {
   method: InstallationMethod;
@@ -82,48 +85,48 @@ export function ColimaInstallation({
   const canInstall = !isInstalling && methodIsReady;
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Settings className="h-5 w-5" />
-            Install Colima
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <MethodCard
-              icon={Package}
-              title="Install via Homebrew"
-              description="Recommended for most users"
-              details="Uses Homebrew package manager for installation and updates"
-              isSelected={method === 'homebrew'}
-              isDisabled={homebrewAvailable === false}
-              isChecking={homebrewAvailable === null}
-              warning={
-                homebrewAvailable === false
-                  ? 'Install Homebrew first or use Binary installation method'
-                  : undefined
-              }
-              onClick={() => onMethodChange('homebrew')}
-            />
-
-            <MethodCard
-              icon={Terminal}
-              title="Binary Installation"
-              description="Direct download and install"
-              details={binaryDetails(binaryInstallPlan)}
-              isSelected={method === 'binary'}
-              isDisabled={binaryInstallPlanError !== null}
-              isChecking={
-                binaryInstallPlan === null && binaryInstallPlanError === null
-              }
-              warning={binaryInstallPlanError ?? undefined}
-              onClick={() => onMethodChange('binary')}
-            />
-          </div>
-        </CardContent>
-      </Card>
+    <SettingsSection
+      title="Install Colima"
+      description="Nookat can install Colima, a free engine that runs Docker in a small Linux VM."
+    >
+      <RadioGroup
+        aria-label="Installation method"
+        value={method}
+        onValueChange={value => {
+          const chosen = METHODS.find(candidate => candidate === value);
+          if (chosen) {
+            onMethodChange(chosen);
+          }
+        }}
+        className="grid grid-cols-2 gap-3"
+      >
+        <InstallMethodOption
+          value="homebrew"
+          title="Install via Homebrew"
+          description="Recommended for most users"
+          details="Uses Homebrew package manager for installation and updates"
+          isSelected={method === 'homebrew'}
+          isDisabled={homebrewAvailable === false}
+          isChecking={homebrewAvailable === null}
+          warning={
+            homebrewAvailable === false
+              ? 'Install Homebrew first or use Binary installation method'
+              : undefined
+          }
+        />
+        <InstallMethodOption
+          value="binary"
+          title="Binary Installation"
+          description="Direct download and install"
+          details={binaryDetails(binaryInstallPlan)}
+          isSelected={method === 'binary'}
+          isDisabled={binaryInstallPlanError !== null}
+          isChecking={
+            binaryInstallPlan === null && binaryInstallPlanError === null
+          }
+          warning={binaryInstallPlanError ?? undefined}
+        />
+      </RadioGroup>
 
       <Callout tone="info" title="What will be installed">
         {whatWillBeInstalled(method, binaryInstallPlan)}
@@ -139,15 +142,10 @@ export function ColimaInstallation({
         />
       )}
 
-      <Button
-        onClick={onInstall}
-        className="w-full"
-        size="lg"
-        disabled={!canInstall}
-      >
-        <Download className="h-4 w-4 mr-2" />
+      <Button onClick={onInstall} disabled={!canInstall}>
+        <Download className="h-4 w-4 mr-2" aria-hidden="true" />
         {isInstalling ? 'Installing...' : 'Install Colima'}
       </Button>
-    </div>
+    </SettingsSection>
   );
 }

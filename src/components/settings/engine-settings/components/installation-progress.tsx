@@ -73,7 +73,7 @@ export function InstallationProgress({
   return (
     <Card className={className}>
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-lg">
+        <CardTitle className="flex items-center gap-2">
           {getStepIcon()}
           <span className={getStepColor()}>
             {progress.step || 'Processing...'}

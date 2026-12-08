@@ -14,7 +14,7 @@ function describe(warning: ColimaPerformanceWarning, host: ColimaHost) {
     case 'FewCpus':
       return {
         title: `The engine runs on only ${cpuCores(warning.cpus)}`,
-        message: `Builds and parallel workloads run up to 3x slower than with all ${host.cpus} cores. Stop the engine, raise CPU Cores and start it again.`,
+        message: `Builds and parallel workloads run up to 3x slower than with all ${host.cpus} cores. Stop the engine, raise CPU cores and start it again.`,
       };
     case 'RosettaOff':
       return {

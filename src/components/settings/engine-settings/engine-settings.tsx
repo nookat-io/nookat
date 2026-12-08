@@ -1,22 +1,87 @@
+import { Fragment, ReactNode } from 'react';
 import { useEngineStatus } from '../../../hooks/use-engine-status';
 import { useEngineState } from '../../../hooks/use-engine-state';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '../../ui/card';
-import { Activity, Layers, RefreshCw } from 'lucide-react';
+import { Layers, RefreshCw } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { useEngineSettingsState } from './hooks';
 import { CollapsibleSection } from './collapsible-section';
 import { EngineStatusSection } from './engine-status-section';
-import { EngineConfiguration } from './components';
+import {
+  EngineActions,
+  EngineConfiguration,
+  EngineHeader,
+  EngineProgress,
+} from './components';
+import { EngineHeaderStatus } from './components/engine-header';
 import { Callout } from '../../ui/callout';
 import { LoadingSpinner } from '../../ui/loading-spinner';
-import { EngineConnection } from './types';
-import { diagnoseEngine } from '../../engine/engine-diagnosis';
+import { StatusTone } from '../../ui/status-badge';
+import { ColimaVm, EngineConnection, InstallationOperation } from './types';
+import {
+  colimaName,
+  diagnoseEngine,
+  EngineDiagnosis,
+  EngineTone,
+} from '../../engine/engine-diagnosis';
+
+const ENGINE_STATUS_TONES: Record<EngineTone, StatusTone> = {
+  ok: 'running',
+  warning: 'paused',
+  error: 'error',
+  neutral: 'stopped',
+};
+
+const OPERATION_LABELS: Record<InstallationOperation, string> = {
+  install: 'Installing',
+  start: 'Starting',
+};
+
+function engineName(
+  connection: EngineConnection,
+  managedColimaVm: ColimaVm | null
+): string {
+  if (connection.kind === 'connected') {
+    return connection.engine.name;
+  }
+  if (managedColimaVm) {
+    return colimaName(managedColimaVm.profile.name);
+  }
+  return 'Container engine';
+}
+
+function engineStatus(
+  diagnosis: EngineDiagnosis,
+  operation: InstallationOperation | 'stop' | null
+): EngineHeaderStatus {
+  if (operation === 'stop') {
+    return { tone: 'transitioning', label: 'Stopping' };
+  }
+  if (operation) {
+    return { tone: 'transitioning', label: OPERATION_LABELS[operation] };
+  }
+  return { tone: ENGINE_STATUS_TONES[diagnosis.tone], label: diagnosis.label };
+}
+
+function endpointSegments(address: string): string[] {
+  return address.match(/[^/]*\/+|[^/]+$/g) ?? [address];
+}
+
+function Endpoint({ address }: { address: string }) {
+  return (
+    <code className="font-mono text-xs break-words">
+      {endpointSegments(address).map((segment, index) => (
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {segment}
+        </Fragment>
+      ))}
+    </code>
+  );
+}
+
+const Description = ({ children }: { children: ReactNode }) => (
+  <p className="text-sm text-muted-foreground">{children}</p>
+);
 
 function ConnectionDescription({
   connection,
@@ -30,24 +95,22 @@ function ConnectionDescription({
   switch (connection.kind) {
     case 'checking':
       return (
-        <CardDescription>
-          Checking which engine Nookat is connected to
-        </CardDescription>
+        <Description>Checking which engine Nookat is connected to</Description>
       );
     case 'disconnected':
       return (
-        <CardDescription>
+        <Description>
           Nookat is not connected to an engine
           {unreachableBecause && `. ${unreachableBecause}.`}
-        </CardDescription>
+        </Description>
       );
     case 'unidentified':
       return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <CardDescription className="break-words">
+          <p className="text-sm text-muted-foreground break-words">
             Nookat could not tell which engine it is connected to:{' '}
             {connection.error}
-          </CardDescription>
+          </p>
           <Button onClick={onRetry} variant="outline" size="sm">
             <RefreshCw className="h-4 w-4 mr-2" />
             Retry
@@ -56,16 +119,10 @@ function ConnectionDescription({
       );
     case 'connected':
       return (
-        <CardDescription>
-          Nookat is connected to{' '}
-          <span className="font-medium text-foreground">
-            {connection.engine.name}
-          </span>{' '}
-          at{' '}
-          <code className="break-all font-mono text-xs">
-            {connection.engine.endpoint}
-          </code>
-        </CardDescription>
+        <Description>
+          Nookat is connected through{' '}
+          <Endpoint address={connection.engine.endpoint} />
+        </Description>
       );
   }
 }
@@ -73,10 +130,14 @@ function ConnectionDescription({
 export function EngineSettings() {
   const { isChecking, status, colimaManaged, operatingSystem } =
     useEngineStatus();
+  const diagnosis = diagnoseEngine(status, {
+    isChecking,
+    colimaManaged,
+    operatingSystem,
+  });
   const unreachableBecause =
     typeof status === 'object' && 'Unreachable' in status
-      ? diagnoseEngine(status, { isChecking, colimaManaged, operatingSystem })
-          .title
+      ? diagnosis.title
       : null;
   const { engineState } = useEngineState();
   const [state, actions] = useEngineSettingsState();
@@ -86,6 +147,7 @@ export function EngineSettings() {
     state.installationStep === 'installing' ||
     state.installationStep === 'starting-vm' ||
     state.installationStep === 'validating';
+  const isStopping = state.stopStep === 'stopping-vm';
 
   const { engineConnection } = state;
   const isColimaSupportKnown =
@@ -96,7 +158,27 @@ export function EngineSettings() {
     !engineConnection.engine.is_managed_colima
       ? engineConnection.engine
       : null;
-  const isEngineConfigOpen = state.showEngineConfig ?? !otherEngine;
+  const showsEngineConfiguration =
+    engineConnection.kind !== 'checking' && isColimaSupportKnown;
+  const reachesColimaOrNothing =
+    engineConnection.kind === 'disconnected' ||
+    (engineConnection.kind === 'connected' &&
+      engineConnection.engine.is_managed_colima);
+  const managedColimaVm =
+    showsEngineConfiguration &&
+    reachesColimaOrNothing &&
+    state.colimaSupported === true &&
+    state.colimaAvailable === true &&
+    state.colimaVmError === null
+      ? state.colimaVm
+      : null;
+  const runningOperation = otherEngine
+    ? null
+    : isStopping
+      ? 'stop'
+      : isInstalling
+        ? state.installationOperation
+        : null;
 
   if (isChecking) {
     return (
@@ -104,87 +186,111 @@ export function EngineSettings() {
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Activity className="h-5 w-5" />
-            Engine Status
-          </CardTitle>
-          <ConnectionDescription
-            connection={engineConnection}
-            unreachableBecause={unreachableBecause}
-            onRetry={actions.fetchEngineDetails}
-          />
-        </CardHeader>
-        <CardContent>
-          <EngineStatusSection
-            dockerInfo={state.dockerInfo}
-            engineState={engineState}
-          />
-        </CardContent>
-      </Card>
+  const configuration = (
+    <EngineConfiguration
+      actionsInHeader={managedColimaVm !== null}
+      colimaSupported={state.colimaSupported}
+      colimaSupportError={state.colimaSupportError}
+      onRetrySupportCheck={actions.checkColimaSupport}
+      colimaAvailable={state.colimaAvailable}
+      colimaVm={state.colimaVm}
+      colimaVmError={state.colimaVmError}
+      onRetryColimaVm={actions.fetchColimaVm}
+      changes={state.changes}
+      onChangeSetting={actions.changeSetting}
+      onStartEngine={actions.handleStartEngine}
+      isInstalling={isInstalling}
+      isEngineRunning={isEngineRunning}
+      installationOperation={state.installationOperation}
+      installationStep={state.installationStep}
+      stopStep={state.stopStep}
+      installationProgress={state.installationProgress}
+      stopProgress={state.stopProgress}
+      error={state.error}
+      onRetry={actions.handleRetry}
+      method={state.method}
+      onMethodChange={actions.setMethod}
+      homebrewAvailable={state.homebrewAvailable}
+      binaryInstallPlan={state.binaryInstallPlan}
+      binaryInstallPlanError={state.binaryInstallPlanError}
+      onInstall={actions.handleInstall}
+      onStopEngine={actions.handleStopEngine}
+      startPromptOpen={state.startPromptOpen}
+      onStartFromPrompt={actions.startEngineFromPrompt}
+      onDismissStartPrompt={actions.dismissStartPrompt}
+      isSwitchingDockerContext={state.isSwitchingDockerContext}
+      dockerContextError={state.dockerContextError}
+      onSwitchDockerToColima={actions.switchDockerToColima}
+      otherEngine={otherEngine}
+      operatingSystem={operatingSystem}
+    />
+  );
 
-      {engineConnection.kind !== 'checking' && isColimaSupportKnown && (
-        <CollapsibleSection
-          title={
-            otherEngine
-              ? `Use Colima instead of ${otherEngine.name}`
-              : 'Engine Configuration'
+  return (
+    <div className="space-y-8">
+      <div className="space-y-3">
+        <EngineHeader
+          name={engineName(engineConnection, managedColimaVm)}
+          status={engineStatus(diagnosis, runningOperation)}
+          description={
+            <ConnectionDescription
+              connection={engineConnection}
+              unreachableBecause={unreachableBecause}
+              onRetry={actions.fetchEngineDetails}
+            />
           }
-          isOpen={isEngineConfigOpen}
-          onToggle={() => actions.setShowEngineConfig(!isEngineConfigOpen)}
-        >
-          {otherEngine && (
+          actions={
+            managedColimaVm && (
+              <EngineActions
+                isEngineRunning={isEngineRunning}
+                isBusy={isInstalling || isStopping}
+                isStopping={isStopping}
+                onStartEngine={actions.handleStartEngine}
+                onStopEngine={actions.handleStopEngine}
+              />
+            )
+          }
+        />
+        {managedColimaVm && (
+          <EngineProgress
+            installationOperation={state.installationOperation}
+            installationStep={state.installationStep}
+            installationProgress={state.installationProgress}
+            stopStep={state.stopStep}
+            stopProgress={state.stopProgress}
+            error={state.error}
+            onRetry={actions.handleRetry}
+          />
+        )}
+      </div>
+
+      <EngineStatusSection
+        dockerInfo={state.dockerInfo}
+        engineState={engineState}
+      />
+
+      {showsEngineConfiguration &&
+        (otherEngine ? (
+          <CollapsibleSection
+            title={`Use Colima instead of ${otherEngine.name}`}
+            isOpen={state.showEngineConfig}
+            onToggle={() =>
+              actions.setShowEngineConfig(!state.showEngineConfig)
+            }
+          >
             <Callout
               tone="info"
               icon={Layers}
               title="Colima is a second engine"
-              className="mb-6"
             >
               Nookat uses {otherEngine.name}. Colima runs its own Linux VM next
               to it, with its own CPU, memory and disk.
             </Callout>
-          )}
-          <EngineConfiguration
-            colimaSupported={state.colimaSupported}
-            colimaSupportError={state.colimaSupportError}
-            onRetrySupportCheck={actions.checkColimaSupport}
-            colimaAvailable={state.colimaAvailable}
-            colimaVm={state.colimaVm}
-            colimaVmError={state.colimaVmError}
-            onRetryColimaVm={actions.fetchColimaVm}
-            changes={state.changes}
-            onChangeSetting={actions.changeSetting}
-            onStartEngine={actions.handleStartEngine}
-            isInstalling={isInstalling}
-            isEngineRunning={isEngineRunning}
-            installationOperation={state.installationOperation}
-            installationStep={state.installationStep}
-            stopStep={state.stopStep}
-            installationProgress={state.installationProgress}
-            stopProgress={state.stopProgress}
-            error={state.error}
-            onRetry={actions.handleRetry}
-            method={state.method}
-            onMethodChange={actions.setMethod}
-            homebrewAvailable={state.homebrewAvailable}
-            binaryInstallPlan={state.binaryInstallPlan}
-            binaryInstallPlanError={state.binaryInstallPlanError}
-            onInstall={actions.handleInstall}
-            onStopEngine={actions.handleStopEngine}
-            startPromptOpen={state.startPromptOpen}
-            onStartFromPrompt={actions.startEngineFromPrompt}
-            onDismissStartPrompt={actions.dismissStartPrompt}
-            isSwitchingDockerContext={state.isSwitchingDockerContext}
-            dockerContextError={state.dockerContextError}
-            onSwitchDockerToColima={actions.switchDockerToColima}
-            otherEngine={otherEngine}
-            operatingSystem={operatingSystem}
-          />
-        </CollapsibleSection>
-      )}
+            {configuration}
+          </CollapsibleSection>
+        ) : (
+          configuration
+        ))}
     </div>
   );
 }

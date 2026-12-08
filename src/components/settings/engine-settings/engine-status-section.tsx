@@ -1,6 +1,4 @@
-import { Separator } from '../../ui/separator';
 import { Callout } from '../../ui/callout';
-import { AlertTriangle, Cpu, Package, Info } from 'lucide-react';
 import { DockerInfo } from '../../../types/docker-info';
 import { EngineState } from '../../../types/engine-state';
 import { formatBytes } from '../../../utils/format';
@@ -8,7 +6,8 @@ import {
   containerStatistics,
   ContainerStatisticsCounts,
 } from './container-statistics';
-import { StatCard, InfoItem, SectionHeader, CapacityBar } from './components';
+import { StatCard, InfoItem } from './components';
+import { SettingsGroup, SettingsSection } from '../settings-section';
 
 interface EngineStatusSectionProps {
   dockerInfo: DockerInfo | null;
@@ -43,57 +42,46 @@ const ContainerStatistics = ({
     : dockerInfoStatistics(dockerInfo);
 
   return (
-    <div className="space-y-4">
-      <SectionHeader icon={Package} title="Container Statistics" />
-      <dl className="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <SettingsSection title="Containers">
+      <dl className="grid grid-cols-4 gap-3">
         <StatCard value={counts.running} label="Running" tone="running" />
         <StatCard value={counts.paused} label="Paused" tone="paused" />
         <StatCard value={counts.stopped} label="Stopped" tone="stopped" />
         <StatCard value={counts.images} label="Images" />
       </dl>
-    </div>
+    </SettingsSection>
   );
 };
 
 const SystemInformation = ({ dockerInfo }: { dockerInfo: DockerInfo }) => (
-  <div className="space-y-4">
-    <SectionHeader icon={Info} title="System Information" />
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      <InfoItem label="Engine Version" value={dockerInfo.version} />
-      <InfoItem label="API Version" value={dockerInfo.api_version} />
-      <InfoItem label="Storage Driver" value={dockerInfo.driver} />
-      <InfoItem label="Operating System" value={dockerInfo.operating_system} />
-      <InfoItem label="Architecture" value={dockerInfo.architecture} />
-      <InfoItem label="Kernel Version" value={dockerInfo.kernel_version} />
-    </div>
-  </div>
-);
-
-const SystemCapacity = ({ dockerInfo }: { dockerInfo: DockerInfo }) => (
-  <div className="space-y-4">
-    <SectionHeader icon={Cpu} title="System Capacity" />
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <CapacityBar
-        label="CPU Cores"
-        value={dockerInfo.ncpu ?? 'Unknown'}
-        description="Total available CPU cores"
-      />
-      <CapacityBar
-        label="Memory"
-        value={formatBytes(dockerInfo.mem_total ?? -1)}
-        description="Total available system memory"
-      />
-    </div>
-    <Callout tone="info">
-      This shows system capacity, not current utilization. Real-time resource
-      usage statistics are not available through the Docker API.
-    </Callout>
-  </div>
+  <SettingsSection title="System">
+    <SettingsGroup>
+      <dl className="grid grid-cols-4 gap-x-6 gap-y-4 p-4">
+        <InfoItem label="Engine version" value={dockerInfo.version} />
+        <InfoItem label="API version" value={dockerInfo.api_version} />
+        <InfoItem label="Storage driver" value={dockerInfo.driver} />
+        <InfoItem label="Architecture" value={dockerInfo.architecture} />
+        <InfoItem
+          label="Operating system"
+          value={dockerInfo.operating_system}
+        />
+        <InfoItem label="Kernel version" value={dockerInfo.kernel_version} />
+        <InfoItem label="CPUs" value={dockerInfo.ncpu} />
+        <InfoItem
+          label="Memory"
+          value={
+            dockerInfo.mem_total === undefined
+              ? undefined
+              : formatBytes(dockerInfo.mem_total)
+          }
+        />
+      </dl>
+    </SettingsGroup>
+  </SettingsSection>
 );
 
 const WarningsSection = ({ warnings }: { warnings: string[] }) => (
-  <div className="space-y-4">
-    <SectionHeader icon={AlertTriangle} title="Warnings" />
+  <SettingsSection title="Warnings">
     <div className="space-y-2">
       {warnings.map((warning, index) => (
         <Callout key={index} tone="warning">
@@ -101,7 +89,7 @@ const WarningsSection = ({ warnings }: { warnings: string[] }) => (
         </Callout>
       ))}
     </div>
-  </div>
+  </SettingsSection>
 );
 
 export const EngineStatusSection = ({
@@ -109,33 +97,16 @@ export const EngineStatusSection = ({
   engineState,
 }: EngineStatusSectionProps) => {
   if (!dockerInfo) {
-    return (
-      <div className="flex items-center justify-center py-8">
-        <div className="text-sm text-muted-foreground">
-          No engine information available
-        </div>
-      </div>
-    );
+    return null;
   }
 
   return (
-    <div className="space-y-6">
+    <>
       <ContainerStatistics dockerInfo={dockerInfo} engineState={engineState} />
-
-      <Separator />
-
       <SystemInformation dockerInfo={dockerInfo} />
-
-      <Separator />
-
-      <SystemCapacity dockerInfo={dockerInfo} />
-
       {dockerInfo.warnings && dockerInfo.warnings.length > 0 && (
-        <>
-          <Separator />
-          <WarningsSection warnings={dockerInfo.warnings} />
-        </>
+        <WarningsSection warnings={dockerInfo.warnings} />
       )}
-    </div>
+    </>
   );
 };

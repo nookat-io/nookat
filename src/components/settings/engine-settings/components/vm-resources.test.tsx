@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { VmResourcesCard } from './vm-resources-card';
+import { VmResources } from './vm-resources';
 import {
   ColimaPerformanceWarning,
   ColimaProfileStatus,
@@ -39,7 +39,7 @@ function colimaVm(
   };
 }
 
-function renderCard({
+function renderResources({
   vm = colimaVm('Stopped'),
   changes = {},
   isEngineRunning = false,
@@ -50,7 +50,7 @@ function renderCard({
 } = {}) {
   const onChangeSetting = vi.fn();
   render(
-    <VmResourcesCard
+    <VmResources
       vm={vm}
       changes={changes}
       onChangeSetting={onChangeSetting}
@@ -61,11 +61,11 @@ function renderCard({
   return { onChangeSetting };
 }
 
-describe('VmResourcesCard', () => {
+describe('VmResources', () => {
   it('labels every resource control, including the architecture picker', () => {
-    renderCard();
+    renderResources();
 
-    expect(screen.getByLabelText('CPU Cores')).toHaveValue(2);
+    expect(screen.getByLabelText('CPU cores')).toHaveValue(2);
     expect(screen.getByLabelText('Memory (GB)')).toHaveValue(4);
     expect(screen.getByLabelText('Disk (GB)')).toHaveValue(60);
     expect(
@@ -78,10 +78,38 @@ describe('VmResourcesCard', () => {
     ).not.toBeChecked();
   });
 
-  it('shows the values the user changed on top of the profile', () => {
-    renderCard({ changes: { cpus: 6, mount_inotify: true } });
+  it('describes each control with its limits', () => {
+    renderResources();
 
-    expect(screen.getByLabelText('CPU Cores')).toHaveValue(6);
+    expect(screen.getByLabelText('CPU cores')).toHaveAccessibleDescription(
+      'Up to 12 on this Mac'
+    );
+    expect(screen.getByLabelText('Memory (GB)')).toHaveAccessibleDescription(
+      'Up to 36 GB on this Mac'
+    );
+    expect(screen.getByLabelText('Disk (GB)')).toHaveAccessibleDescription(
+      'Can grow from 60 GB, but not shrink'
+    );
+    expect(
+      screen.getByRole('combobox', { name: 'Architecture' })
+    ).toHaveAccessibleDescription('Set when the profile was created');
+  });
+
+  it('asks for the minimum disk of a profile that does not exist yet', () => {
+    renderResources({ vm: colimaVm('Missing') });
+
+    expect(screen.getByLabelText('Disk (GB)')).toHaveAccessibleDescription(
+      'At least 20 GB'
+    );
+    expect(
+      screen.getByRole('combobox', { name: 'Architecture' })
+    ).toHaveAccessibleDescription('Fixed once the profile exists');
+  });
+
+  it('shows the values the user changed on top of the profile', () => {
+    renderResources({ changes: { cpus: 6, mount_inotify: true } });
+
+    expect(screen.getByLabelText('CPU cores')).toHaveValue(6);
     expect(screen.getByLabelText('Memory (GB)')).toHaveValue(4);
     expect(
       screen.getByRole('switch', {
@@ -92,7 +120,7 @@ describe('VmResourcesCard', () => {
 
   it('turns hot reload on through the change setter', async () => {
     const user = userEvent.setup();
-    const { onChangeSetting } = renderCard();
+    const { onChangeSetting } = renderResources();
 
     await user.click(
       screen.getByRole('switch', {
@@ -104,7 +132,7 @@ describe('VmResourcesCard', () => {
   });
 
   it('keeps the architecture of an existing profile, because Colima fixes it at creation', () => {
-    renderCard();
+    renderResources();
 
     expect(
       screen.getByRole('combobox', { name: 'Architecture' })
@@ -112,7 +140,7 @@ describe('VmResourcesCard', () => {
   });
 
   it('lets the user pick the architecture of a profile that does not exist yet', () => {
-    renderCard({ vm: colimaVm('Missing') });
+    renderResources({ vm: colimaVm('Missing') });
 
     expect(
       screen.getByRole('combobox', { name: 'Architecture' })
@@ -121,21 +149,21 @@ describe('VmResourcesCard', () => {
   });
 
   it('caps CPU cores at the cores of the Mac', () => {
-    renderCard();
+    renderResources();
 
-    expect(screen.getByLabelText('CPU Cores')).toHaveAttribute('max', '12');
+    expect(screen.getByLabelText('CPU cores')).toHaveAttribute('max', '12');
   });
 
   it('does not offer to shrink the disk of an existing profile', () => {
-    renderCard();
+    renderResources();
 
     expect(screen.getByLabelText('Disk (GB)')).toHaveAttribute('min', '60');
   });
 
   it('locks the form while the VM runs and says how to change it', () => {
-    renderCard({ vm: colimaVm('Running'), isEngineRunning: true });
+    renderResources({ vm: colimaVm('Running'), isEngineRunning: true });
 
-    expect(screen.getByLabelText('CPU Cores')).toBeDisabled();
+    expect(screen.getByLabelText('CPU cores')).toBeDisabled();
     expect(
       screen.getByRole('switch', {
         name: 'Propagate file changes (hot reload)',
@@ -147,7 +175,7 @@ describe('VmResourcesCard', () => {
   });
 
   it('warns about a slow VM the backend reports', () => {
-    renderCard({
+    renderResources({
       vm: colimaVm('Running', [
         { kind: 'FewCpus', cpus: 2 },
         { kind: 'RosettaOff' },
@@ -163,7 +191,7 @@ describe('VmResourcesCard', () => {
   });
 
   it('names a single CPU core in the singular', () => {
-    renderCard({
+    renderResources({
       vm: colimaVm('Running', [{ kind: 'FewCpus', cpus: 1 }]),
       isEngineRunning: true,
     });

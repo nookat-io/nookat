@@ -163,7 +163,7 @@ function setup(detail: string): EngineDiagnosis {
   };
 }
 
-function colimaName(profile: string): string {
+export function colimaName(profile: string): string {
   return profile === 'default' ? 'Colima' : `Colima (${profile})`;
 }
 

@@ -62,7 +62,7 @@ export interface EngineSettingsState {
   error: string | null;
   dockerInfo: DockerInfo | null;
   engineConnection: EngineConnection;
-  showEngineConfig: boolean | null;
+  showEngineConfig: boolean;
   binaryInstallPlan: BinaryInstallPlan | null;
   binaryInstallPlanError: string | null;
   startPromptOpen: boolean;
@@ -131,9 +131,7 @@ export function useEngineSettingsState(): [
     kind: 'checking',
   });
   const latestEngineDetailsRequest = useRef(0);
-  const [showEngineConfig, setShowEngineConfig] = useState<boolean | null>(
-    null
-  );
+  const [showEngineConfig, setShowEngineConfig] = useState(false);
   const { status: engineStatus } = useEngineStatus();
   const engineAnswers =
     typeof engineStatus === 'object' && 'Running' in engineStatus;
