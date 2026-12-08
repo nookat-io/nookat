@@ -50,7 +50,7 @@ it('describes deleting an image in use with valid HTML', async () => {
   );
 
   const row = screen.getByRole('row', { name: /web/ });
-  await user.click(within(row).getByRole('button'));
+  await user.click(within(row).getByRole('button', { name: 'Image actions' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
 
   const dialog = screen.getByRole('dialog', { name: 'Confirm Delete Image' });
@@ -66,4 +66,27 @@ it('describes deleting an image in use with valid HTML', async () => {
   );
   expect(dialog.querySelectorAll('p div, p p')).toHaveLength(0);
   expect(consoleError).not.toHaveBeenCalled();
+});
+
+it('gives the focus back to the row menu when the delete dialog closes', async () => {
+  const user = userEvent.setup();
+  render(
+    <ImagesTable
+      selectedImages={[]}
+      onSelectionChange={() => {}}
+      images={[webImage]}
+      emptyState={null}
+    />
+  );
+
+  const menu = within(screen.getByRole('row', { name: /web/ })).getByRole(
+    'button',
+    { name: 'Image actions' }
+  );
+  await user.click(menu);
+  await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+  await user.keyboard('{Escape}');
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(menu).toHaveFocus();
 });

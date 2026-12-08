@@ -9,13 +9,7 @@ import {
 import { Checkbox } from '../ui/checkbox';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { Trash2, MoreHorizontal, AlertTriangle } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../ui/dropdown-menu';
+import { AlertTriangle } from 'lucide-react';
 import { RelativeTime } from '../ui/relative-time';
 import { Image } from './image-types';
 import { imageName } from './image-prune';
@@ -24,6 +18,8 @@ import { SkeletonCell, TableSkeletonRows } from '../ui/table-skeleton';
 import { ErrorDisplay } from '../ui/error-display';
 import { SortableTableHeader } from '../ui/sortable-table-header';
 import { useTableSort } from '../../hooks/use-table-sort';
+import { useReturnFocus } from '../../hooks/use-return-focus';
+import { ImageRowActions } from './image-row-actions';
 import { ReactNode, useState } from 'react';
 import { ImageActionService } from './image-actions-service';
 import {
@@ -77,6 +73,8 @@ export function ImagesTable({
   const [deletingImageId, setDeletingImageId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [imageToDelete, setImageToDelete] = useState<Image | null>(null);
+  const [setMenuTrigger, returnFocusToMenu] =
+    useReturnFocus<HTMLButtonElement>();
 
   const otherTagsOfImageToDelete = imageToDelete
     ? allImages.filter(
@@ -104,7 +102,11 @@ export function ImagesTable({
     }
   };
 
-  const handleDeleteImage = (image: Image) => {
+  const handleDeleteImage = (
+    image: Image,
+    imageMenuTrigger: HTMLButtonElement | null
+  ) => {
+    setMenuTrigger(imageMenuTrigger);
     setImageToDelete(image);
     setDeleteDialogOpen(true);
   };
@@ -202,23 +204,10 @@ export function ImagesTable({
           </Badge>
         </TableCell>
         <TableCell>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                className="text-destructive"
-                onClick={() => handleDeleteImage(image)}
-                disabled={deletingImageId === image.id}
-              >
-                <Trash2 className="mr-2 h-4 w-4" />
-                {deletingImageId === image.id ? 'Deleting...' : 'Delete'}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ImageRowActions
+            isDeleting={deletingImageId === image.id}
+            onDelete={menuTrigger => handleDeleteImage(image, menuTrigger)}
+          />
         </TableCell>
       </TableRow>
     ));
@@ -285,7 +274,7 @@ export function ImagesTable({
       </div>
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={returnFocusToMenu}>
           <DialogHeader>
             <DialogTitle>
               {removesOnlyTag ? 'Confirm Remove Tag' : 'Confirm Delete Image'}
