@@ -5,7 +5,6 @@ import {
   TelemetrySettings,
   StartupSettings,
   Theme,
-  Language,
 } from '../types/config';
 import { errorMessage } from '../utils/error-message';
 
@@ -36,11 +35,6 @@ export function useConfig() {
 
   const updateTheme = useCallback(
     (theme: Theme) => configService.updateTheme(theme),
-    [configService]
-  );
-
-  const updateLanguage = useCallback(
-    (language: Language) => configService.updateLanguage(language),
     [configService]
   );
 
@@ -84,7 +78,6 @@ export function useConfig() {
     loading,
     error,
     updateTheme,
-    updateLanguage,
     updateTelemetrySettings,
     updateStartupSettings,
     updateSidebarCollapsed,
