@@ -10,6 +10,10 @@ const snapshot = (containers: Container[], images: Image[]): EngineState => ({
   volumes: {},
   networks: {},
   engine_status: { Running: 'Docker' },
+  engine_timeline: {
+    status_since: '2026-01-01T00:00:00Z',
+    last_reachable_at: '2026-01-01T00:00:00Z',
+  },
   version: 1,
   last_updated: '2026-11-25T00:00:00Z',
 });

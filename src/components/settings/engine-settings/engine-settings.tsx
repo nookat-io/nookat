@@ -15,12 +15,15 @@ import { EngineStatusSection } from './engine-status-section';
 import { EngineConfiguration, InfoBanner } from './components';
 import { LoadingSpinner } from '../../ui/loading-spinner';
 import { EngineConnection } from './types';
+import { diagnoseEngine } from '../../engine/engine-diagnosis';
 
 function ConnectionDescription({
   connection,
+  unreachableBecause,
   onRetry,
 }: {
   connection: EngineConnection;
+  unreachableBecause: string | null;
   onRetry: () => void;
 }) {
   switch (connection.kind) {
@@ -32,7 +35,10 @@ function ConnectionDescription({
       );
     case 'disconnected':
       return (
-        <CardDescription>Nookat is not connected to an engine</CardDescription>
+        <CardDescription>
+          Nookat is not connected to an engine
+          {unreachableBecause && `. ${unreachableBecause}.`}
+        </CardDescription>
       );
     case 'unidentified':
       return (
@@ -64,7 +70,13 @@ function ConnectionDescription({
 }
 
 export function EngineSettings() {
-  const { isChecking } = useEngineStatus();
+  const { isChecking, status, colimaManaged, operatingSystem } =
+    useEngineStatus();
+  const unreachableBecause =
+    typeof status === 'object' && 'Unreachable' in status
+      ? diagnoseEngine(status, { isChecking, colimaManaged, operatingSystem })
+          .title
+      : null;
   const { engineState } = useEngineState();
   const [state, actions] = useEngineSettingsState();
 
@@ -101,6 +113,7 @@ export function EngineSettings() {
           </CardTitle>
           <ConnectionDescription
             connection={engineConnection}
+            unreachableBecause={unreachableBecause}
             onRetry={actions.fetchEngineDetails}
           />
         </CardHeader>
@@ -164,6 +177,7 @@ export function EngineSettings() {
             dockerContextError={state.dockerContextError}
             onSwitchDockerToColima={actions.switchDockerToColima}
             otherEngine={otherEngine}
+            operatingSystem={operatingSystem}
           />
         </CollapsibleSection>
       )}

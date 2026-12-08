@@ -21,7 +21,7 @@ import VolumesPage from './pages/VolumesPage';
 import SettingsPage from './pages/SettingsPage';
 import { usePageAnalytics } from './hooks/use-analytics';
 import { useUnreadableConfigNotice } from './hooks/use-unreadable-config-notice';
-import EngineErrorGate from './components/ui/engine-error';
+import { EngineGate } from './components/engine';
 function AppContent() {
   const { loading } = useThemeContext();
 
@@ -43,33 +43,33 @@ function AppContent() {
               <Route
                 path="/"
                 element={
-                  <EngineErrorGate>
+                  <EngineGate>
                     <ContainersPage />
-                  </EngineErrorGate>
+                  </EngineGate>
                 }
               />
               <Route
                 path="/images"
                 element={
-                  <EngineErrorGate>
+                  <EngineGate>
                     <ImagesPage />
-                  </EngineErrorGate>
+                  </EngineGate>
                 }
               />
               <Route
                 path="/networks"
                 element={
-                  <EngineErrorGate>
+                  <EngineGate>
                     <NetworksPage />
-                  </EngineErrorGate>
+                  </EngineGate>
                 }
               />
               <Route
                 path="/volumes"
                 element={
-                  <EngineErrorGate>
+                  <EngineGate>
                     <VolumesPage />
-                  </EngineErrorGate>
+                  </EngineGate>
                 }
               />
               <Route path="/settings" element={<SettingsPage />} />

@@ -9,7 +9,11 @@ import {
 import { invoke } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { EngineState } from '../types/engine-state';
-import { EngineStatus } from '../types/engine-status';
+import {
+  EngineStatus,
+  EngineTimeline,
+  OperatingSystem,
+} from '../types/engine-status';
 import { Container } from '../components/containers/container-types';
 import { Image } from '../components/images/image-types';
 import { Volume } from '../components/volumes/volume-types';
@@ -19,6 +23,9 @@ interface EngineContext {
   status: EngineStatus;
   refetch: () => Promise<void>;
   isChecking: boolean;
+  colimaManaged: boolean | null;
+  operatingSystem: OperatingSystem | null;
+  timeline: EngineTimeline | null;
 
   engineState: EngineState | null;
   isLoading: boolean;
@@ -52,8 +59,14 @@ function isEngineStatus(value: unknown): value is EngineStatus {
   return (
     typeof value === 'object' &&
     value !== null &&
-    ('Installed' in value || 'Running' in value)
+    ('Running' in value || 'Unreachable' in value)
   );
+}
+
+const OPERATING_SYSTEMS: OperatingSystem[] = ['macos', 'windows', 'linux'];
+
+function isOperatingSystem(value: unknown): value is OperatingSystem {
+  return OPERATING_SYSTEMS.some(os => os === value);
 }
 
 async function readEngineStatus(): Promise<EngineStatus> {
@@ -68,6 +81,9 @@ async function readEngineStatus(): Promise<EngineStatus> {
 export function EngineProvider({ children }: EngineProviderProps) {
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('Unknown');
   const [isChecking, setIsChecking] = useState(true);
+  const [colimaManaged, setColimaManaged] = useState<boolean | null>(null);
+  const [operatingSystem, setOperatingSystem] =
+    useState<OperatingSystem | null>(null);
 
   const [engineState, setEngineState] = useState<EngineState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -155,6 +171,25 @@ export function EngineProvider({ children }: EngineProviderProps) {
     return () => {
       cancelled = true;
       unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    invoke<boolean>('is_colima_supported').then(
+      supported => {
+        if (!cancelled) setColimaManaged(supported);
+      },
+      err => console.warn('Could not tell whether Nookat manages Colima:', err)
+    );
+    invoke<unknown>('operating_system').then(
+      os => {
+        if (!cancelled && isOperatingSystem(os)) setOperatingSystem(os);
+      },
+      err => console.warn('Could not read the operating system:', err)
+    );
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -290,6 +325,9 @@ export function EngineProvider({ children }: EngineProviderProps) {
     status: engineStatus,
     refetch: manualRefresh,
     isChecking,
+    colimaManaged,
+    operatingSystem,
+    timeline: engineState?.engine_timeline ?? null,
 
     engineState,
     isLoading,

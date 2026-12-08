@@ -16,3 +16,15 @@ export function formatBytes(bytes: number): string {
 
   return `${parseFloat(value.toFixed(1))} ${BYTE_UNITS[unitIndex]}`;
 }
+
+export function formatMoment(moment: Date, now: Date, locale?: string): string {
+  const time = moment.toLocaleTimeString(locale, { timeStyle: 'short' });
+  if (moment.toDateString() === now.toDateString()) {
+    return time;
+  }
+  const day = moment.toLocaleDateString(locale, {
+    day: 'numeric',
+    month: 'short',
+  });
+  return `${day}, ${time}`;
+}

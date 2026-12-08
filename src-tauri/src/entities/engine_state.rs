@@ -1,4 +1,4 @@
-use crate::entities::{Container, EngineStatus, Image, Network, Volume};
+use crate::entities::{Container, EngineStatus, EngineTimeline, Image, Network, Volume};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -10,6 +10,7 @@ pub struct EngineState {
     pub volumes: HashMap<String, Volume>,
     pub networks: HashMap<String, Network>,
     pub engine_status: EngineStatus,
+    pub engine_timeline: EngineTimeline,
     pub version: u64,
     pub last_updated: DateTime<Utc>,
 }

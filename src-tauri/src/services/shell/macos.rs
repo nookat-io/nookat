@@ -302,6 +302,17 @@ pub async fn colima_profile_status(
 }
 
 #[instrument(skip_all, err)]
+pub async fn installed_colima_profile_status(
+    app: &AppHandle,
+    profile: &str,
+) -> Result<Option<ColimaProfileStatus>, String> {
+    if !is_command_available(app, "colima").await? {
+        return Ok(None);
+    }
+    colima_profile_status(app, profile).await.map(Some)
+}
+
+#[instrument(skip_all, err)]
 pub async fn read_colima_host(app: &AppHandle) -> Result<ColimaHost, String> {
     let output = app
         .shell()

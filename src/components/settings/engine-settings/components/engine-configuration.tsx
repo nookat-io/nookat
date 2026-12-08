@@ -19,6 +19,21 @@ import { VmResourcesCard } from './vm-resources-card';
 import { EngineActionsCard } from './engine-actions-card';
 import { StartEnginePrompt } from './start-engine-prompt';
 import { LoadingSpinner } from '../../../ui/loading-spinner';
+import { OperatingSystem } from '../../../../types/engine-status';
+
+const MANAGED_ON_MACOS_ONLY =
+  'Installing and running Colima from Nookat is available on macOS only for now.';
+
+function enginesNookatUses(operatingSystem: OperatingSystem | null): string {
+  switch (operatingSystem) {
+    case 'windows':
+      return 'Nookat connects to the engine you run yourself, such as Docker Desktop, Rancher Desktop or Podman Desktop with Docker compatibility turned on. It finds the engine through DOCKER_HOST, your Docker context or the default Docker pipe, so start, stop and configure it in that app.';
+    case 'linux':
+      return 'Nookat connects to the engine you run yourself, such as Docker Engine, Docker Desktop or Rancher Desktop. It finds the engine through DOCKER_HOST, your Docker context or /var/run/docker.sock, so start, stop and configure it with the tool you installed it with.';
+    default:
+      return 'Nookat connects to the engine you run yourself, through DOCKER_HOST, your Docker context or the default Docker socket.';
+  }
+}
 
 interface EngineConfigurationProps {
   colimaSupported: boolean | null;
@@ -54,6 +69,7 @@ interface EngineConfigurationProps {
   dockerContextError: string | null;
   onSwitchDockerToColima: () => void;
   otherEngine: ConnectedEngine | null;
+  operatingSystem: OperatingSystem | null;
 }
 
 export function EngineConfiguration({
@@ -90,13 +106,14 @@ export function EngineConfiguration({
   dockerContextError,
   onSwitchDockerToColima,
   otherEngine,
+  operatingSystem,
 }: EngineConfigurationProps) {
   if (colimaSupported === false) {
     return (
       <InfoBanner
         icon={Info}
-        title="Engine management is available on macOS only"
-        message="Nookat installs and runs the Colima engine on macOS. On this platform it connects to the Docker daemon already running on your machine - start, stop and configure that daemon with the tool you installed it with."
+        title="Nookat uses the engine you run"
+        message={`${enginesNookatUses(operatingSystem)} ${MANAGED_ON_MACOS_ONLY}`}
       />
     );
   }

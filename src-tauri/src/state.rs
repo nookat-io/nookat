@@ -1,5 +1,6 @@
-use crate::entities::Engine;
+use crate::entities::{Engine, EngineStatusHistory, EngineTimeline};
 use crate::services::engine;
+use chrono::Utc;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
@@ -11,6 +12,7 @@ const ENGINE_CONNECTED_EVENT: &str = "engine-connected";
 #[derive(Clone)]
 pub struct SharedEngineState {
     engine: Arc<Mutex<Option<Arc<Engine>>>>,
+    status_history: Arc<std::sync::Mutex<EngineStatusHistory>>,
     connection_forgotten: Arc<Notify>,
     app_handle: Arc<AppHandle>,
 }
@@ -19,6 +21,9 @@ impl SharedEngineState {
     pub fn new(app_handle: AppHandle) -> Self {
         Self {
             engine: Arc::new(Mutex::new(None)),
+            status_history: Arc::new(std::sync::Mutex::new(EngineStatusHistory::starting_at(
+                Utc::now(),
+            ))),
             connection_forgotten: Arc::new(Notify::new()),
             app_handle: Arc::new(app_handle),
         }
@@ -30,6 +35,7 @@ impl SharedEngineState {
 
         if let Some(engine) = running(&*self.engine.lock().await) {
             debug!("Engine exists and is running, returning existing instance");
+            self.record_status_of(&engine);
             return Ok(engine);
         }
 
@@ -39,11 +45,13 @@ impl SharedEngineState {
         let mut cached_engine = self.engine.lock().await;
         if let Some(engine) = running(&cached_engine) {
             debug!("Another task created engine while we were waiting, using existing instance");
+            self.record_status_of(&engine);
             return Ok(engine);
         }
 
         debug!("Caching newly created engine instance");
         *cached_engine = Some(new_engine.clone());
+        self.record_status_of(&new_engine);
         drop(cached_engine);
 
         if new_engine.is_running() {
@@ -51,6 +59,21 @@ impl SharedEngineState {
         }
 
         Ok(new_engine)
+    }
+
+    pub fn engine_timeline(&self) -> EngineTimeline {
+        self.status_history().timeline()
+    }
+
+    fn record_status_of(&self, engine: &Engine) {
+        self.status_history()
+            .record(&engine.engine_status, Utc::now());
+    }
+
+    fn status_history(&self) -> std::sync::MutexGuard<'_, EngineStatusHistory> {
+        self.status_history
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn announce_connection(&self) {

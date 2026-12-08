@@ -75,13 +75,19 @@ pub async fn is_docker_command_available(app: &AppHandle) -> Result<bool, String
         output_str.to_lowercase().contains("version")
     }
 
-    let output = app
+    let output = match app
         .shell()
         .command("docker")
         .args(["--version"])
         .output()
         .await
-        .map_err(|e| format!("Failed to check Docker version: {}", e))?;
+    {
+        Ok(output) => output,
+        Err(e) => {
+            debug!("Docker not available on Linux: {}", e);
+            return Ok(false);
+        }
+    };
 
     let output_str = String::from_utf8_lossy(&output.stdout);
     debug!("Docker command is available, output: {}", output_str);

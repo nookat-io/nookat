@@ -124,3 +124,9 @@ pub fn is_colima_supported() -> bool {
     debug!("Colima supported on this platform: {}", COLIMA_MANAGED);
     COLIMA_MANAGED
 }
+
+#[tauri::command]
+#[instrument(skip_all)]
+pub fn operating_system() -> &'static str {
+    std::env::consts::OS
+}
