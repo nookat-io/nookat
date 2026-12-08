@@ -14,6 +14,7 @@ What works:
 - The primitives in `src/components/ui/` are built on Radix, which handles focus and keyboard use in dialogs, menus and selects.
 - The container creation wizard ties labels and errors to its fields through `src/components/containers/create/field-aria.ts`.
 - The engine screen in `src/components/engine/engine-screen.tsx` announces why the engine is unreachable through an `aria-live="polite"` region, and the engine status in the header is a `role="status"` region.
+- The error screens in `src/components/errors/` move focus to their heading, and the placeholder rows in the list tables announce what is loading and pulse only when the system allows motion (`src/components/ui/table-skeleton.tsx`).
 
 Gaps:
 

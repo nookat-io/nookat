@@ -1,7 +1,7 @@
 # [PERF-004] Show progress for long operations and let users cancel them
 
 - **Status:** Partially done
-- **Related:** UX-006, PERF-008
+- **Related:** PERF-008
 
 ## Problem
 
@@ -34,7 +34,7 @@ During that time users see only a spinner, cannot tell whether anything is happe
 
 ## Notes
 
-- This task took over the progress parts of UX-006.
+- Loading the lists is covered: the tables show placeholder rows until the first engine snapshot arrives (`src/components/ui/table-skeleton.tsx`).
 - Per-item results of bulk actions come from the rework in PERF-008.
 - Dropping the pull stream stops the pull in the engine as well.
   Checked against OrbStack 29.4 on 2026-11-19: after a cancel 6 s into a pull of `golang:1.25-bookworm`, the image did not appear within 90 s, while the full pull takes about 40 s at that speed.
