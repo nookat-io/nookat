@@ -6,22 +6,22 @@
 ## Problem
 
 Nookat is English only.
-Users who prefer another language cannot switch, even though Settings already has a language picker.
+Users who prefer another language cannot switch.
 
 ## Current state
 
 - The config stores a language: `Language` with English (`en`) and Russian (`ru`) in `src-tauri/src/entities/config/i18n.rs` and `src/types/config.ts`.
 - `get_language` and `update_language` are registered in `src-tauri/src/lib.rs`.
-- The picker in `src/components/settings/general-settings.tsx` offers English only.
-- After a change it says to restart the app, but nothing applies the saved language to the UI, before or after a restart.
+- Settings shows no language picker, because English is the only language; the frontend has no call to `update_language` either.
+- Nothing applies the saved language to the UI.
 - No i18n library is in `package.json`, and every UI string is hardcoded in the components.
 
 ## Scope
 
 - Pick an i18n library and load translations based on the saved language.
 - Move the UI strings into translation files, page by page.
-- Switch the language without a restart, and remove the restart message.
-- Add Russian, the second language the config already knows, and offer it in the picker once it is complete.
+- Add Russian, the second language the config already knows, once it is complete.
+- Add a Language row to the first section of the General tab in Settings when a second language is complete, and switch the language without a restart.
 - Fail a check when a key exists in English but is missing in another language.
 
 ## Notes

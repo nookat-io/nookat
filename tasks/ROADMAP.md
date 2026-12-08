@@ -40,7 +40,7 @@ Before the launch, the first install has to work without friction, and Nookat ne
 | v0.1.12 | Nookat Engine | DIST-013, ENGINE-008, DIST-004 |
 | v0.1.13 | Models | MODEL-001, PERF-004 |
 | v0.1.14 | The wedge | the wedge (new task), TECH-002 |
-| v0.1.15 | Feels finished | UX-011, UX-013, UX-014 |
+| v0.1.15 | Feels finished | UX-011, UX-013 |
 | v0.2.0 | Launch | TECH-003, UX-002, UX-003, UX-015 |
 | v0.2.1 | The Compose loop | DIST-007, ORCHESTRATION-001, MONITOR-004, DIST-017 |
 | v0.2.2 | Proxies and private registries | ENGINE-006, ENGINE-004, ENGINE-005 |
@@ -141,13 +141,12 @@ It installs without network access apart from the VM image, leaves `~/.colima`, 
 
 ## v0.1.15 - Feels finished
 
-**Outcome:** Nookat asks before it destroys data, a list page shows a working session's worth of rows, and Settings reads at a glance.
+**Outcome:** Nookat asks before it destroys data, and a list page shows a working session's worth of rows.
 The design review in #341 found these gaps and chose to keep the current layout.
 
 - **[UX-011](ux/UX-011-confirm-destructive-actions.md)** Confirm every action that destroys data or a running container.
   Its one-click deletes of volumes and running containers were fixed on their own; the confirmation for several stopped containers, the shared confirm component and the menu order land here.
 - **[UX-013](ux/UX-013-dense-list-pages.md)** Make the list pages dense enough for a working session.
-- **[UX-014](ux/UX-014-settings-layout.md)** Rework the Settings layout into clear groups.
 
 ## v0.2.0 - Launch
 
