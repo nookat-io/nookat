@@ -20,8 +20,9 @@ export function NetworkHeader({
         <div className="flex flex-col items-start justify-start">
           <h1 className="text-3xl font-bold bg-clip-text">Networks</h1>
           <p className="text-muted-foreground mt-2">
-            Manage your networks and container connectivity - {totalNetworks}{' '}
-            network{totalNetworks !== 1 && 's'} found
+            Manage your networks and container connectivity
+            {totalNetworks > 0 &&
+              ` - ${totalNetworks} network${totalNetworks !== 1 ? 's' : ''} found`}
           </p>
         </div>
         <div className="flex items-start">
