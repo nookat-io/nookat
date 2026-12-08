@@ -18,6 +18,7 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   onCancel?: () => void;
   confirmDisabled?: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function ConfirmDialog({
@@ -30,9 +31,10 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   confirmDisabled = false,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) {
   return (
-    <DialogContent>
+    <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         {description ? (

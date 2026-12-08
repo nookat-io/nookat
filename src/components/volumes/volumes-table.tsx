@@ -7,22 +7,14 @@ import {
   TableRow,
 } from '../ui/table';
 import { Checkbox } from '../ui/checkbox';
-import { Button } from '../ui/button';
-import { Trash2, MoreHorizontal } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../ui/dropdown-menu';
 import { Volume, VolumeScope, VolumeSizes } from './volume-types';
-import { VolumeActionService } from './volume-actions-service';
-import { ReactNode, useMemo, useState } from 'react';
+import { ReactNode, useMemo } from 'react';
 import { formatBytes } from '../../utils/format';
 import { SkeletonCell, TableSkeletonRows } from '../ui/table-skeleton';
 import { ErrorDisplay } from '../ui/error-display';
 import { SortableTableHeader } from '../ui/sortable-table-header';
 import { useTableSort } from '../../hooks/use-table-sort';
+import { VolumeRowActions } from './volume-row-actions';
 
 const SCOPE_LABELS: Record<VolumeScope, string> = {
   [VolumeScope.Empty]: '-',
@@ -70,8 +62,6 @@ export function VolumesTable({
   onRetry,
   emptyState,
 }: VolumesTableProps) {
-  const [isDeleting, setIsDeleting] = useState<string | null>(null);
-
   const volumesWithSize = useMemo(
     () =>
       volumes.map(volume => ({ ...volume, size: sizeOf(sizes, volume.name) })),
@@ -97,15 +87,6 @@ export function VolumesTable({
       onSelectionChange([...selectedVolumes, volumeName]);
     } else {
       onSelectionChange(selectedVolumes.filter(name => name !== volumeName));
-    }
-  };
-
-  const handleDeleteVolume = async (volumeName: string) => {
-    setIsDeleting(volumeName);
-    try {
-      await VolumeActionService.removeVolume(volumeName);
-    } finally {
-      setIsDeleting(null);
     }
   };
 
@@ -172,23 +153,7 @@ export function VolumesTable({
           {volume.mountpoint}
         </TableCell>
         <TableCell>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                className="text-destructive"
-                onClick={() => handleDeleteVolume(volume.name)}
-                disabled={isDeleting === volume.name}
-              >
-                <Trash2 className="mr-2 h-4 w-4" />
-                {isDeleting === volume.name ? 'Deleting...' : 'Delete'}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <VolumeRowActions name={volume.name} />
         </TableCell>
       </TableRow>
     ));

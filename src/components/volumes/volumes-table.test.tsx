@@ -1,8 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordCommands } from '../../tests/containers';
 import { VolumesTable } from './volumes-table';
 import { Volume, VolumeScope, VolumeSizes } from './volume-types';
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
 
 const volumeNamed = (name: string): Volume => ({
   name,
@@ -62,5 +66,77 @@ describe('VolumesTable sizes', () => {
 
     await user.click(screen.getByRole('columnheader', { name: 'Size' }));
     expect(volumeNamesInOrder()).toEqual(['beta', 'constructor']);
+  });
+});
+
+describe('VolumesTable row delete', () => {
+  beforeEach(() => {
+    toast.success.mockClear();
+    toast.error.mockClear();
+  });
+
+  async function chooseDelete(name: string) {
+    const user = userEvent.setup();
+    await user.click(
+      within(rowOf(name)).getByRole('button', { name: 'Volume actions' })
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    return user;
+  }
+
+  it('asks before deleting a volume and names it', async () => {
+    const sent = recordCommands({});
+    renderTable(['pgdata', 'uploads'], {});
+
+    await chooseDelete('pgdata');
+
+    const dialog = screen.getByRole('dialog', { name: 'Delete this volume?' });
+    expect(dialog).toHaveTextContent(
+      'The volume is deleted with every file in it. This cannot be undone.'
+    );
+    expect(
+      within(dialog)
+        .getAllByRole('listitem')
+        .map(item => item.textContent)
+    ).toEqual(['pgdata']);
+    expect(sent).toEqual([]);
+  });
+
+  it('keeps the volume when the delete is cancelled', async () => {
+    const sent = recordCommands({});
+    renderTable(['pgdata'], {});
+
+    const user = await chooseDelete('pgdata');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it('deletes the volume once confirmed', async () => {
+    const sent = recordCommands({ remove_volume: () => null });
+    renderTable(['pgdata', 'uploads'], {});
+
+    const user = await chooseDelete('uploads');
+    await user.click(screen.getByRole('button', { name: 'Delete Volume' }));
+
+    expect(sent).toEqual([{ cmd: 'remove_volume', args: { name: 'uploads' } }]);
+    expect(toast.success).toHaveBeenCalledWith('Deleted volume');
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    );
+  });
+
+  it('gives the focus back to the row menu when the dialog closes', async () => {
+    recordCommands({});
+    renderTable(['pgdata'], {});
+
+    const user = await chooseDelete('pgdata');
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      within(rowOf('pgdata')).getByRole('button', { name: 'Volume actions' })
+    ).toHaveFocus();
   });
 });
