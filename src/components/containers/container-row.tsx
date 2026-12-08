@@ -1,6 +1,6 @@
 import { TableCell, TableRow } from '../ui/table';
 import { Checkbox } from '../ui/checkbox';
-import { formatDistanceToNow } from 'date-fns';
+import { RelativeTime } from '../ui/relative-time';
 import { Container } from './container-types';
 import { PortMappings } from './port-mappings';
 import { ContainerStatusBadge } from './container-status-badge';
@@ -53,10 +53,12 @@ export function ContainerRow({
       <TableCell>
         {container.state && <ContainerStatusBadge state={container.state} />}
       </TableCell>
-      <TableCell className="text-muted-foreground whitespace-nowrap">
-        {container.created
-          ? `${formatDistanceToNow(new Date(container.created * 1000))} ago`
-          : '-'}
+      <TableCell className="text-muted-foreground">
+        {container.created ? (
+          <RelativeTime date={new Date(container.created * 1000)} />
+        ) : (
+          '-'
+        )}
       </TableCell>
       <TableCell className="text-muted-foreground">
         {container.ports?.length ? (

@@ -22,21 +22,6 @@ function onlyCellSpan() {
   return (cells[0] as HTMLTableCellElement).colSpan;
 }
 
-it('spans the loading row across every header column', () => {
-  render(
-    <ImagesTable
-      selectedImages={[]}
-      onSelectionChange={() => {}}
-      images={[]}
-      isLoading
-      emptyState={null}
-    />
-  );
-
-  expect(screen.getAllByRole('columnheader')).toHaveLength(7);
-  expect(onlyCellSpan()).toBe(7);
-});
-
 it('spans the error row across every header column', () => {
   render(
     <ImagesTable

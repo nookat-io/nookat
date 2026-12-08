@@ -16,11 +16,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
-import { formatDistanceToNow } from 'date-fns';
+import { RelativeTime } from '../ui/relative-time';
 import { Image } from './image-types';
 import { imageName } from './image-prune';
 import { formatBytes } from '../../utils/format';
-import { LoadingSpinner } from '../ui/loading-spinner';
+import { SkeletonCell, TableSkeletonRows } from '../ui/table-skeleton';
 import { ErrorDisplay } from '../ui/error-display';
 import { SortableTableHeader } from '../ui/sortable-table-header';
 import { useTableSort } from '../../hooks/use-table-sort';
@@ -34,6 +34,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog';
+
+const IMAGE_SKELETON: SkeletonCell[] = [
+  'checkbox',
+  'text',
+  'short-text',
+  'short-text',
+  'short-text',
+  'badge',
+  'action',
+];
 
 interface ImagesTableProps {
   selectedImages: string[];
@@ -129,13 +139,7 @@ export function ImagesTable({
   const renderTableBody = () => {
     if (isLoading) {
       return (
-        <TableRow>
-          <TableCell colSpan={7}>
-            <div className="flex items-center justify-center">
-              <LoadingSpinner message="Loading images..." size="lg" />
-            </div>
-          </TableCell>
-        </TableRow>
+        <TableSkeletonRows label="Loading images..." cells={IMAGE_SKELETON} />
       );
     }
 
@@ -179,10 +183,8 @@ export function ImagesTable({
             {image.tag ?? '<none>'}
           </div>
         </TableCell>
-        <TableCell className="text-muted-foreground whitespace-nowrap">
-          {formatDistanceToNow(new Date(image.created * 1000), {
-            addSuffix: true,
-          })}
+        <TableCell className="text-muted-foreground">
+          <RelativeTime date={new Date(image.created * 1000)} />
         </TableCell>
         <TableCell className="text-muted-foreground">
           {formatBytes(image.size)}
