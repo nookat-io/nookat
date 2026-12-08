@@ -17,16 +17,27 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
-import { formatDistanceToNow } from 'date-fns';
+import { RelativeTime } from '../ui/relative-time';
 import { Network, isSystemNetwork } from './network-types';
 import { removeNetwork } from './network-actions-service';
 import { toast } from 'sonner';
 import { ReactNode, useMemo, useState } from 'react';
-import { LoadingSpinner } from '../ui/loading-spinner';
+import { SkeletonCell, TableSkeletonRows } from '../ui/table-skeleton';
 import { ErrorDisplay } from '../ui/error-display';
 import { SortableTableHeader } from '../ui/sortable-table-header';
 import { useTableSort } from '../../hooks/use-table-sort';
 import { errorMessage } from '../../utils/error-message';
+
+const NETWORK_SKELETON: SkeletonCell[] = [
+  'checkbox',
+  'text',
+  'short-text',
+  'short-text',
+  'short-text',
+  'short-text',
+  'badge',
+  'action',
+];
 
 interface NetworksTableProps {
   selectedNetworks: string[];
@@ -104,13 +115,10 @@ export function NetworksTable({
   const renderTableBody = () => {
     if (isLoading) {
       return (
-        <TableRow>
-          <TableCell colSpan={8}>
-            <div className="flex items-center justify-center">
-              <LoadingSpinner message="Loading networks..." size="lg" />
-            </div>
-          </TableCell>
-        </TableRow>
+        <TableSkeletonRows
+          label="Loading networks..."
+          cells={NETWORK_SKELETON}
+        />
       );
     }
 
@@ -165,8 +173,8 @@ export function NetworksTable({
           <TableCell className="text-muted-foreground">
             {network.driver}
           </TableCell>
-          <TableCell className="text-muted-foreground whitespace-nowrap">
-            {createdDate ? `${formatDistanceToNow(createdDate)} ago` : '-'}
+          <TableCell className="text-muted-foreground">
+            {createdDate ? <RelativeTime date={createdDate} /> : '-'}
           </TableCell>
           <TableCell className="text-muted-foreground text-xs font-mono">
             {network.subnet || '-'}

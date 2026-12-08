@@ -13,10 +13,20 @@ import { ContainerLogsForm } from './container-logs-form';
 import { ContainerRow } from './container-row';
 import { ContainerGroupRow } from './container-group-row';
 import { formatContainerName, organizeContainers } from './container-utils';
-import { LoadingSpinner } from '../ui/loading-spinner';
+import { SkeletonCell, TableSkeletonRows } from '../ui/table-skeleton';
 import { ErrorDisplay } from '../ui/error-display';
 import { SortableTableHeader } from '../ui/sortable-table-header';
 import { useTableSort } from '../../hooks/use-table-sort';
+
+const CONTAINER_SKELETON: SkeletonCell[] = [
+  'checkbox',
+  'text',
+  'text',
+  'badge',
+  'short-text',
+  'short-text',
+  'action',
+];
 
 interface ContainersTableProps {
   selectedContainers: string[];
@@ -106,13 +116,10 @@ export function ContainersTable({
   const renderTableBody = () => {
     if (isLoading) {
       return (
-        <TableRow>
-          <TableCell colSpan={7}>
-            <div className="flex items-center justify-center">
-              <LoadingSpinner message="Loading containers..." size="lg" />
-            </div>
-          </TableCell>
-        </TableRow>
+        <TableSkeletonRows
+          label="Loading containers..."
+          cells={CONTAINER_SKELETON}
+        />
       );
     }
 

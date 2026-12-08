@@ -36,7 +36,7 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | Release | Theme | Tasks |
 | --- | --- | --- |
-| v0.1.11 | Trust on first install | DIST-008, UX-006 |
+| v0.1.11 | Trust on first install | DIST-008 |
 | v0.1.12 | Nookat Engine | DIST-013, ENGINE-008, DIST-004 |
 | v0.1.13 | Models | MODEL-001, PERF-004 |
 | v0.1.14 | The wedge | the wedge (new task), TECH-002 |
@@ -89,8 +89,6 @@ Write a task for each before its release starts.
 
 - **[DIST-008](distribution/DIST-008-macos-code-signing-notarization.md)** Sign and notarize the macOS build.
   It is blocked only by the Apple Developer Program membership, so buy it before the release starts.
-- **[UX-006](ux/UX-006-enhance-loading-states-error-handling.md)** Add an error boundary and loading skeletons.
-  A blank window is the worst first impression a new user can get.
 
 **Runs alongside:** the #214 measurement, which is the first step of MODEL-001, and the ten conversations.
 Both feed later releases and need no code.

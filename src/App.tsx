@@ -22,6 +22,8 @@ import SettingsPage from './pages/SettingsPage';
 import { usePageAnalytics } from './hooks/use-analytics';
 import { useUnreadableConfigNotice } from './hooks/use-unreadable-config-notice';
 import { EngineGate } from './components/engine';
+import { AppErrorBoundary, PageErrorBoundary } from './components/errors';
+
 function AppContent() {
   const { loading } = useThemeContext();
 
@@ -39,41 +41,43 @@ function AppContent() {
         <EngineProvider>
           <Header />
           <main className="flex-1 overflow-auto">
-            <Routes>
-              <Route
-                path="/"
-                element={
-                  <EngineGate>
-                    <ContainersPage />
-                  </EngineGate>
-                }
-              />
-              <Route
-                path="/images"
-                element={
-                  <EngineGate>
-                    <ImagesPage />
-                  </EngineGate>
-                }
-              />
-              <Route
-                path="/networks"
-                element={
-                  <EngineGate>
-                    <NetworksPage />
-                  </EngineGate>
-                }
-              />
-              <Route
-                path="/volumes"
-                element={
-                  <EngineGate>
-                    <VolumesPage />
-                  </EngineGate>
-                }
-              />
-              <Route path="/settings" element={<SettingsPage />} />
-            </Routes>
+            <PageErrorBoundary>
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <EngineGate>
+                      <ContainersPage />
+                    </EngineGate>
+                  }
+                />
+                <Route
+                  path="/images"
+                  element={
+                    <EngineGate>
+                      <ImagesPage />
+                    </EngineGate>
+                  }
+                />
+                <Route
+                  path="/networks"
+                  element={
+                    <EngineGate>
+                      <NetworksPage />
+                    </EngineGate>
+                  }
+                />
+                <Route
+                  path="/volumes"
+                  element={
+                    <EngineGate>
+                      <VolumesPage />
+                    </EngineGate>
+                  }
+                />
+                <Route path="/settings" element={<SettingsPage />} />
+              </Routes>
+            </PageErrorBoundary>
           </main>
         </EngineProvider>
       </div>
@@ -84,21 +88,23 @@ function AppContent() {
 
 function App() {
   return (
-    <AptabaseProvider
-      appKey={APTABASE_APP_KEY}
-      options={{
-        appVersion: APP_VERSION,
-        isDebug: !isAptabaseReleaseEnabled(),
-      }}
-    >
-      <SentryProvider>
-        <ThemeProvider>
-          <UpdaterProvider>
-            <AppContent />
-          </UpdaterProvider>
-        </ThemeProvider>
-      </SentryProvider>
-    </AptabaseProvider>
+    <AppErrorBoundary>
+      <AptabaseProvider
+        appKey={APTABASE_APP_KEY}
+        options={{
+          appVersion: APP_VERSION,
+          isDebug: !isAptabaseReleaseEnabled(),
+        }}
+      >
+        <SentryProvider>
+          <ThemeProvider>
+            <UpdaterProvider>
+              <AppContent />
+            </UpdaterProvider>
+          </ThemeProvider>
+        </SentryProvider>
+      </AptabaseProvider>
+    </AppErrorBoundary>
   );
 }
 

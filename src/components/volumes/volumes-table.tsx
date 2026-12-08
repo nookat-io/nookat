@@ -19,7 +19,7 @@ import { Volume, VolumeScope, VolumeSizes } from './volume-types';
 import { VolumeActionService } from './volume-actions-service';
 import { ReactNode, useMemo, useState } from 'react';
 import { formatBytes } from '../../utils/format';
-import { LoadingSpinner } from '../ui/loading-spinner';
+import { SkeletonCell, TableSkeletonRows } from '../ui/table-skeleton';
 import { ErrorDisplay } from '../ui/error-display';
 import { SortableTableHeader } from '../ui/sortable-table-header';
 import { useTableSort } from '../../hooks/use-table-sort';
@@ -38,6 +38,16 @@ const formatSize = (size?: number) =>
 
 const sizeOf = (sizes: VolumeSizes, name: string) =>
   Object.prototype.hasOwnProperty.call(sizes, name) ? sizes[name] : undefined;
+
+const VOLUME_SKELETON: SkeletonCell[] = [
+  'checkbox',
+  'text',
+  'short-text',
+  'short-text',
+  'short-text',
+  'text',
+  'action',
+];
 
 interface VolumesTableProps {
   selectedVolumes: string[];
@@ -106,13 +116,7 @@ export function VolumesTable({
   const renderTableBody = () => {
     if (isLoading) {
       return (
-        <TableRow>
-          <TableCell colSpan={7}>
-            <div className="flex items-center justify-center">
-              <LoadingSpinner message="Loading volumes..." size="lg" />
-            </div>
-          </TableCell>
-        </TableRow>
+        <TableSkeletonRows label="Loading volumes..." cells={VOLUME_SKELETON} />
       );
     }
 
