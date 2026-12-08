@@ -26,6 +26,7 @@ export default defineConfig(async () => ({
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/tests/setup.ts'],
     restoreMocks: true,
+    css: { include: [/\/src\/index\.css\?raw$/] },
   },
 
   clearScreen: false,
