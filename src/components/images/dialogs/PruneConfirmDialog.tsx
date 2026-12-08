@@ -3,12 +3,13 @@ import { Button } from '../../ui/button';
 import { Dialog, DialogTrigger } from '../../ui/dialog';
 import { Label } from '../../ui/label';
 import { RadioGroup, RadioGroupItem } from '../../ui/radio-group';
-import { BrushCleaning, AlertTriangle } from 'lucide-react';
+import { BrushCleaning } from 'lucide-react';
 import { ConfirmDialog } from '../../common/ConfirmDialog';
 import { Command } from '../../common/list-empty-state';
 import { Image, ImagePruneScope } from '../image-types';
 import { countImages, imageName, imagesToPrune } from '../image-prune';
 import { formatBytes } from '../../../utils/format';
+import { Callout } from '../../ui/callout';
 
 interface PruneConfirmDialogProps {
   open: boolean;
@@ -153,16 +154,13 @@ export function PruneConfirmDialog({
                 <li>{chosenOption.nothingToRemove}</li>
               )}
             </ul>
-            <div className="rounded-md border border-amber-300/50 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 p-3 flex items-start gap-3">
-              <AlertTriangle className="h-4 w-4 mt-0.5" />
-              <div className="text-sm leading-relaxed">
-                <p>
-                  Tagged images you pulled can be pulled again, but images built
-                  on this machine have to be built again.
-                </p>
-                <p className="mt-1">This cannot be undone.</p>
-              </div>
-            </div>
+            <Callout tone="warning">
+              <p>
+                Tagged images you pulled can be pulled again, but images built
+                on this machine have to be built again.
+              </p>
+              <p className="mt-1">This cannot be undone.</p>
+            </Callout>
           </div>
         }
         showCancel

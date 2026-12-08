@@ -245,6 +245,38 @@ describe('ContainersTable', () => {
     expect(listedNames()).toEqual(['solo']);
   });
 
+  it('shows how many containers of a compose project run, with a breakdown on hover', () => {
+    recordCommands({});
+    renderTable([
+      aContainer('shop-web', Running, inComposeProject('shop')),
+      aContainer('shop-db', Running, inComposeProject('shop')),
+      aContainer('shop-worker', Exited, inComposeProject('shop')),
+    ]);
+
+    const group = screen.getByRole('row', { name: /shop/ });
+    expect(within(group).getByTitle('2 running, 1 exited')).toHaveTextContent(
+      '2/3 running'
+    );
+  });
+
+  it('shows the state of each container in sentence case', async () => {
+    const user = userEvent.setup();
+    recordCommands({});
+    renderTable([
+      aContainer('shop-web', Running, inComposeProject('shop')),
+      aContainer('solo', Paused),
+    ]);
+
+    await user.click(screen.getByRole('button', { name: 'Expand shop' }));
+
+    expect(
+      within(screen.getByRole('row', { name: /solo/ })).getByText('Paused')
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('row', { name: /shop-web/ })).getByText('Running')
+    ).toBeInTheDocument();
+  });
+
   it('offers Start and Delete for a stopped group and sends them for the whole group', async () => {
     const sent = recordCommands({
       bulk_start_containers: succeedsFor,

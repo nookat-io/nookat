@@ -1,7 +1,7 @@
 # [UX-014] Rework the Settings layout into clear groups
 
 - **Status:** Not started
-- **Related:** #341, UX-012, I18N-001
+- **Related:** #341, I18N-001
 
 ## Problem
 
@@ -33,5 +33,5 @@ Some elements carry no information: the VM capacity bars are always full and gre
 
 ## Notes
 
-- It builds on the tokens from UX-012.
+- It builds on the colour tokens in `src/index.css` and on `StatusBadge` and `Callout` in `src/components/ui/`.
 - The engine screen in `src/components/engine/` shows a user without a reachable engine why and what to do, and links to `/settings?tab=engine`; keep that link working when the tabs change.

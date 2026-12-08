@@ -70,7 +70,7 @@ export function KeyValueEditor({
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>
-            {keyError && <p className="text-xs text-destructive">{keyError}</p>}
+            {keyError && <p className="text-xs text-danger">{keyError}</p>}
           </div>
         );
       })}

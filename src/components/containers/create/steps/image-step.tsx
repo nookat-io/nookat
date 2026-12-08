@@ -129,7 +129,7 @@ export function ImageStep({
           </span>
         )}
       </div>
-      {imageError && <p className="text-xs text-destructive">{imageError}</p>}
+      {imageError && <p className="text-xs text-danger">{imageError}</p>}
 
       {visible.length > 0 ? (
         <ul

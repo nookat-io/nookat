@@ -200,9 +200,7 @@ export function TagSelector({
             id={MESSAGE_ID}
             className={cn(
               'text-sm mt-1',
-              message.tone === 'error'
-                ? 'text-destructive'
-                : 'text-muted-foreground'
+              message.tone === 'error' ? 'text-danger' : 'text-muted-foreground'
             )}
           >
             {message.text}

@@ -1,5 +1,5 @@
 import { Button } from '../../../ui/button';
-import { Info, AlertTriangle, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import {
   BinaryInstallPlan,
   ChangeColimaVmSetting,
@@ -13,7 +13,7 @@ import {
   ColimaEngineStopProgressType,
   StopStep,
 } from '../types';
-import { InfoBanner } from './info-banner';
+import { Callout } from '../../../ui/callout';
 import { ColimaInstallation } from './colima-installation';
 import { VmResourcesCard } from './vm-resources-card';
 import { EngineActionsCard } from './engine-actions-card';
@@ -110,23 +110,21 @@ export function EngineConfiguration({
 }: EngineConfigurationProps) {
   if (colimaSupported === false) {
     return (
-      <InfoBanner
-        icon={Info}
-        title="Nookat uses the engine you run"
-        message={`${enginesNookatUses(operatingSystem)} ${MANAGED_ON_MACOS_ONLY}`}
-      />
+      <Callout tone="info" title="Nookat uses the engine you run">
+        {enginesNookatUses(operatingSystem)} {MANAGED_ON_MACOS_ONLY}
+      </Callout>
     );
   }
 
   if (colimaSupportError) {
     return (
       <div className="space-y-3">
-        <InfoBanner
-          icon={AlertTriangle}
+        <Callout
+          tone="danger"
           title="Could not determine engine support for this platform"
-          message={colimaSupportError}
-          variant="error"
-        />
+        >
+          {colimaSupportError}
+        </Callout>
         <Button onClick={onRetrySupportCheck} variant="outline" size="sm">
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
@@ -165,12 +163,9 @@ export function EngineConfiguration({
   if (colimaVmError) {
     return (
       <div className="space-y-3">
-        <InfoBanner
-          icon={AlertTriangle}
-          title="Could not read the Colima profile"
-          message={colimaVmError}
-          variant="error"
-        />
+        <Callout tone="danger" title="Could not read the Colima profile">
+          {colimaVmError}
+        </Callout>
         <Button onClick={onRetryColimaVm} variant="outline" size="sm">
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry

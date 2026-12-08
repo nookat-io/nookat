@@ -59,7 +59,7 @@ const snapshotOfContainers = (
 });
 
 const statValue = (label: string) =>
-  screen.getByText(label).previousElementSibling?.textContent;
+  screen.getByText(label).closest('dt')?.nextElementSibling?.textContent;
 
 const APPLE_SILICON = {
   cpus: 12,

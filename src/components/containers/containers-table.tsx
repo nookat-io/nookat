@@ -198,14 +198,14 @@ export function ContainersTable({
               <SortableTableHeader
                 sortKey="image"
                 onSort={handleSort}
-                className="w-[25%]"
+                className="w-[20%]"
               >
                 Image
               </SortableTableHeader>
               <SortableTableHeader
                 sortKey="state"
                 onSort={handleSort}
-                className="w-[10%]"
+                className="w-[15%]"
               >
                 Status
               </SortableTableHeader>

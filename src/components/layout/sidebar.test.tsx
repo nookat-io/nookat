@@ -72,6 +72,26 @@ describe('Sidebar', () => {
     expect(screen.queryByText('Containers')).not.toBeInTheDocument();
   });
 
+  it('names each page link when only its icon shows, and marks the current page', async () => {
+    const { renderSidebar } = await sidebarWithSavedConfig(savedConfig(true));
+
+    renderSidebar();
+
+    await waitFor(() =>
+      expect(toggleButton()).toHaveAccessibleName('Expand sidebar')
+    );
+    expect(
+      screen.getAllByRole('link').map(link => link.getAttribute('aria-label'))
+    ).toEqual(['Containers', 'Images', 'Volumes', 'Networks', 'Settings']);
+    expect(screen.getByRole('link', { name: 'Containers' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(screen.getByRole('link', { name: 'Images' })).not.toHaveAttribute(
+      'aria-current'
+    );
+  });
+
   it('renders the saved state from its first commit once the config is loaded, so it does not animate shut on startup', async () => {
     const { renderSidebar, configService } = await sidebarWithSavedConfig(
       savedConfig(true)

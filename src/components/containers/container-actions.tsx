@@ -206,7 +206,7 @@ export function ContainerActions({
           size="sm"
           onClick={askToForceDelete}
           disabled={isLoading === 'delete'}
-          className="text-destructive hover:text-destructive"
+          className="text-danger hover:text-danger"
         >
           <Trash2 className="mr-2 h-4 w-4" />
           {isLoading === 'delete' ? 'Deleting...' : 'Force Delete'}
@@ -227,7 +227,7 @@ export function ContainerActions({
           size="sm"
           onClick={() => deleteContainers(selectedContainerData, false)}
           disabled={isLoading === 'delete'}
-          className="text-destructive hover:text-destructive"
+          className="text-danger hover:text-danger"
         >
           <Trash2 className="mr-2 h-4 w-4" />
           {isLoading === 'delete' ? 'Deleting...' : 'Delete'}

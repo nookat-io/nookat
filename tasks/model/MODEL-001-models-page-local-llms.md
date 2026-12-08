@@ -68,6 +68,7 @@ Build the page on top of `colima model`, not on a runtime of Nookat's own.
   - Does Nookat reach the runner through the `colima model` CLI only, or through Docker Model Runner's HTTP API inside the VM?
   - Models live on the VM disk (`colima start --disk`), so how should the page show and manage that space?
 - With DIST-013 the Nookat Engine would have to bundle and sign `krunkit` as well, or keep installing it separately.
+- Build the page on the colour tokens in `src/index.css`, with `StatusBadge` for a model's state and `Callout` for notices; ESLint rejects Tailwind palette classes such as `text-green-600`.
 - Out of scope for the first iteration: Linux and Windows.
   Docker Model Runner also runs on Docker Engine on Linux with CPU, CUDA, ROCm and Vulkan backends, so a follow-up can reuse the page there.
 - A rough mockup from #214, with illustrative numbers:

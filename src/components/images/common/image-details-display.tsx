@@ -70,18 +70,14 @@ export function ImageDetailsDisplay({
           <h4 className="text-sm font-medium">Selected Image Details</h4>
           {image.is_official && (
             <div className="flex items-center gap-1">
-              <Crown className="h-3 w-3 text-yellow-500" />
-              <span className="text-xs text-yellow-700 dark:text-yellow-400">
-                Official
-              </span>
+              <Crown className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground">Official</span>
             </div>
           )}
           {image.is_automated && (
             <div className="flex items-center gap-1">
-              <Zap className="h-3 w-3 text-blue-500" />
-              <span className="text-xs text-blue-700 dark:text-blue-400">
-                Automated
-              </span>
+              <Zap className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground">Automated</span>
             </div>
           )}
         </div>
@@ -110,13 +106,13 @@ export function ImageDetailsDisplay({
             </p>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-1">
-                <Star className="h-3 w-3 text-yellow-500" />
+                <Star className="h-3 w-3 text-muted-foreground" />
                 <span className="text-muted-foreground">
                   {formatNumber(image.star_count)} stars
                 </span>
               </div>
               <div className="flex items-center gap-1">
-                <Download className="h-3 w-3 text-blue-500" />
+                <Download className="h-3 w-3 text-muted-foreground" />
                 <span className="text-muted-foreground">
                   {formatNumber(image.pull_count)} pulls
                 </span>

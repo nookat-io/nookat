@@ -114,14 +114,12 @@ export function PortsStep({ form, issues, dispatch }: StepProps) {
                 {rowErrors
                   .filter(error => error !== undefined)
                   .map(error => (
-                    <p key={error} className="text-xs text-destructive">
+                    <p key={error} className="text-xs text-danger">
                       {error}
                     </p>
                   ))}
                 {rowWarning && (
-                  <p className="text-xs text-amber-600 dark:text-amber-400">
-                    {rowWarning}
-                  </p>
+                  <p className="text-xs text-warning">{rowWarning}</p>
                 )}
               </div>
             );

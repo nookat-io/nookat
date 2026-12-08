@@ -1,7 +1,8 @@
-import { CheckCircle, AlertCircle, CircleSlash } from 'lucide-react';
+import { CheckCircle, CircleSlash } from 'lucide-react';
 import { Progress } from '../../ui/progress';
 import { ProgressState } from './types';
 import { PullSummary, describePull } from './pull-summary';
+import { Callout } from '../../ui/callout';
 
 const WAITING_FOR_REGISTRY = 'Waiting for the registry';
 
@@ -25,17 +26,9 @@ export function ProgressDisplay({
 
   if (progress.error) {
     return (
-      <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
-        <div className="flex items-start space-x-2">
-          <AlertCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
-          <div className="flex-1">
-            <p className="text-sm font-medium text-destructive">Error</p>
-            <p className="text-sm text-muted-foreground mt-1">
-              {progress.error}
-            </p>
-          </div>
-        </div>
-      </div>
+      <Callout tone="danger" title="Error">
+        {progress.error}
+      </Callout>
     );
   }
 
@@ -67,7 +60,7 @@ export function ProgressDisplay({
   return (
     <div className="p-4 rounded-lg border">
       <div className="flex items-center space-x-2">
-        {progress.success && <CheckCircle className="h-4 w-4 text-green-500" />}
+        {progress.success && <CheckCircle className="h-4 w-4 text-success" />}
         {progress.cancelled && (
           <CircleSlash className="h-4 w-4 text-muted-foreground" />
         )}

@@ -12,14 +12,14 @@ interface FieldMessageProps {
 export function FieldMessage({ id, error, warning, hint }: FieldMessageProps) {
   if (error) {
     return (
-      <p id={id} className="text-xs text-destructive">
+      <p id={id} className="text-xs text-danger">
         {error}
       </p>
     );
   }
   if (warning) {
     return (
-      <p id={id} className="text-xs text-amber-600 dark:text-amber-400">
+      <p id={id} className="text-xs text-warning">
         {warning}
       </p>
     );

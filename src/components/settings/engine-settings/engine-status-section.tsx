@@ -1,4 +1,5 @@
 import { Separator } from '../../ui/separator';
+import { Callout } from '../../ui/callout';
 import { AlertTriangle, Cpu, Package, Info } from 'lucide-react';
 import { DockerInfo } from '../../../types/docker-info';
 import { EngineState } from '../../../types/engine-state';
@@ -7,13 +8,7 @@ import {
   containerStatistics,
   ContainerStatisticsCounts,
 } from './container-statistics';
-import {
-  StatCard,
-  InfoItem,
-  SectionHeader,
-  CapacityBar,
-  InfoBanner,
-} from './components';
+import { StatCard, InfoItem, SectionHeader, CapacityBar } from './components';
 
 interface EngineStatusSectionProps {
   dockerInfo: DockerInfo | null;
@@ -50,12 +45,12 @@ const ContainerStatistics = ({
   return (
     <div className="space-y-4">
       <SectionHeader icon={Package} title="Container Statistics" />
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard value={counts.running} label="Running" variant="blue" />
-        <StatCard value={counts.paused} label="Paused" variant="yellow" />
-        <StatCard value={counts.stopped} label="Stopped" variant="red" />
-        <StatCard value={counts.images} label="Images" variant="green" />
-      </div>
+      <dl className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard value={counts.running} label="Running" tone="running" />
+        <StatCard value={counts.paused} label="Paused" tone="paused" />
+        <StatCard value={counts.stopped} label="Stopped" tone="stopped" />
+        <StatCard value={counts.images} label="Images" />
+      </dl>
     </div>
   );
 };
@@ -89,31 +84,21 @@ const SystemCapacity = ({ dockerInfo }: { dockerInfo: DockerInfo }) => (
         description="Total available system memory"
       />
     </div>
-    <InfoBanner
-      icon={Info}
-      title="Note"
-      message="This shows system capacity, not current utilization. Real-time resource usage statistics are not available through the Docker API."
-      variant="info"
-    />
+    <Callout tone="info">
+      This shows system capacity, not current utilization. Real-time resource
+      usage statistics are not available through the Docker API.
+    </Callout>
   </div>
 );
 
 const WarningsSection = ({ warnings }: { warnings: string[] }) => (
   <div className="space-y-4">
-    <SectionHeader
-      icon={AlertTriangle}
-      title="Warnings"
-      className="text-amber-600 dark:text-amber-400"
-    />
+    <SectionHeader icon={AlertTriangle} title="Warnings" />
     <div className="space-y-2">
       {warnings.map((warning, index) => (
-        <InfoBanner
-          key={index}
-          icon={AlertTriangle}
-          title="Warning"
-          message={warning}
-          variant="warning"
-        />
+        <Callout key={index} tone="warning">
+          {warning.replace(/^WARNING:\s*/i, '')}
+        </Callout>
       ))}
     </div>
   </div>

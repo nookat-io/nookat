@@ -31,7 +31,7 @@ export function PruneResultsDialog({
         <DialogHeader>
           <DialogTitle>Prune Results</DialogTitle>
           {result && removedImages.length > 0 ? (
-            <DialogDescription className="flex items-center gap-2 text-green-700 dark:text-green-300">
+            <DialogDescription className="flex items-center gap-2 text-success">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               <span>Prune completed successfully</span>
             </DialogDescription>

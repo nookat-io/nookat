@@ -31,9 +31,9 @@ export const ENGINE_SETTINGS_PATH = '/settings?tab=engine';
 
 const TONE_STYLES: Record<EngineTone, string> = {
   neutral: 'bg-muted text-muted-foreground',
-  ok: 'bg-green-500/10 text-green-600 dark:text-green-400',
-  warning: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
-  error: 'bg-destructive/10 text-destructive',
+  ok: 'bg-success-subtle text-success',
+  warning: 'bg-warning-subtle text-warning',
+  error: 'bg-danger-subtle text-danger',
 };
 
 const KIND_ICONS: Record<EngineScreenKind, LucideIcon> = {

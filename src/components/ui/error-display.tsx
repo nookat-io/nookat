@@ -23,7 +23,7 @@ export function ErrorDisplay({
         className
       )}
     >
-      <div className="flex items-center space-x-2 text-destructive">
+      <div className="flex items-center space-x-2 text-danger">
         <AlertCircle className="h-5 w-5" />
         <span className="font-medium">Error</span>
       </div>

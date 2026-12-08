@@ -170,7 +170,7 @@ export function ContainerLogsForm({
           <DialogDescription>
             View logs for container {containerId}
             {!isContainerRunning && containerState && (
-              <span className="block mt-1 text-amber-600 dark:text-amber-400">
+              <span className="block mt-1 text-warning">
                 Container is {containerState}. Historical logs only.
               </span>
             )}

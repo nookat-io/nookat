@@ -68,22 +68,26 @@ export function Sidebar() {
         </Button>
       </div>
 
-      <nav className="flex-1 p-4 space-y-2">
+      <nav className="flex flex-1 flex-col gap-1 p-4">
         {NAVIGATION.map(item => {
           const isActive = location.pathname === item.href;
           return (
-            <Link key={item.name} to={item.href} draggable="false">
-              <div
-                className={cn(
-                  'flex items-center px-3 py-2 rounded-lg font-medium transition-colors select-none',
-                  isActive
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-accent'
-                )}
-              >
-                <item.icon className="h-5 w-5" />
-                {!collapsed && <span className="ml-3">{item.name}</span>}
-              </div>
+            <Link
+              key={item.name}
+              to={item.href}
+              draggable="false"
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={collapsed ? item.name : undefined}
+              title={collapsed ? item.name : undefined}
+              className={cn(
+                'flex items-center px-3 py-2 rounded-lg font-medium transition-colors select-none',
+                isActive
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent'
+              )}
+            >
+              <item.icon className="h-5 w-5" aria-hidden="true" />
+              {!collapsed && <span className="ml-3">{item.name}</span>}
             </Link>
           );
         })}

@@ -33,7 +33,7 @@ export function ImageRowActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem
-          className="text-destructive"
+          variant="destructive"
           onClick={() => onDelete(menuTrigger.current)}
           disabled={isDeleting}
         >
