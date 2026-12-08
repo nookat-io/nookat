@@ -1,25 +1,10 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {
-  Container,
-  HardDrive,
-  Network,
-  Settings,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { useConfig } from '../../hooks/use-config';
-
-const navigation = [
-  { name: 'Containers', href: '/', icon: Container },
-  { name: 'Images', href: '/images', icon: Layers },
-  { name: 'Volumes', href: '/volumes', icon: HardDrive },
-  { name: 'Networks', href: '/networks', icon: Network },
-  { name: 'Settings', href: '/settings', icon: Settings },
-];
+import { NAVIGATION } from './navigation';
 
 export function Sidebar() {
   const { config, updateSidebarCollapsed } = useConfig();
@@ -84,7 +69,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 p-4 space-y-2">
-        {navigation.map(item => {
+        {NAVIGATION.map(item => {
           const isActive = location.pathname === item.href;
           return (
             <Link key={item.name} to={item.href} draggable="false">

@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppConfig, Language, TelemetrySettings, Theme } from '../types/config';
+import packageJson from '../../package.json';
 
 const sentry = vi.hoisted(() => ({
   init: vi.fn(),
@@ -86,6 +87,7 @@ const sentryStatus = () => screen.getByText(/^initialized:/).textContent;
 
 const EXPECTED_INIT_OPTIONS = {
   dsn: DSN,
+  release: packageJson.version,
   dataCollection: { userInfo: false, cookies: false, httpBodies: [] },
   integrations: ['replay integration', 'console integration'],
   replaysSessionSampleRate: 0,
