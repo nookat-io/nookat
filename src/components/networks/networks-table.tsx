@@ -190,7 +190,7 @@ export function NetworksTable({
           <TableCell>
             <DropdownMenu>
               <DropdownMenuTrigger asChild disabled={isSystem}>
-                <Button variant="ghost" size="sm">
+                <Button variant="ghost" size="sm" aria-label="Network actions">
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
