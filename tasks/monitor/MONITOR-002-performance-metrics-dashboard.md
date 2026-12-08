@@ -21,7 +21,7 @@ There is no dashboard page; the routes in `src/App.tsx` are Containers, Images, 
 - List the top containers by CPU and by memory, linking to their stats view from MONITOR-001.
 - Show disk usage split into images, containers, volumes and build cache from the `system df` API.
 - Show counts of running, paused and stopped containers from the existing engine state.
-- Add the page to the sidebar and wrap it in `EngineErrorGate` like the other entity pages.
+- Add the page to the sidebar and wrap it in `EngineGate` like the other entity pages.
 
 ## Notes
 

@@ -1,6 +1,6 @@
 pub mod engine;
 
-use crate::entities::{DockerInfo, EngineInfo, EngineStatus};
+use crate::entities::DockerInfo;
 use crate::services::engine_state_monitor::EngineStateMonitor;
 use crate::state::SharedEngineState;
 pub use engine::*;
@@ -20,24 +20,23 @@ pub async fn restart_app(app: tauri::AppHandle) {
 
 #[tauri::command]
 #[instrument(skip_all, err)]
-pub async fn get_docker_info(state: State<'_, SharedEngineState>) -> Result<DockerInfo, String> {
+pub async fn get_docker_info(
+    state: State<'_, SharedEngineState>,
+) -> Result<Option<DockerInfo>, String> {
     let engine = state.get_engine().await?;
+    let Some(docker) = engine.docker.as_ref().filter(|_| engine.is_running()) else {
+        return Ok(None);
+    };
 
-    match engine.engine_status {
-        EngineStatus::Running(EngineInfo::Docker) => {
-            let docker = engine.docker.as_ref().ok_or("Docker not found")?;
-            let info = docker
-                .info()
-                .await
-                .map_err(|e| format!("Failed to get Docker info: {}", e))?;
-            let version = docker
-                .version()
-                .await
-                .map_err(|e| format!("Failed to get Docker version: {}", e))?;
-            Ok(DockerInfo::from((info, version)))
-        }
-        _ => Err("DockerInfo is not available".to_string()),
-    }
+    let info = docker
+        .info()
+        .await
+        .map_err(|e| format!("Failed to get Docker info: {}", e))?;
+    let version = docker
+        .version()
+        .await
+        .map_err(|e| format!("Failed to get Docker version: {}", e))?;
+    Ok(Some(DockerInfo::from((info, version))))
 }
 
 pub(crate) async fn engine_state_monitor(

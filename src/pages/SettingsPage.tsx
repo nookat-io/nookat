@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { EngineSettings } from '../components/settings/engine-settings';
 import { GeneralSettings } from '../components/settings/general-settings';
 import {
@@ -8,8 +9,18 @@ import {
 } from '../components/ui/tabs';
 import { usePageAnalytics } from '../hooks/use-analytics';
 
+const SETTINGS_TABS = ['general', 'engine'] as const;
+
+type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+function settingsTab(requested: string | null): SettingsTab {
+  return SETTINGS_TABS.find(tab => tab === requested) ?? 'general';
+}
+
 export default function SettingsPage() {
   usePageAnalytics('settings');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = settingsTab(searchParams.get('tab'));
 
   return (
     <div className="page-background min-h-screen flex flex-col">
@@ -30,7 +41,13 @@ export default function SettingsPage() {
 
       <div className="flex-1 overflow-hidden">
         <div className="p-6 max-w-full h-full overflow-auto">
-          <Tabs defaultValue="general" className="space-y-6">
+          <Tabs
+            value={tab}
+            onValueChange={next =>
+              setSearchParams({ tab: next }, { replace: true })
+            }
+            className="space-y-6"
+          >
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="general">General</TabsTrigger>
               <TabsTrigger value="engine">Engine</TabsTrigger>

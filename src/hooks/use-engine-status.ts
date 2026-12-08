@@ -11,5 +11,8 @@ export function useEngineStatus(): EngineContextValue {
     status: ctx.status,
     refetch: ctx.refetch,
     isChecking: ctx.isChecking,
+    colimaManaged: ctx.colimaManaged,
+    operatingSystem: ctx.operatingSystem,
+    timeline: ctx.timeline,
   };
 }

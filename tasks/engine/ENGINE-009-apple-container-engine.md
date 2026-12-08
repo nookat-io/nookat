@@ -1,7 +1,7 @@
 # [ENGINE-009] Support Apple container as an additional engine on macOS
 
 - **Status:** Not started
-- **Related:** DIST-013, CONTAINER-008, UX-004, TRAY-005, ENGINE-008, MODEL-001, #30
+- **Related:** DIST-013, CONTAINER-008, TRAY-005, ENGINE-008, MODEL-001, #30
 
 ## Problem
 
@@ -15,7 +15,7 @@ Users who pick it cannot use Nookat today.
 
 - Nookat speaks only the Docker Engine API through bollard and builds its state from Docker events (`src-tauri/src/services/engine_state_monitor.rs`).
 - `container` has its own CLI and an XPC API (`container-apiserver`), with no Docker API and no Compose.
-- `connect_to_docker` in `src-tauri/src/services/engine/mod.rs` tries `DOCKER_HOST`, then the Docker contexts with the current one first, then `/var/run/docker.sock`, the same order as the Docker CLI.
+- `create_engine` in `src-tauri/src/services/engine/mod.rs` tries `DOCKER_HOST`, then the Docker contexts with the current one first, then `/var/run/docker.sock`, the same order as the Docker CLI.
 - The Containers page offers Pause and Unpause, for one container and in bulk (`pause_container` and `bulk_pause_containers` in `src-tauri/src/handlers/containers.rs`).
 - The creation wizard sets one network at create time (`NetworkingConfig` in `src-tauri/src/services/container_creation/request.rs`) and offers no privileged option.
 - Engine Settings, the engine actions and the VM resources assume Colima on macOS.
@@ -74,7 +74,7 @@ Support Apple container through socktainer, without a native backend, and make N
   - `/networks/{id}/connect` answers success without doing anything, because Apple container cannot attach a network to an existing container.
   - Pause, unpause and `--privileged` are not supported.
   - It needs Apple silicon, and its README says both socktainer and Apple container are under heavy development.
-- Since `connect_to_docker` follows the Docker contexts, Nookat should reach Apple container once `socktainer` is the current context, but that is not verified yet.
+- Since `create_engine` follows the Docker contexts, Nookat should reach Apple container once `socktainer` is the current context, but that is not verified yet.
 - The Apple container README asks for a Mac with Apple silicon and macOS 26 or later, installs from a signed package into `/usr/local` with an administrator password, and keeps the XPC API compatible within a major version.
 - Not in this task: a native backend over XPC or the `container` CLI, bundling Apple container or socktainer, managing `container machine` environments, and making Apple container the default engine.
 - Alternatives considered:

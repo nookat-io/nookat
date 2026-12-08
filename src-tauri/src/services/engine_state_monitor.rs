@@ -1,4 +1,4 @@
-use crate::entities::{Container, Engine, EngineState, Image};
+use crate::entities::{Container, Engine, EngineState, EngineTimeline, Image};
 use crate::services::{ContainersService, ImagesService, NetworksService, VolumesService};
 use crate::state::SharedEngineState;
 use bollard::models::ContainerSummary;
@@ -305,7 +305,7 @@ impl EngineStateMonitor {
     ) -> MonitorResult<(MutexGuard<'a, Option<EngineState>>, EngineState)> {
         let last_published = last_published.lock().await;
         let engine = state.get_engine().await?;
-        let current = Self::read_engine_state(&engine).await?;
+        let current = Self::read_engine_state(&engine, state.engine_timeline()).await?;
         Ok((last_published, current))
     }
 
@@ -327,11 +327,15 @@ impl EngineStateMonitor {
             || old_state.volumes != new_state.volumes
             || old_state.networks != new_state.networks
             || old_state.engine_status != new_state.engine_status
+            || old_state.engine_timeline.status_since != new_state.engine_timeline.status_since
     }
 
-    async fn read_engine_state(engine: &Engine) -> MonitorResult<EngineState> {
+    async fn read_engine_state(
+        engine: &Engine,
+        engine_timeline: EngineTimeline,
+    ) -> MonitorResult<EngineState> {
         let Some(docker) = &engine.docker else {
-            return Ok(Self::status_only_state(engine));
+            return Ok(Self::status_only_state(engine, engine_timeline));
         };
 
         let ((containers, images), volumes, networks) = tokio::try_join!(
@@ -346,6 +350,7 @@ impl EngineStateMonitor {
             volumes: keyed_by(volumes, |volume| volume.name.clone()),
             networks: keyed_by(networks, |network| network.name.clone()),
             engine_status: engine.engine_status.clone(),
+            engine_timeline,
             version: UNPUBLISHED_VERSION,
             last_updated: Utc::now(),
         })
@@ -359,9 +364,10 @@ impl EngineStateMonitor {
         Ok((containers, images))
     }
 
-    fn status_only_state(engine: &Engine) -> EngineState {
+    fn status_only_state(engine: &Engine, engine_timeline: EngineTimeline) -> EngineState {
         EngineState {
             engine_status: engine.engine_status.clone(),
+            engine_timeline,
             version: UNPUBLISHED_VERSION,
             last_updated: Utc::now(),
             ..EngineState::default()
@@ -410,7 +416,7 @@ mod tests {
         EngineStateMonitor, EventsWatchOutcome, MonitorTask,
     };
     use crate::entities::{
-        Container, EngineInfo, EngineState, EngineStatus, Image, Network, Volume,
+        Container, EngineInfo, EngineState, EngineStatus, EngineTimeline, Image, Network, Volume,
     };
     use bollard::models::{ContainerSummary, ContainerSummaryStateEnum as ContainerState};
     use chrono::{Duration as ChronoDuration, Utc};
@@ -725,16 +731,41 @@ mod tests {
             volumes: HashMap::from([("vol".to_string(), volume(true))]),
             networks: HashMap::from([("net".to_string(), network(true))]),
             engine_status: EngineStatus::Running(EngineInfo::Docker),
+            engine_timeline: EngineTimeline {
+                status_since: Utc::now(),
+                last_reachable_at: Some(Utc::now()),
+            },
             version: 1,
             last_updated: Utc::now(),
         };
         let after = EngineState {
+            engine_timeline: EngineTimeline {
+                last_reachable_at: Some(Utc::now() + ChronoDuration::seconds(5)),
+                ..before.engine_timeline.clone()
+            },
             version: 2,
             last_updated: before.last_updated + ChronoDuration::seconds(5),
             ..before.clone()
         };
 
         assert!(!EngineStateMonitor::has_state_changed(&before, &after));
+    }
+
+    #[test]
+    fn an_outage_between_two_snapshots_is_a_change() {
+        let before = EngineState {
+            engine_status: EngineStatus::Running(EngineInfo::Docker),
+            ..EngineState::default()
+        };
+        let after = EngineState {
+            engine_timeline: EngineTimeline {
+                status_since: before.engine_timeline.status_since + ChronoDuration::seconds(30),
+                ..before.engine_timeline.clone()
+            },
+            ..before.clone()
+        };
+
+        assert!(EngineStateMonitor::has_state_changed(&before, &after));
     }
 
     #[test]
@@ -771,7 +802,7 @@ mod tests {
     #[cfg(unix)]
     mod against_a_fake_daemon {
         use super::super::EngineStateMonitor;
-        use crate::entities::{Engine, EngineInfo, EngineStatus};
+        use crate::entities::{Engine, EngineInfo, EngineStatus, EngineTimeline};
         use crate::services::fake_docker_daemon::{http_response, request_lines, serve_daemon};
         use bollard::Docker;
 
@@ -809,7 +840,7 @@ mod tests {
                 endpoint: None,
             };
 
-            let state = EngineStateMonitor::read_engine_state(&engine)
+            let state = EngineStateMonitor::read_engine_state(&engine, EngineTimeline::default())
                 .await
                 .unwrap();
 

@@ -30,6 +30,10 @@ function snapshot({
     volumes: {},
     networks: {},
     engine_status: status,
+    engine_timeline: {
+      status_since: '2026-01-01T00:00:00Z',
+      last_reachable_at: '2026-01-01T00:00:00Z',
+    },
     version,
     last_updated: lastUpdated,
   };
@@ -39,10 +43,12 @@ function mockEngine({
   pull,
   startMonitoring = () => null,
   readStatus = () => running,
+  operatingSystem = () => 'macos',
 }: {
   pull: () => Promise<EngineState>;
   startMonitoring?: () => unknown;
   readStatus?: () => unknown;
+  operatingSystem?: () => unknown;
 }) {
   let pullRequested!: () => void;
   const requested = new Promise<void>(resolve => (pullRequested = resolve));
@@ -58,6 +64,10 @@ function mockEngine({
         case 'get_engine_state':
           pullRequested();
           return pull();
+        case 'is_colima_supported':
+          return true;
+        case 'operating_system':
+          return operatingSystem();
         default:
           throw new Error(`Unexpected command ${cmd}`);
       }
@@ -73,8 +83,17 @@ function mockEngine({
 let checkingPerRender: boolean[] = [];
 
 function EngineView() {
-  const { engineState, status, isLoading, error, isChecking, refetch } =
-    useEngine();
+  const {
+    engineState,
+    status,
+    isLoading,
+    error,
+    isChecking,
+    refetch,
+    colimaManaged,
+    operatingSystem,
+    timeline,
+  } = useEngine();
   checkingPerRender.push(isChecking);
   return (
     <ul>
@@ -84,6 +103,9 @@ function EngineView() {
       </li>
       <li>status: {JSON.stringify(status)}</li>
       <li>checking: {String(isChecking)}</li>
+      <li>colima managed: {String(colimaManaged)}</li>
+      <li>operating system: {String(operatingSystem)}</li>
+      <li>timeline: {JSON.stringify(timeline)}</li>
       <li>loading: {String(isLoading)}</li>
       <li>error: {error ?? 'none'}</li>
       <li>
@@ -178,6 +200,53 @@ describe('EngineProvider', () => {
     expect(field('version')).toBe('version: 2');
     expect(field('containers')).toBe('containers: ');
     expect(field('status')).toBe(`status: ${JSON.stringify(running)}`);
+  });
+
+  it('keeps the reason an unreachable engine reports and the timeline of its snapshot', async () => {
+    const unreachable: EngineStatus = {
+      Unreachable: {
+        kind: 'ColimaNotRunning',
+        profile: 'default',
+        vm: 'Stopped',
+      },
+    };
+    mockEngine({
+      readStatus: () => unreachable,
+      pull: async () => ({
+        ...snapshot({ version: 1, containers: [], status: unreachable }),
+        engine_timeline: {
+          status_since: '2026-12-07T10:42:00Z',
+          last_reachable_at: '2026-12-07T10:40:00Z',
+        },
+      }),
+    });
+
+    renderProvider();
+
+    await waitFor(() =>
+      expect(field('status')).toBe(`status: ${JSON.stringify(unreachable)}`)
+    );
+    expect(field('timeline')).toBe(
+      'timeline: {"status_since":"2026-12-07T10:42:00Z","last_reachable_at":"2026-12-07T10:40:00Z"}'
+    );
+    await waitFor(() =>
+      expect(field('operating system')).toBe('operating system: macos')
+    );
+    expect(field('colima managed')).toBe('colima managed: true');
+  });
+
+  it('ignores an operating system it does not know', async () => {
+    mockEngine({
+      pull: async () => snapshot({ version: 1, containers: [] }),
+      operatingSystem: () => 'plan9',
+    });
+
+    renderProvider();
+
+    await waitFor(() =>
+      expect(field('colima managed')).toBe('colima managed: true')
+    );
+    expect(field('operating system')).toBe('operating system: null');
   });
 
   it('reports an error when the engine monitor cannot start', async () => {

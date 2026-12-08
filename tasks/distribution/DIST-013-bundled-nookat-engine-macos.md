@@ -1,7 +1,7 @@
 # [DIST-013] Ship Colima inside Nookat as the built-in Nookat Engine on macOS
 
 - **Status:** Not started
-- **Related:** DIST-004, DIST-008, DIST-015, DIST-017, ENGINE-008, ENGINE-009, MODEL-001, TRAY-005, UX-004, #74
+- **Related:** DIST-004, DIST-008, DIST-015, DIST-017, ENGINE-008, ENGINE-009, MODEL-001, TRAY-005, #74
 
 ## Problem
 
@@ -47,7 +47,7 @@ The terminal gets nothing from Nookat in return: no `docker`, no Compose and no 
 - Run Colima with `DOCKER_CONFIG=~/.nookat/docker`, so the context Colima creates on every start stays out of the user's `~/.docker`.
 - Create a `nookat` Docker context in the user's `~/.docker` that points at the engine socket.
   Switch to it only when the user agrees, the way OrbStack adds `orbstack` and Docker Desktop adds `desktop-linux`.
-- Point the Docker context notice in Settings and the UX-004 reasons at the `nookat` context instead of `colima`.
+- Point the Docker context notice in Settings and the engine screen's stopped-Colima check (`stopped_managed_colima` in `src-tauri/src/services/engine/macos.rs`) at the `nookat` context and profile instead of `colima`.
 
 ### Make it a product
 

@@ -1,28 +1,20 @@
 mod binary_install;
 mod colima;
 mod docker_info;
+mod timeline;
+mod unreachable;
 use bollard::Docker;
 
 pub use self::binary_install::*;
 pub use self::colima::*;
 pub use self::docker_info::*;
+pub use self::timeline::*;
+pub use self::unreachable::*;
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct ColimaEngineInfo {
-    pub colima_version: String,
-    pub colima_checksum: Option<String>,
-    pub colima_download_url: Option<String>,
-
-    pub lima_version: Option<String>,
-    pub lima_checksum: Option<String>,
-    pub lima_download_url: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum EngineInfo {
-    Colima(ColimaEngineInfo),
     Docker,
 }
 
@@ -30,8 +22,8 @@ pub enum EngineInfo {
 pub enum EngineStatus {
     #[default]
     Unknown,
-    Installed(EngineInfo),
     Running(EngineInfo),
+    Unreachable(EngineUnreachable),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -49,6 +41,22 @@ pub struct Engine {
 }
 
 impl Engine {
+    pub fn running(docker: Docker, endpoint: String) -> Self {
+        Self {
+            engine_status: EngineStatus::Running(EngineInfo::Docker),
+            docker: Some(docker),
+            endpoint: Some(endpoint),
+        }
+    }
+
+    pub fn unreachable(reason: EngineUnreachable) -> Self {
+        Self {
+            engine_status: EngineStatus::Unreachable(reason),
+            docker: None,
+            endpoint: None,
+        }
+    }
+
     pub fn is_running(&self) -> bool {
         matches!(self.engine_status, EngineStatus::Running(_))
     }

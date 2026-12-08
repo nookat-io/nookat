@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes } from './format';
+import { formatBytes, formatMoment } from './format';
 
 describe('formatBytes', () => {
   it('formats zero without a fraction', () => {
@@ -28,5 +28,27 @@ describe('formatBytes', () => {
     expect(formatBytes(-1)).toBe('Invalid size');
     expect(formatBytes(Number.NaN)).toBe('Invalid size');
     expect(formatBytes(Number.POSITIVE_INFINITY)).toBe('Invalid size');
+  });
+});
+
+describe('formatMoment', () => {
+  const now = new Date(2026, 11, 7, 18, 30);
+
+  it('shows only the time for a moment of the same day', () => {
+    expect(formatMoment(new Date(2026, 11, 7, 9, 5), now, 'en-GB')).toBe(
+      '09:05'
+    );
+  });
+
+  it('writes the time the way the locale does', () => {
+    expect(formatMoment(new Date(2026, 11, 7, 9, 5), now, 'en-US')).toMatch(
+      /^9:05\sAM$/
+    );
+  });
+
+  it('adds the day for a moment of an earlier day', () => {
+    expect(formatMoment(new Date(2026, 11, 6, 23, 59), now, 'en-GB')).toBe(
+      '6 Dec, 23:59'
+    );
   });
 });

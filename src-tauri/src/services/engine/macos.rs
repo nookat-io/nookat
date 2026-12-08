@@ -11,10 +11,11 @@ use crate::services::colima::{
     parse_profile_config, performance_warnings, profile_config_path, ColimaProfileConfig,
     PROFILE_ENV_VAR,
 };
-use crate::services::engine::{should_stop_vm, CommandProgress};
+use crate::services::engine::{should_stop_vm, CommandProgress, StoppedColima};
 use crate::services::shell::{
     colima_profile_status, inspect_current_docker_context, install_package_via_homebrew,
-    list_colima_instances, read_colima_host, start_colima, stop_colima, use_docker_context,
+    installed_colima_profile_status, list_colima_instances, read_colima_host, start_colima,
+    stop_colima, use_docker_context,
 };
 use serde::Serialize;
 use std::future::Future;
@@ -55,6 +56,21 @@ fn current_colima_home() -> Result<PathBuf, String> {
 pub fn managed_colima_endpoint() -> Option<String> {
     let socket = colima_docker_socket(&current_colima_home().ok()?, &current_colima_profile());
     Some(format!("unix://{}", socket.display()))
+}
+
+pub async fn stopped_managed_colima(app_handle: &AppHandle) -> Option<StoppedColima> {
+    let profile = current_colima_profile();
+    let vm = installed_colima_profile_status(app_handle, &profile)
+        .await
+        .ok()
+        .flatten()
+        .filter(|vm| *vm != ColimaProfileStatus::Running)?;
+
+    Some(StoppedColima {
+        endpoint: managed_colima_endpoint()?,
+        profile,
+        vm,
+    })
 }
 
 fn read_profile_config(path: &Path) -> Option<ColimaProfileConfig> {

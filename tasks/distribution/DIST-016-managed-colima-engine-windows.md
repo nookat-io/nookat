@@ -14,8 +14,8 @@ Nookat should manage the same engine on every platform, so the plan is to use Co
 ## Current state
 
 - `COLIMA_MANAGED` in `src-tauri/src/services/engine/mod.rs` is false on Windows, and `src-tauri/src/services/engine/unmanaged_colima.rs` answers each Colima command with the `colima_unmanaged()` error.
-- Engine Settings show the banner "Engine management is available on macOS only" (`src/components/settings/engine-settings/components/engine-configuration.tsx`).
-- `DEFAULT_DOCKER_HOST` on Windows is `npipe:////./pipe/docker_engine`, and `connect_to_docker` also follows the Docker contexts, so Docker Desktop and engines that register a context are found.
+- Engine Settings show the banner "Nookat uses the engine you run", which names Docker Desktop, Rancher Desktop and Podman Desktop and says that installing and running Colima from Nookat is macOS only for now (`src/components/settings/engine-settings/components/engine-configuration.tsx`).
+- `DEFAULT_DOCKER_HOST` on Windows is `npipe:////./pipe/docker_engine`, and `create_engine` also follows the Docker contexts, so Docker Desktop and engines that register a context are found.
 - `src-tauri/src/services/shell/windows.rs` opens container terminals through `cmd /C start docker ...` and checks for the Docker CLI with `docker --version`.
 - Windows releases ship an x64 NSIS installer and an x64 MSI from `.github/workflows/build-windows.yaml`, with no ARM64 build.
 - Upstream:
@@ -51,8 +51,6 @@ Nookat should manage the same engine on every platform, so the plan is to use Co
 ## Notes
 
 - Revisit this task when Colima publishes a release with Windows binaries; watch the abiosoft/colima releases and discussion #491.
-- Until then, the Engine Settings banner on Windows could name the engines Nookat works with today, such as Docker Desktop, instead of only saying that management is macOS only.
-  That does not depend on Colima and can ship on its own.
 - Downloaded engine binaries and the installer need Windows code signing (DIST-001) to avoid SmartScreen warnings.
 - An ARM64 Windows build of Nookat would be needed to run the engine natively on ARM64 machines.
 - GitHub issue #56 is titled "[DIST-007]", but DIST-007 is now the beta channel task.

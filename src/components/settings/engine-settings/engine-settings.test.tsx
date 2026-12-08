@@ -7,12 +7,21 @@ import { EngineSettings } from './engine-settings';
 import { ConnectedEngine } from './types';
 import { ContainerState } from '../../containers/container-types';
 import { EngineState } from '../../../types/engine-state';
+import { EngineStatus, OperatingSystem } from '../../../types/engine-status';
+
+const engineStatus = vi.hoisted(() => ({
+  current: 'Unknown' as EngineStatus,
+  operatingSystem: 'macos' as OperatingSystem,
+}));
 
 vi.mock('../../../hooks/use-engine-status', () => ({
   useEngineStatus: () => ({
-    status: 'Unknown',
+    status: engineStatus.current,
     refetch: async () => {},
     isChecking: false,
+    colimaManaged: true,
+    operatingSystem: engineStatus.operatingSystem,
+    timeline: null,
   }),
 }));
 
@@ -26,6 +35,8 @@ vi.mock('../../../hooks/use-engine-state', () => ({
 
 afterEach(() => {
   engineSnapshot.current = null;
+  engineStatus.current = 'Unknown';
+  engineStatus.operatingSystem = 'macos';
 });
 
 const snapshotOfContainers = (
@@ -39,6 +50,10 @@ const snapshotOfContainers = (
   volumes: {},
   networks: {},
   engine_status: { Running: 'Docker' },
+  engine_timeline: {
+    status_since: '2026-01-01T00:00:00Z',
+    last_reachable_at: '2026-01-01T00:00:00Z',
+  },
   version,
   last_updated: '2026-11-25T00:00:00Z',
 });
@@ -167,7 +182,7 @@ function mockBackend({
           if (otherEngineAnswers) {
             return { server_version: '28.0.0', ncpu: 12 };
           }
-          throw new Error('DockerInfo is not available');
+          return null;
         case 'get_colima_vm':
           return {
             profile: tunedProfile(profileStatus, activatesDockerContext),
@@ -327,6 +342,25 @@ describe('EngineSettings', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('says why Nookat is not connected when the engine is unreachable', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    engineStatus.current = {
+      Unreachable: {
+        kind: 'ColimaNotRunning',
+        profile: 'default',
+        vm: 'Stopped',
+      },
+    };
+    mockBackend();
+    render(<EngineSettings />);
+
+    expect(
+      await screen.findByText(
+        'Nookat is not connected to an engine. Colima is stopped.'
+      )
+    ).toBeInTheDocument();
+  });
+
   it('keeps Colima management open when Nookat is connected to its own Colima', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockBackend({
@@ -368,6 +402,7 @@ describe('EngineSettings', () => {
 
   it('does not offer Colima instead of the engine on a platform without Colima', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    engineStatus.operatingSystem = 'linux';
     mockBackend({
       colimaSupported: false,
       connectedEngine: {
@@ -386,8 +421,15 @@ describe('EngineSettings', () => {
       'true'
     );
     expect(
-      screen.getByText('Engine management is available on macOS only')
+      screen.getByText('Nookat uses the engine you run')
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /such as Docker Engine, Docker Desktop or Rancher Desktop/
+      )
+    ).toHaveTextContent(
+      'Installing and running Colima from Nookat is available on macOS only for now.'
+    );
     expect(screen.queryByText(/Use Colima instead/)).not.toBeInTheDocument();
   });
 

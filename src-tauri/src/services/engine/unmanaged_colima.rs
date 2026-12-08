@@ -1,9 +1,13 @@
 use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, InstallationMethod};
-use crate::services::engine::colima_unmanaged;
+use crate::services::engine::{colima_unmanaged, StoppedColima};
 use tauri::AppHandle;
 use tracing::instrument;
 
 pub fn managed_colima_endpoint() -> Option<String> {
+    None
+}
+
+pub async fn stopped_managed_colima(_app: &AppHandle) -> Option<StoppedColima> {
     None
 }
 

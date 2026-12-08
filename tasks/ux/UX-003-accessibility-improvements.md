@@ -13,7 +13,7 @@ What works:
 
 - The primitives in `src/components/ui/` are built on Radix, which handles focus and keyboard use in dialogs, menus and selects.
 - The container creation wizard ties labels and errors to its fields through `src/components/containers/create/field-aria.ts`.
-- `src/components/ui/engine-error.tsx` announces an unreachable engine with `role="alert"`.
+- The engine screen in `src/components/engine/engine-screen.tsx` announces why the engine is unreachable through an `aria-live="polite"` region, and the engine status in the header is a `role="status"` region.
 
 Gaps:
 

@@ -2,7 +2,7 @@ import { Container } from '../components/containers/container-types';
 import { Image } from '../components/images/image-types';
 import { Network } from '../components/networks/network-types';
 import { Volume } from '../components/volumes/volume-types';
-import { EngineStatus } from './engine-status';
+import { EngineStatus, EngineTimeline } from './engine-status';
 import { IsoDateString } from './iso-date-string';
 
 export type SnapshotSequenceNumber = number;
@@ -13,6 +13,7 @@ export interface EngineState {
   volumes: Record<string, Volume>;
   networks: Record<string, Network>;
   engine_status: EngineStatus;
+  engine_timeline: EngineTimeline;
   version: SnapshotSequenceNumber;
   last_updated: IsoDateString;
 }

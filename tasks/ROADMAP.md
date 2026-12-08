@@ -36,7 +36,7 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | Release | Theme | Tasks |
 | --- | --- | --- |
-| v0.1.11 | Trust on first install | DIST-008, UX-004, UX-006 |
+| v0.1.11 | Trust on first install | DIST-008, UX-006 |
 | v0.1.12 | Nookat Engine | DIST-013, ENGINE-008, DIST-004 |
 | v0.1.13 | Models | MODEL-001, PERF-004 |
 | v0.1.14 | The wedge | the wedge (new task), TECH-002 |
@@ -89,9 +89,6 @@ Write a task for each before its release starts.
 
 - **[DIST-008](distribution/DIST-008-macos-code-signing-notarization.md)** Sign and notarize the macOS build.
   It is blocked only by the Apple Developer Program membership, so buy it before the release starts.
-- **[UX-004](ux/UX-004-improve-engine-status-monitoring.md)** Explain why the engine is unreachable.
-  A new user without Docker meets a red "Error" first, so the screen installs or starts the engine instead, as the design review in #341 found.
-  Also replace the "Engine management is available on macOS only" banner on Windows with the engines Nookat works with there, as DIST-016 suggests.
 - **[UX-006](ux/UX-006-enhance-loading-states-error-handling.md)** Add an error boundary and loading skeletons.
   A blank window is the worst first impression a new user can get.
 

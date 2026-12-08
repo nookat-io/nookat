@@ -179,7 +179,7 @@ export function useEngineSettingsState(): [
       };
 
     return Promise.all([
-      invoke<DockerInfo>('get_docker_info').then(
+      invoke<DockerInfo | null>('get_docker_info').then(
         unlessSuperseded(setDockerInfo),
         unlessSuperseded(err => {
           console.error('Error fetching Docker info:', err);

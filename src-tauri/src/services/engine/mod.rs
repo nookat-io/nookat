@@ -1,7 +1,6 @@
-use crate::entities::{Engine, EngineInfo, EngineStatus};
+use crate::entities::{ColimaProfileStatus, EndpointFailure, Engine, EngineUnreachable};
 use crate::services::shell::{get_docker_context_endpoints, is_docker_command_available};
 
-use bollard::Docker;
 use std::time::Duration;
 use tauri::AppHandle;
 use tracing::{debug, instrument};
@@ -11,6 +10,7 @@ mod command_progress;
 mod connected_engine;
 #[cfg(target_os = "macos")]
 mod macos;
+mod reachability;
 
 #[cfg(target_os = "macos")]
 pub use command_progress::CommandProgress;
@@ -50,41 +50,6 @@ pub fn should_stop_vm(status: &Result<bool, String>) -> bool {
     !vm_known_to_be_stopped
 }
 
-#[instrument(skip_all, err)]
-async fn connect_to_docker(app: &AppHandle) -> Result<(Docker, String), String> {
-    let context_endpoints = get_docker_context_endpoints(app).await.unwrap_or_else(|e| {
-        debug!("The Docker contexts are not readable: {}", e);
-        Vec::new()
-    });
-    let docker_host = std::env::var(DOCKER_HOST_ENV_VAR).ok();
-
-    for endpoint in endpoints_in_docker_cli_order(docker_host, context_endpoints) {
-        match connect_to(&endpoint).await {
-            Ok(docker) => {
-                debug!("Connected to Docker at {}", endpoint);
-                return Ok((docker, endpoint));
-            }
-            Err(e) => debug!("Docker at {} is not reachable: {}", endpoint, e),
-        }
-    }
-
-    Err(
-        "Failed to connect to Docker through DOCKER_HOST, the Docker contexts or the default socket"
-            .to_string(),
-    )
-}
-
-async fn connect_to(endpoint: &str) -> Result<Docker, String> {
-    let docker = Docker::connect_with_host(endpoint).map_err(|e| e.to_string())?;
-
-    tokio::time::timeout(ANSWER_TIMEOUT, docker.ping())
-        .await
-        .map_err(|_| format!("no answer within {} seconds", ANSWER_TIMEOUT.as_secs()))?
-        .map_err(|e| e.to_string())?;
-
-    Ok(docker)
-}
-
 fn endpoints_in_docker_cli_order(
     docker_host: Option<String>,
     context_endpoints: Vec<String>,
@@ -104,51 +69,219 @@ fn endpoints_in_docker_cli_order(
     endpoints
 }
 
+pub struct StoppedColima {
+    pub endpoint: String,
+    pub profile: String,
+    pub vm: ColimaProfileStatus,
+}
+
 #[instrument(skip_all, err)]
 pub async fn create_engine(app: &AppHandle) -> Result<Engine, String> {
     debug!("Creating an engine instance");
 
-    let docker_available = match is_docker_command_available(app).await {
-        Ok(v) => v,
-        Err(e) => {
-            debug!("Docker availability check failed: {}", e);
-            false
-        }
+    let docker_cli = is_docker_command_available(app).await.unwrap_or(false);
+    let context_endpoints = if docker_cli {
+        get_docker_context_endpoints(app).await.unwrap_or_default()
+    } else {
+        Vec::new()
     };
-    if !docker_available {
-        debug!("Docker command is not available, creating an engine instance with unknown status");
-        return Ok(Engine {
-            engine_status: EngineStatus::Unknown,
-            docker: None,
-            endpoint: None,
-        });
+    let docker_host = std::env::var(DOCKER_HOST_ENV_VAR).ok();
+
+    let mut failures = Vec::new();
+    for endpoint in endpoints_in_docker_cli_order(docker_host, context_endpoints) {
+        match reachability::connect_to(&endpoint, ANSWER_TIMEOUT).await {
+            Ok(docker) => {
+                debug!("Connected to Docker at {}", endpoint);
+                return Ok(Engine::running(docker, endpoint));
+            }
+            Err(failure) => {
+                debug!("Docker at {} is not reachable: {:?}", endpoint, failure);
+                failures.push((endpoint, failure));
+            }
+        }
     }
 
-    if let Ok((docker, endpoint)) = connect_to_docker(app).await {
-        debug!("Docker command is available, creating an engine instance with running status");
-        return Ok(Engine {
-            engine_status: EngineStatus::Running(EngineInfo::Docker),
-            docker: Some(docker),
-            endpoint: Some(endpoint),
-        });
-    }
+    let reason = unreachable_reason(docker_cli, failures, stopped_managed_colima(app).await);
+    debug!("The engine is unreachable: {:?}", reason);
+    Ok(Engine::unreachable(reason))
+}
 
-    Ok(Engine {
-        engine_status: EngineStatus::Unknown,
-        docker: None,
-        endpoint: None,
-    })
+fn unreachable_reason(
+    docker_cli: bool,
+    failures: Vec<(String, EndpointFailure)>,
+    stopped_colima: Option<StoppedColima>,
+) -> EngineUnreachable {
+    let reported = failures
+        .into_iter()
+        .find(|(endpoint, failure)| {
+            endpoint != DEFAULT_DOCKER_HOST || *failure != EndpointFailure::NothingThere
+        })
+        .map(|(endpoint, failure)| {
+            let colima_endpoint = stopped_colima
+                .as_ref()
+                .map(|colima| colima.endpoint.as_str());
+            (
+                describe_connected_engine(&endpoint, None, None, colima_endpoint),
+                failure,
+            )
+        });
+
+    match (stopped_colima, reported) {
+        (Some(colima), None) => colima_not_running(colima),
+        (Some(colima), Some((engine, _))) if engine.is_managed_colima => colima_not_running(colima),
+        (_, Some((engine, failure))) => EngineUnreachable::Endpoint {
+            engine: engine.name,
+            endpoint: engine.endpoint,
+            failure,
+        },
+        (None, None) if docker_cli => EngineUnreachable::NoEngine,
+        (None, None) => EngineUnreachable::NoDockerCli,
+    }
+}
+
+fn colima_not_running(colima: StoppedColima) -> EngineUnreachable {
+    EngineUnreachable::ColimaNotRunning {
+        profile: colima.profile,
+        vm: colima.vm,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        colima_unmanaged, endpoints_in_docker_cli_order, should_stop_vm, COLIMA_MANAGED,
-        DEFAULT_DOCKER_HOST,
+        colima_unmanaged, endpoints_in_docker_cli_order, should_stop_vm, unreachable_reason,
+        StoppedColima, COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
     };
+    use crate::entities::{ColimaProfileStatus, EndpointFailure, EngineUnreachable};
+
+    const DOCKER_DESKTOP: &str = "unix:///Users/me/.docker/run/docker.sock";
+    const COLIMA: &str = "unix:///Users/me/.colima/default/docker.sock";
 
     fn endpoints(list: &[&str]) -> Vec<String> {
         list.iter().map(|endpoint| endpoint.to_string()).collect()
+    }
+
+    fn failures(list: &[(&str, EndpointFailure)]) -> Vec<(String, EndpointFailure)> {
+        list.iter()
+            .map(|(endpoint, failure)| (endpoint.to_string(), failure.clone()))
+            .collect()
+    }
+
+    fn stopped_colima() -> Option<StoppedColima> {
+        Some(StoppedColima {
+            endpoint: COLIMA.to_string(),
+            profile: "default".to_string(),
+            vm: ColimaProfileStatus::Stopped,
+        })
+    }
+
+    fn colima_not_running() -> EngineUnreachable {
+        EngineUnreachable::ColimaNotRunning {
+            profile: "default".to_string(),
+            vm: ColimaProfileStatus::Stopped,
+        }
+    }
+
+    fn nothing_at_the_default_socket() -> Vec<(String, EndpointFailure)> {
+        failures(&[(DEFAULT_DOCKER_HOST, EndpointFailure::NothingThere)])
+    }
+
+    #[test]
+    fn without_the_docker_cli_and_an_engine_nothing_is_installed() {
+        assert_eq!(
+            unreachable_reason(false, nothing_at_the_default_socket(), None),
+            EngineUnreachable::NoDockerCli
+        );
+    }
+
+    #[test]
+    fn with_the_docker_cli_but_nothing_at_the_default_socket_there_is_no_engine() {
+        assert_eq!(
+            unreachable_reason(true, nothing_at_the_default_socket(), None),
+            EngineUnreachable::NoEngine
+        );
+    }
+
+    #[test]
+    fn names_the_engine_the_docker_context_points_at() {
+        let reason = unreachable_reason(
+            true,
+            failures(&[
+                (DOCKER_DESKTOP, EndpointFailure::NothingThere),
+                (DEFAULT_DOCKER_HOST, EndpointFailure::NothingThere),
+            ]),
+            None,
+        );
+
+        assert_eq!(
+            reason,
+            EngineUnreachable::Endpoint {
+                engine: "Docker Desktop".to_string(),
+                endpoint: DOCKER_DESKTOP.to_string(),
+                failure: EndpointFailure::NothingThere,
+            }
+        );
+    }
+
+    #[test]
+    fn a_default_socket_that_fails_for_another_reason_is_reported() {
+        let reason = unreachable_reason(
+            true,
+            failures(&[(DEFAULT_DOCKER_HOST, EndpointFailure::PermissionDenied)]),
+            None,
+        );
+
+        assert_eq!(
+            reason,
+            EngineUnreachable::Endpoint {
+                engine: "Docker Engine".to_string(),
+                endpoint: DEFAULT_DOCKER_HOST.to_string(),
+                failure: EndpointFailure::PermissionDenied,
+            }
+        );
+    }
+
+    #[test]
+    fn a_stopped_colima_explains_an_empty_default_socket() {
+        assert_eq!(
+            unreachable_reason(true, nothing_at_the_default_socket(), stopped_colima()),
+            colima_not_running()
+        );
+    }
+
+    #[test]
+    fn a_stopped_colima_explains_its_own_socket_refusing() {
+        let reason = unreachable_reason(
+            true,
+            failures(&[
+                (COLIMA, EndpointFailure::Refused),
+                (DEFAULT_DOCKER_HOST, EndpointFailure::NothingThere),
+            ]),
+            stopped_colima(),
+        );
+
+        assert_eq!(reason, colima_not_running());
+    }
+
+    #[test]
+    fn a_context_pointing_at_another_engine_wins_over_a_stopped_colima() {
+        let reason = unreachable_reason(
+            true,
+            failures(&[
+                (DOCKER_DESKTOP, EndpointFailure::NothingThere),
+                (COLIMA, EndpointFailure::Refused),
+            ]),
+            stopped_colima(),
+        );
+
+        assert_eq!(
+            reason,
+            EngineUnreachable::Endpoint {
+                engine: "Docker Desktop".to_string(),
+                endpoint: DOCKER_DESKTOP.to_string(),
+                failure: EndpointFailure::NothingThere,
+            }
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # [I18N-002] Translate error messages
 
 - **Status:** Not started
-- **Related:** I18N-001, UX-004
+- **Related:** I18N-001
 
 ## Problem
 
@@ -12,6 +12,7 @@ Even with a translated UI, errors would still reach users in English, because th
 - Backend commands return errors as `String`, built with `format!` in the services and handlers, for example in `src-tauri/src/handlers/containers.rs`.
 - Engine errors pass through `docker_message` in `src-tauri/src/services/docker_error.rs`, which returns the engine's own English text.
 - The frontend shows those strings as they are, mostly in toasts through `errorMessage` calls.
+- The engine screen builds its texts in the frontend from the reason the backend reports (`src/components/engine/engine-diagnosis.ts`), so those need only frontend translation.
 
 ## Scope
 

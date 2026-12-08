@@ -7,7 +7,7 @@
 
 On Linux Nookat can only connect to a Docker daemon that already runs.
 A user without one has to install Docker Engine on their own, which needs root, a system service and the `docker` group, and differs per distribution.
-Until then every page in Nookat stays empty, and Engine Settings only says that engine management is available on macOS only.
+Until then the engine screen can only tell them to install Docker Engine, and Engine Settings say that Nookat uses the engine they run.
 On macOS Nookat installs, starts and configures Colima itself, so the same app behaves very differently on the two platforms.
 
 ## Current state
@@ -16,8 +16,8 @@ On macOS Nookat installs, starts and configures Colima itself, so the same app b
   On every other platform `src-tauri/src/services/engine/unmanaged_colima.rs` answers each Colima command with the `colima_unmanaged()` error.
 - `src-tauri/src/services/mod.rs` compiles `services/colima` and `services/binary_install` only for macOS and for Unix tests.
 - `src-tauri/src/services/binary_install/releases.rs` pins only the `Darwin` builds of Colima 0.10.3, Lima 2.2.1 and the Docker CLI 29.10.0.
-- `engine-configuration.tsx` in `src/components/settings/engine-settings/components/` shows the banner "Engine management is available on macOS only" when `is_colima_supported` returns false.
-- `connect_to_docker` in `src-tauri/src/services/engine/mod.rs` tries `DOCKER_HOST`, then the Docker contexts, then `/var/run/docker.sock`, so a Docker Engine, a rootless Docker or a Colima the user runs is found already.
+- `engine-configuration.tsx` in `src/components/settings/engine-settings/components/` shows the banner "Nookat uses the engine you run" when `is_colima_supported` returns false, naming Docker Engine, Docker Desktop and Rancher Desktop on Linux.
+- `create_engine` in `src-tauri/src/services/engine/mod.rs` tries `DOCKER_HOST`, then the Docker contexts, then `/var/run/docker.sock`, so a Docker Engine, a rootless Docker or a Colima the user runs is found already.
 - Linux releases ship an AppImage, a `.deb` and an `.rpm` for x86_64 and aarch64 from `.github/workflows/build-linux.yaml`.
 - Upstream, Colima 0.10.3 publishes `colima-Linux-x86_64` and `colima-Linux-aarch64`, Lima publishes Linux tarballs for both architectures, and Docker publishes static CLI builds under `download.docker.com/linux/static/stable/`.
 - On Linux Lima runs the VM with QEMU, which the user has to install, and the `vz` and `krunkit` VM types exist only on macOS.
