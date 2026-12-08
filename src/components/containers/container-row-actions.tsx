@@ -157,10 +157,7 @@ export function ContainerRowActions({
           </DropdownMenuItem>
 
           {canDeleteContainer(container) && (
-            <DropdownMenuItem
-              className="text-destructive"
-              onClick={handleDelete}
-            >
+            <DropdownMenuItem variant="destructive" onClick={handleDelete}>
               <Trash2 className="mr-2 h-4 w-4" />
               {isRunning ? 'Force Delete' : 'Delete'}
             </DropdownMenuItem>

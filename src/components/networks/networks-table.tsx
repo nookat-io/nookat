@@ -183,7 +183,7 @@ export function NetworksTable({
             {network.gateway || '-'}
           </TableCell>
           <TableCell>
-            <Badge variant={isSystem ? 'secondary' : 'default'}>
+            <Badge variant={isSystem ? 'outline' : 'default'}>
               {isSystem ? 'System' : 'Custom'}
             </Badge>
           </TableCell>
@@ -196,7 +196,7 @@ export function NetworksTable({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  className="text-destructive"
+                  variant="destructive"
                   disabled={
                     network.in_use || deletingNetworks.has(network.name)
                   }
