@@ -191,21 +191,22 @@ function useCrashReport(crash: Crash): [ReportState, () => void] {
 
 function useCopiedDetails(crash: Crash): [CopyState, () => void] {
   const [copy, setCopy] = useState<CopyState>('idle');
+  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  useEffect(() => {
-    if (copy === 'idle') {
-      return;
-    }
-    const timer = setTimeout(() => setCopy('idle'), COPIED_FOR_MS);
-    return () => clearTimeout(timer);
-  }, [copy]);
+  useEffect(() => () => clearTimeout(resetTimer.current), []);
+
+  const showForAMoment = (state: CopyState) => {
+    clearTimeout(resetTimer.current);
+    setCopy(state);
+    resetTimer.current = setTimeout(() => setCopy('idle'), COPIED_FOR_MS);
+  };
 
   const copyDetails = () => {
     navigator.clipboard
       .writeText(crashReportText(crash, import.meta.env.VITE_APP_VERSION))
       .then(
-        () => setCopy('copied'),
-        () => setCopy('failed')
+        () => showForAMoment('copied'),
+        () => showForAMoment('failed')
       );
   };
 
