@@ -10,7 +10,7 @@ Today they have to stop the engine, wait, and start it again.
 
 ## Current state
 
-- Settings has Start Engine and Stop Engine buttons with a confirm dialog in `src/components/settings/engine-settings/components/engine-actions-card.tsx`.
+- The engine header in Settings has Start Engine and Stop Engine buttons, with a confirm dialog before a stop, in `src/components/settings/engine-settings/components/engine-actions.tsx`.
 - They call the `start_colima_vm_command` and `stop_colima_vm_command` commands, backed by `start_colima_vm` and `stop_colima_vm` in `src-tauri/src/services/engine/macos.rs`.
 - Both stream their progress as `vm-startup-progress`, `vm-startup-complete`, `vm-startup-error` and `vm-stop-progress` events.
 - There is no restart action.

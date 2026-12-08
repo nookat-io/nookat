@@ -210,6 +210,9 @@ function mockBackend({
 const engineSection = (name: string | RegExp) =>
   screen.findByRole('button', { name });
 
+const engineHeading = (name: string) =>
+  screen.findByRole('heading', { level: 2, name });
+
 describe('EngineSettings', () => {
   it('shows the container counts of each pushed snapshot without loading docker info again', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -224,7 +227,7 @@ describe('EngineSettings', () => {
     });
     const { rerender } = render(<EngineSettings />);
 
-    await screen.findByText('Container Statistics');
+    await engineHeading('Containers');
     expect(statValue('Running')).toBe('2');
     expect(statValue('Stopped')).toBe('1');
     await act(() => new Promise(resolve => setTimeout(resolve, 0)));
@@ -255,9 +258,10 @@ describe('EngineSettings', () => {
     expect(
       await screen.findByText('unix:///Users/me/.orbstack/run/docker.sock')
     ).toBeInTheDocument();
-    expect(screen.getByText(/^Nookat is connected to/)).toHaveTextContent(
-      'Nookat is connected to OrbStack at unix:///Users/me/.orbstack/run/docker.sock'
+    expect(screen.getByText(/^Nookat is connected through/)).toHaveTextContent(
+      'Nookat is connected through unix:///Users/me/.orbstack/run/docker.sock'
     );
+    expect(await engineHeading('OrbStack')).toBeInTheDocument();
     const section = await engineSection('Use Colima instead of OrbStack');
     expect(section).toHaveAttribute('aria-expanded', 'false');
     expect(
@@ -326,7 +330,12 @@ describe('EngineSettings', () => {
     expect(
       screen.queryByText('Nookat is not connected to an engine')
     ).not.toBeInTheDocument();
-    expect(await engineSection('Engine Configuration')).toBeInTheDocument();
+    expect(await engineHeading('Container engine')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Colima is installed but the engine is not running. Start the engine to begin using Docker.'
+      )
+    ).toBeInTheDocument();
 
     identificationError.current = null;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
@@ -334,8 +343,8 @@ describe('EngineSettings', () => {
     expect(
       await engineSection('Use Colima instead of OrbStack')
     ).toBeInTheDocument();
-    expect(screen.getByText(/^Nookat is connected to/)).toHaveTextContent(
-      'Nookat is connected to OrbStack at unix:///Users/me/.orbstack/run/docker.sock'
+    expect(screen.getByText(/^Nookat is connected through/)).toHaveTextContent(
+      'Nookat is connected through unix:///Users/me/.orbstack/run/docker.sock'
     );
     expect(
       screen.queryByRole('button', { name: 'Retry' })
@@ -369,13 +378,17 @@ describe('EngineSettings', () => {
     });
     render(<EngineSettings />);
 
-    expect(await engineSection('Engine Configuration')).toHaveAttribute(
-      'aria-expanded',
-      'true'
+    expect(await engineHeading('Colima')).toBeInTheDocument();
+    expect(screen.getByText(/^Nookat is connected through/)).toHaveTextContent(
+      'Nookat is connected through unix:///Users/me/.colima/default/docker.sock'
     );
-    expect(screen.getByText(/^Nookat is connected to/)).toHaveTextContent(
-      'Nookat is connected to Colima at unix:///Users/me/.colima/default/docker.sock'
-    );
+    expect(
+      await screen.findByRole('button', { name: 'Stop Engine' })
+    ).toBeEnabled();
+    expect(await engineHeading('VM resources')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { expanded: true })
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText('Colima is a second engine')
     ).not.toBeInTheDocument();
@@ -389,15 +402,11 @@ describe('EngineSettings', () => {
     expect(
       await screen.findByText('Nookat is not connected to an engine')
     ).toBeInTheDocument();
-    expect(await engineSection('Engine Configuration')).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
+    expect(await engineHeading('Colima')).toBeInTheDocument();
     expect(
-      await screen.findByText(
-        'Colima is installed but the engine is not running. Start the engine to begin using Docker.'
-      )
-    ).toBeInTheDocument();
+      await screen.findByRole('button', { name: 'Start Engine' })
+    ).toBeEnabled();
+    expect(await engineHeading('VM resources')).toBeInTheDocument();
   });
 
   it('does not offer Colima instead of the engine on a platform without Colima', async () => {
@@ -416,12 +425,9 @@ describe('EngineSettings', () => {
     });
     render(<EngineSettings />);
 
-    expect(await engineSection('Engine Configuration')).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
+    expect(await engineHeading('Docker Engine')).toBeInTheDocument();
     expect(
-      screen.getByText('Nookat uses the engine you run')
+      await screen.findByText('Nookat uses the engine you run')
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -439,7 +445,7 @@ describe('EngineSettings', () => {
     render(<EngineSettings />);
 
     await waitFor(() =>
-      expect(screen.getByLabelText('CPU Cores')).toHaveValue(8)
+      expect(screen.getByLabelText('CPU cores')).toHaveValue(8)
     );
     expect(screen.getByLabelText('Memory (GB)')).toHaveValue(8);
     expect(screen.getByLabelText('Disk (GB)')).toHaveValue(100);
@@ -451,7 +457,7 @@ describe('EngineSettings', () => {
     const { startRequests } = mockBackend();
     render(<EngineSettings />);
     await waitFor(() =>
-      expect(screen.getByLabelText('CPU Cores')).toHaveValue(8)
+      expect(screen.getByLabelText('CPU cores')).toHaveValue(8)
     );
 
     await user.click(screen.getByRole('button', { name: 'Start Engine' }));
@@ -459,12 +465,26 @@ describe('EngineSettings', () => {
     expect(startRequests).toEqual([{ changes: {} }]);
   });
 
+  it('shows the engine starting in its header and blocks a second start', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const user = userEvent.setup();
+    mockBackend();
+    render(<EngineSettings />);
+    const start = await screen.findByRole('button', { name: 'Start Engine' });
+    await waitFor(() => expect(start).toBeEnabled());
+
+    await user.click(start);
+
+    expect(await screen.findByText('Starting')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start Engine' })).toBeDisabled();
+  });
+
   it('sends only the resource the user changed in the form', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const user = userEvent.setup();
     const { startRequests } = mockBackend();
     render(<EngineSettings />);
-    const cpuCores = await screen.findByLabelText('CPU Cores');
+    const cpuCores = await screen.findByLabelText('CPU cores');
     await waitFor(() => expect(cpuCores).toHaveValue(8));
 
     await user.clear(cpuCores);
@@ -481,7 +501,7 @@ describe('EngineSettings', () => {
     expect(
       await screen.findByRole('button', { name: 'Start Engine' })
     ).toBeEnabled();
-    expect(screen.getByLabelText('CPU Cores')).toHaveValue(8);
+    expect(screen.getByLabelText('CPU cores')).toHaveValue(8);
   });
 
   it('installs the engine binaries on a Mac without Homebrew and offers to start the engine afterwards', async () => {
@@ -637,7 +657,7 @@ describe('EngineSettings', () => {
     render(<EngineSettings />);
 
     expect(
-      await screen.findByText('OrbStack', { selector: 'div' })
+      await screen.findByText('OrbStack', { selector: 'dd' })
     ).toBeInTheDocument();
     await user.click(await engineSection('Use Colima instead of OrbStack'));
     await user.click(
@@ -645,13 +665,13 @@ describe('EngineSettings', () => {
     );
 
     expect(await screen.findByText('Ubuntu 24.04.3 LTS')).toBeInTheDocument();
-    expect(screen.getByText(/^Nookat is connected to/)).toHaveTextContent(
-      'Nookat is connected to Colima at unix:///Users/me/.colima/default/docker.sock'
+    expect(screen.getByText(/^Nookat is connected through/)).toHaveTextContent(
+      'Nookat is connected through unix:///Users/me/.colima/default/docker.sock'
     );
-    expect(await engineSection('Engine Configuration')).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
+    expect(await engineHeading('Colima')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Use Colima instead/ })
+    ).not.toBeInTheDocument();
   });
 
   it('confirms when terminal docker commands already reach Colima', async () => {

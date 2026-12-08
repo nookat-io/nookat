@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ColimaInstallation } from './colima-installation';
@@ -66,6 +66,44 @@ describe('ColimaInstallation', () => {
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/Not available yet/)).not.toBeInTheDocument();
+  });
+
+  it('offers the methods as radio buttons the keyboard can choose between', async () => {
+    const user = userEvent.setup();
+    const { onMethodChange } = renderInstallation({
+      method: 'homebrew',
+      homebrewAvailable: true,
+    });
+    const homebrew = screen.getByRole('radio', {
+      name: 'Install via Homebrew',
+    });
+
+    expect(homebrew).toBeChecked();
+    expect(homebrew).toHaveAccessibleDescription(/^Recommended for most users/);
+    await user.tab();
+    expect(homebrew).toHaveFocus();
+    await user.keyboard('{ArrowDown>}');
+
+    await waitFor(() => expect(onMethodChange).toHaveBeenCalledWith('binary'));
+    expect(
+      screen.getByRole('radio', { name: 'Binary Installation' })
+    ).toHaveFocus();
+    await user.keyboard('{/ArrowDown}');
+  });
+
+  it('says why Homebrew cannot be chosen on a Mac without it', () => {
+    renderInstallation();
+
+    const homebrew = screen.getByRole('radio', {
+      name: 'Install via Homebrew',
+    });
+    expect(homebrew).toBeDisabled();
+    expect(homebrew).toHaveAccessibleDescription(
+      /Install Homebrew first or use Binary installation method$/
+    );
+    expect(
+      screen.getByRole('radio', { name: 'Binary Installation' })
+    ).toBeChecked();
   });
 
   it('installs with the binary method on a Mac without Homebrew', async () => {

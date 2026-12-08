@@ -8,9 +8,11 @@ function ControlledResourceInput({ initial }: { initial: number }) {
   const [value, setValue] = useState(initial);
   return (
     <>
+      <label htmlFor="cpu">CPU cores</label>
+      <p id="cpu-hint">Up to 12 on this Mac</p>
       <ResourceInput
         id="cpu"
-        label="CPU Cores"
+        describedBy="cpu-hint"
         value={value}
         min={1}
         max={12}
@@ -22,10 +24,18 @@ function ControlledResourceInput({ initial }: { initial: number }) {
 }
 
 describe('ResourceInput', () => {
+  it('is described by the hint the settings row gives it', () => {
+    render(<ControlledResourceInput initial={8} />);
+
+    expect(
+      screen.getByRole('spinbutton', { name: 'CPU cores' })
+    ).toHaveAccessibleDescription('Up to 12 on this Mac');
+  });
+
   it('lets the user clear the field and type a new value', async () => {
     const user = userEvent.setup();
     render(<ControlledResourceInput initial={8} />);
-    const input = screen.getByLabelText('CPU Cores');
+    const input = screen.getByLabelText('CPU cores');
 
     await user.clear(input);
     await user.type(input, '4');
@@ -37,7 +47,7 @@ describe('ResourceInput', () => {
   it('brings an out of range value back into range when the field loses focus', async () => {
     const user = userEvent.setup();
     render(<ControlledResourceInput initial={8} />);
-    const input = screen.getByLabelText('CPU Cores');
+    const input = screen.getByLabelText('CPU cores');
 
     await user.clear(input);
     await user.type(input, '64');
@@ -50,7 +60,7 @@ describe('ResourceInput', () => {
   it('restores the last value when the field is left empty', async () => {
     const user = userEvent.setup();
     render(<ControlledResourceInput initial={8} />);
-    const input = screen.getByLabelText('CPU Cores');
+    const input = screen.getByLabelText('CPU cores');
 
     await user.clear(input);
     await user.tab();

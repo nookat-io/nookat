@@ -15,9 +15,9 @@ function promptDescription(
   activatesDockerContext: boolean
 ) {
   if (otherEngineName) {
-    return `Colima is installed. ${colimaStartEffect(otherEngineName, activatesDockerContext)} You can also change the VM resources first and start it from Engine Actions.`;
+    return `Colima is installed. ${colimaStartEffect(otherEngineName, activatesDockerContext)} You can also change the VM resources first and start it later.`;
   }
-  return 'Colima is installed. Start the engine now to run containers, or change the VM resources first and start it from Engine Actions.';
+  return 'Colima is installed. Start the engine now to run containers, or change the VM resources first and start it later.';
 }
 
 export function StartEnginePrompt({

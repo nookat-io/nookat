@@ -12,11 +12,11 @@ export const StatCard = ({ value, label, tone, className }: StatCardProps) => {
   return (
     <div
       className={cn(
-        'flex flex-col-reverse rounded-lg bg-muted p-4 text-center',
+        'flex flex-col-reverse gap-1 rounded-lg border bg-card p-4',
         className
       )}
     >
-      <dt className="flex justify-center text-sm text-muted-foreground">
+      <dt className="flex text-sm text-muted-foreground">
         {tone ? (
           <StatusBadge tone={tone} className="text-muted-foreground">
             {label}

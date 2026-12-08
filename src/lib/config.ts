@@ -5,7 +5,6 @@ import {
   TelemetrySettings,
   StartupSettings,
   Theme,
-  Language,
 } from '../types/config';
 import { errorMessage } from '../utils/error-message';
 
@@ -122,16 +121,6 @@ export class ConfigService {
       await this.refreshConfig();
     } catch (error) {
       console.error('Failed to update theme:', error);
-      throw error;
-    }
-  }
-
-  async updateLanguage(language: Language): Promise<void> {
-    try {
-      await invoke('update_language', { language });
-      await this.refreshConfig();
-    } catch (error) {
-      console.error('Failed to update language:', error);
       throw error;
     }
   }

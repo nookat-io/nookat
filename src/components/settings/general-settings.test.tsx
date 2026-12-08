@@ -133,7 +133,9 @@ describe('GeneralSettings', () => {
       },
     });
 
-    expect(await screen.findByText('1.2.3')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Nookat 1.2.3 is available')
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Install Update' })
     ).toBeInTheDocument();
@@ -156,12 +158,29 @@ describe('GeneralSettings', () => {
     }
   );
 
-  it('labels the language picker so it is announced and focusable by its label', async () => {
+  it('groups the settings under headings and offers no language picker while English is the only language', async () => {
+    await renderGeneralSettings();
+
+    await screen.findByRole('switch', { name: 'Crash reporting' });
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)
+    ).toEqual(['Startup and tray', 'Updates', 'Privacy']);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('describes each switch with the sentence under its label', async () => {
     await renderGeneralSettings();
 
     expect(
-      await screen.findByRole('combobox', { name: 'Interface Language' })
-    ).toHaveTextContent('English');
+      await screen.findByRole('switch', { name: 'Close to tray' })
+    ).toHaveAccessibleDescription(
+      'Keep Nookat running in the menu bar or system tray when the window is closed'
+    );
+    expect(
+      screen.getByRole('switch', { name: 'Crash reporting' })
+    ).toHaveAccessibleDescription(
+      'Lets the Nookat team see errors and crashes, so they get fixed'
+    );
   });
 
   it('saves only the toggled telemetry switch and keeps the other as it was', async () => {

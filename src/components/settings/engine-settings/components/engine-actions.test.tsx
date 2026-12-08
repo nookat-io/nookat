@@ -1,0 +1,110 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { EngineActions, EngineProgress } from './engine-actions';
+import { ColimaEngineStopProgressType } from '../types';
+
+const progressAt = (step: string): ColimaEngineStopProgressType => ({
+  step,
+  message: '',
+  percentage: 100,
+  logs: [],
+});
+
+function renderActions(isEngineRunning: boolean, isStopping = false) {
+  const onStartEngine = vi.fn();
+  const onStopEngine = vi.fn();
+  render(
+    <EngineActions
+      isEngineRunning={isEngineRunning}
+      isBusy={isStopping}
+      isStopping={isStopping}
+      onStartEngine={onStartEngine}
+      onStopEngine={onStopEngine}
+    />
+  );
+  return { onStartEngine, onStopEngine };
+}
+
+describe('EngineActions', () => {
+  it('starts a stopped engine', async () => {
+    const user = userEvent.setup();
+    const { onStartEngine } = renderActions(false);
+
+    await user.click(screen.getByRole('button', { name: 'Start Engine' }));
+
+    expect(onStartEngine).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole('button', { name: 'Stop Engine' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('asks before it stops a running engine', async () => {
+    const user = userEvent.setup();
+    const { onStopEngine } = renderActions(true);
+
+    await user.click(screen.getByRole('button', { name: 'Stop Engine' }));
+    expect(onStopEngine).not.toHaveBeenCalled();
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Stop Engine' })
+    );
+
+    expect(onStopEngine).toHaveBeenCalledTimes(1);
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it('keeps the engine running when the user cancels', async () => {
+    const user = userEvent.setup();
+    const { onStopEngine } = renderActions(true);
+
+    await user.click(screen.getByRole('button', { name: 'Stop Engine' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(onStopEngine).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows that the engine is stopping and cannot be stopped twice', () => {
+    renderActions(true, true);
+
+    expect(screen.getByRole('button', { name: 'Stopping...' })).toBeDisabled();
+  });
+});
+
+describe('EngineProgress', () => {
+  it('shows nothing while no operation has run', () => {
+    const { container } = render(
+      <EngineProgress
+        installationOperation="start"
+        installationStep="idle"
+        installationProgress={progressAt('')}
+        stopStep="idle"
+        stopProgress={progressAt('')}
+        error={null}
+      />
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('reports a failed stop once, even though the engine start earlier in the session finished', () => {
+    render(
+      <EngineProgress
+        installationOperation="start"
+        installationStep="complete"
+        installationProgress={progressAt('Engine Ready!')}
+        stopStep="error"
+        stopProgress={progressAt('Stopping Engine...')}
+        error="colima stop: exit status 1"
+      />
+    );
+
+    expect(screen.getByText('Engine Ready!')).toBeInTheDocument();
+    expect(screen.getAllByText('colima stop: exit status 1')).toHaveLength(1);
+    expect(screen.getByText('Engine stop failed')).toBeInTheDocument();
+    expect(screen.queryByText('Installation failed')).not.toBeInTheDocument();
+    expect(screen.queryByText('Engine start failed')).not.toBeInTheDocument();
+  });
+});

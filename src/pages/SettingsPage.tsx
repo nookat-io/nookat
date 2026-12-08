@@ -23,46 +23,29 @@ export default function SettingsPage() {
   const tab = settingsTab(searchParams.get('tab'));
 
   return (
-    <div className="page-background min-h-full flex flex-col">
-      <div className="sticky top-0 z-10 bg-background border-b">
-        <div className="space-y-6 p-6 max-w-full">
-          <div className="border border-border/50 rounded-2xl p-6 dark:bg-card/50 w-full flex flex-col items-start justify-start">
-            <div className="flex items-start justify-between w-full">
-              <div className="flex flex-col items-start justify-start">
-                <h1 className="text-3xl font-bold bg-clip-text">Settings</h1>
-                <p className="text-muted-foreground mt-2">
-                  Configure Docker engine and application preferences
-                </p>
-              </div>
-            </div>
-          </div>
+    <Tabs
+      value={tab}
+      onValueChange={next => setSearchParams({ tab: next }, { replace: true })}
+      className="flex h-full flex-col"
+    >
+      <header className="border-b px-6 pt-6">
+        <h1 className="text-title font-semibold">Settings</h1>
+        <TabsList className="mt-2">
+          <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="engine">Engine</TabsTrigger>
+        </TabsList>
+      </header>
+
+      <div className="flex-1 overflow-auto">
+        <div className="px-6 py-8">
+          <TabsContent value="general">
+            <GeneralSettings />
+          </TabsContent>
+          <TabsContent value="engine">
+            <EngineSettings />
+          </TabsContent>
         </div>
       </div>
-
-      <div className="flex-1 overflow-hidden">
-        <div className="p-6 max-w-full h-full overflow-auto">
-          <Tabs
-            value={tab}
-            onValueChange={next =>
-              setSearchParams({ tab: next }, { replace: true })
-            }
-            className="space-y-6"
-          >
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="general">General</TabsTrigger>
-              <TabsTrigger value="engine">Engine</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="general">
-              <GeneralSettings />
-            </TabsContent>
-
-            <TabsContent value="engine">
-              <EngineSettings />
-            </TabsContent>
-          </Tabs>
-        </div>
-      </div>
-    </div>
+    </Tabs>
   );
 }

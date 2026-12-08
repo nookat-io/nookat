@@ -1,35 +1,28 @@
 import { useState } from 'react';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '../ui/card';
-import { Switch } from '../ui/switch';
-import { Label } from '../ui/label';
-import { Button } from '../ui/button';
-import { Separator } from '../ui/separator';
-import { Badge } from '../ui/badge';
-import { Progress } from '../ui/progress';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../ui/select';
-import { useConfig } from '../../hooks/use-config';
-import { useUpdater } from '../../hooks/use-updater';
-import { Language, TelemetrySettings } from '../../types/config';
 import { Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { Switch } from '../ui/switch';
+import { Button } from '../ui/button';
+import { Progress } from '../ui/progress';
+import { Callout } from '../ui/callout';
+import { useConfig } from '../../hooks/use-config';
+import { useUpdater } from '../../hooks/use-updater';
+import { TelemetrySettings } from '../../types/config';
 import { errorMessage } from '../../utils/error-message';
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsSection,
+} from './settings-section';
+import { settingDescriptionId } from './setting-description-id';
 
 const TELEMETRY_SETTING_NAMES: Record<keyof TelemetrySettings, string> = {
   send_anonymous_usage_data: 'Anonymous usage statistics',
   error_reporting: 'Crash reporting',
 };
+
+const megabytes = (bytes: number) =>
+  Math.round((bytes / 1024 / 1024) * 100) / 100;
 
 export function GeneralSettings() {
   const {
@@ -38,7 +31,6 @@ export function GeneralSettings() {
     error,
     updateTelemetrySettings,
     updateStartupSettings,
-    updateLanguage,
   } = useConfig();
   const {
     isChecking,
@@ -54,8 +46,6 @@ export function GeneralSettings() {
   const [saving, setSaving] = useState(false);
 
   const currentVersion = import.meta.env.VITE_APP_VERSION || 'unknown';
-
-  const languageOptions = [{ value: Language.English, label: 'English' }];
 
   const handleTelemetryChange = async (
     key: keyof TelemetrySettings,
@@ -106,24 +96,6 @@ export function GeneralSettings() {
     }
   };
 
-  const handleLanguageChange = async (language: string) => {
-    setSaving(true);
-    try {
-      await updateLanguage(language as Language);
-
-      const languageLabel =
-        languageOptions.find(opt => opt.value === language)?.label || language;
-      toast.success(
-        `Language changed to ${languageLabel}. Restart the application for changes to take effect.`
-      );
-    } catch (error) {
-      console.error('Failed to update language:', error);
-      toast.error(errorMessage(error, 'Failed to update language'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="space-y-6">
@@ -141,21 +113,11 @@ export function GeneralSettings() {
 
   if (error) {
     return (
-      <div className="space-y-6">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center text-danger">
-              <p>Failed to load settings: {error}</p>
-              <Button
-                variant="outline"
-                className="mt-2"
-                onClick={() => window.location.reload()}
-              >
-                Retry
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="space-y-3">
+        <Callout tone="danger">Failed to load settings: {error}</Callout>
+        <Button variant="outline" onClick={() => window.location.reload()}>
+          Retry
+        </Button>
       </div>
     );
   }
@@ -164,238 +126,168 @@ export function GeneralSettings() {
     return null;
   }
 
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Language</CardTitle>
-          <CardDescription>
-            Choose your preferred language for the application interface
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="language-select">Interface Language</Label>
-            <Select
-              value={config.language}
-              onValueChange={handleLanguageChange}
-              disabled={saving}
-            >
-              <SelectTrigger id="language-select">
-                <SelectValue placeholder="Select a language" />
-              </SelectTrigger>
-              <SelectContent>
-                {languageOptions.map(option => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="text-sm text-muted-foreground">
-              Changes will take effect after restarting the application
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Usage Statistics</CardTitle>
-          <CardDescription>
-            Help improve Nookat by sharing anonymous usage data
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="send-usage-stats">
-                Send anonymous usage statistics
-              </Label>
-              <div className="text-sm text-muted-foreground">
-                Help improve Nookat by sending anonymous usage data
-              </div>
-            </div>
-            <Switch
-              id="send-usage-stats"
-              checked={config.telemetry.send_anonymous_usage_data}
-              onCheckedChange={checked =>
-                handleTelemetryChange('send_anonymous_usage_data', checked)
-              }
-              disabled={saving}
-            />
-          </div>
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="crash-reporting">Crash reporting</Label>
-              <div className="text-sm text-muted-foreground">
-                Send crash reports to help improve stability
-              </div>
-            </div>
-            <Switch
-              id="crash-reporting"
-              checked={config.telemetry.error_reporting}
-              onCheckedChange={checked =>
-                handleTelemetryChange('error_reporting', checked)
-              }
-              disabled={saving}
-            />
-          </div>
-        </CardContent>
-      </Card>
+  const lastCheck = config.startup.last_update_check;
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Startup Settings</CardTitle>
-          <CardDescription>
-            Configure how Nookat starts and behaves
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="start-on-boot">Start Nookat on system boot</Label>
-              <div className="text-sm text-muted-foreground">
-                Automatically launch Nookat when your system starts
-              </div>
-            </div>
+  return (
+    <div className="space-y-8">
+      <SettingsSection title="Startup and tray">
+        <SettingsGroup>
+          <SettingsRow
+            label="Start Nookat on system boot"
+            description="Automatically launch Nookat when your system starts"
+            controlId="start-on-boot"
+          >
             <Switch
               id="start-on-boot"
+              aria-describedby={settingDescriptionId('start-on-boot')}
               checked={config.startup.start_on_system_startup}
               onCheckedChange={checked =>
                 handleStartupChange('start_on_system_startup', checked)
               }
               disabled={saving}
             />
-          </div>
-
-          <Separator />
-
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="close-to-tray">Close to tray</Label>
-              <div className="text-sm text-muted-foreground">
-                Keep Nookat running in the menu bar or system tray when the
-                window is closed
-              </div>
-            </div>
+          </SettingsRow>
+          <SettingsRow
+            label="Close to tray"
+            description="Keep Nookat running in the menu bar or system tray when the window is closed"
+            controlId="close-to-tray"
+          >
             <Switch
               id="close-to-tray"
+              aria-describedby={settingDescriptionId('close-to-tray')}
               checked={config.startup.minimize_to_tray}
               onCheckedChange={checked =>
                 handleStartupChange('minimize_to_tray', checked)
               }
               disabled={saving}
             />
-          </div>
+          </SettingsRow>
+        </SettingsGroup>
+      </SettingsSection>
 
-          <Separator />
-
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="check-for-updates">Check for updates</Label>
-              <div className="text-sm text-muted-foreground">
-                Automatically check for new versions
-              </div>
-              <div className="text-xs text-muted-foreground mt-1">
-                Current version:{' '}
-                <Badge variant="outline">{currentVersion}</Badge>
-                {config?.startup.last_update_check && (
-                  <span className="ml-2">
-                    • Last checked:{' '}
-                    {new Date(
-                      config.startup.last_update_check
-                    ).toLocaleDateString()}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
+      <SettingsSection title="Updates">
+        <SettingsGroup>
+          <SettingsRow
+            label={`Nookat ${currentVersion}`}
+            description={
+              lastCheck
+                ? `Last checked ${new Date(lastCheck).toLocaleDateString()}`
+                : 'Not checked yet'
+            }
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={checkForUpdates}
+              disabled={isChecking || saving}
+            >
+              <RefreshCw
+                className={`h-4 w-4 mr-2 ${isChecking ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {isChecking ? 'Checking...' : 'Check Now'}
+            </Button>
+          </SettingsRow>
+          {updateAvailable && currentUpdate && (
+            <SettingsRow
+              label={`Nookat ${currentUpdate.version} is available`}
+              description={
+                isDownloading && progress ? (
+                  <div className="mt-1 w-64 space-y-1.5">
+                    <Progress value={progress.percentage} className="h-1.5" />
+                    <p className="text-xs tabular-nums">
+                      {megabytes(progress.downloaded)} MB of{' '}
+                      {megabytes(progress.total)} MB
+                    </p>
+                  </div>
+                ) : isInstalling ? (
+                  'Installing the update...'
+                ) : (
+                  'Nookat restarts to finish the update'
+                )
+              }
+            >
               <Button
-                variant="outline"
                 size="sm"
-                onClick={checkForUpdates}
-                disabled={isChecking || saving}
-                className="flex items-center gap-1"
+                onClick={downloadAndInstall}
+                disabled={isBusy || saving}
               >
-                <RefreshCw
-                  className={`h-3 w-3 ${isChecking ? 'animate-spin' : ''}`}
-                />
-                {isChecking ? 'Checking...' : 'Check Now'}
+                <Download className="h-4 w-4 mr-2" aria-hidden="true" />
+                {isDownloading
+                  ? 'Downloading...'
+                  : isInstalling
+                    ? 'Installing...'
+                    : 'Install Update'}
               </Button>
-              <Switch
-                id="check-for-updates"
-                checked={config.startup.check_for_updates}
-                onCheckedChange={checked =>
-                  handleStartupChange('check_for_updates', checked)
-                }
-                disabled={saving}
-              />
-            </div>
-          </div>
+            </SettingsRow>
+          )}
+          <SettingsRow
+            label="Check for updates"
+            description="Automatically check for new versions"
+            controlId="check-for-updates"
+          >
+            <Switch
+              id="check-for-updates"
+              aria-describedby={settingDescriptionId('check-for-updates')}
+              checked={config.startup.check_for_updates}
+              onCheckedChange={checked =>
+                handleStartupChange('check_for_updates', checked)
+              }
+              disabled={saving}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label="Automatic updates"
+            description="Automatically download and install updates"
+            controlId="auto-update"
+          >
+            <Switch
+              id="auto-update"
+              aria-describedby={settingDescriptionId('auto-update')}
+              checked={config.startup.auto_update_settings}
+              onCheckedChange={checked =>
+                handleStartupChange('auto_update_settings', checked)
+              }
+              disabled={saving}
+            />
+          </SettingsRow>
+        </SettingsGroup>
+      </SettingsSection>
 
-          <Separator />
-
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="auto-update">Automatic updates</Label>
-              <div className="text-sm text-muted-foreground">
-                Automatically download and install updates
-              </div>
-              {updateAvailable && currentUpdate && (
-                <div className="text-xs text-muted-foreground mt-1">
-                  Update available: <Badge>{currentUpdate.version}</Badge>
-                </div>
-              )}
-              {isDownloading && progress && (
-                <div className="mt-2 space-y-2">
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>Downloading update...</span>
-                    <span>{progress.percentage}%</span>
-                  </div>
-                  <Progress value={progress.percentage} className="h-2" />
-                  <div className="text-xs text-muted-foreground">
-                    {Math.round((progress.downloaded / 1024 / 1024) * 100) /
-                      100}{' '}
-                    MB /{' '}
-                    {Math.round((progress.total / 1024 / 1024) * 100) / 100} MB
-                  </div>
-                </div>
-              )}
-              {isInstalling && (
-                <div className="mt-2 text-xs text-muted-foreground">
-                  Installing update...
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {updateAvailable && currentUpdate && (
-                <Button
-                  variant="default"
-                  size="sm"
-                  onClick={downloadAndInstall}
-                  disabled={isBusy || saving}
-                  className="flex items-center gap-1"
-                >
-                  <Download className="h-3 w-3" />
-                  {isDownloading
-                    ? 'Downloading...'
-                    : isInstalling
-                      ? 'Installing...'
-                      : 'Install Update'}
-                </Button>
-              )}
-              <Switch
-                id="auto-update"
-                checked={config.startup.auto_update_settings}
-                onCheckedChange={checked =>
-                  handleStartupChange('auto_update_settings', checked)
-                }
-                disabled={saving}
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsSection title="Privacy">
+        <SettingsGroup>
+          <SettingsRow
+            label="Send anonymous usage statistics"
+            description="Anonymous data about which pages you use, to help improve Nookat"
+            controlId="send-usage-stats"
+          >
+            <Switch
+              id="send-usage-stats"
+              aria-describedby={settingDescriptionId('send-usage-stats')}
+              checked={config.telemetry.send_anonymous_usage_data}
+              onCheckedChange={checked =>
+                handleTelemetryChange('send_anonymous_usage_data', checked)
+              }
+              disabled={saving}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label="Crash reporting"
+            description="Lets the Nookat team see errors and crashes, so they get fixed"
+            controlId="crash-reporting"
+          >
+            <Switch
+              id="crash-reporting"
+              aria-describedby={settingDescriptionId('crash-reporting')}
+              checked={config.telemetry.error_reporting}
+              onCheckedChange={checked =>
+                handleTelemetryChange('error_reporting', checked)
+              }
+              disabled={saving}
+            />
+          </SettingsRow>
+        </SettingsGroup>
+      </SettingsSection>
     </div>
   );
 }

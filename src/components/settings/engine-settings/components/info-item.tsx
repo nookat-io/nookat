@@ -1,5 +1,3 @@
-import { Label } from '../../../ui/label';
-
 interface InfoItemProps {
   label: string;
   value: string | number | null | undefined;
@@ -10,13 +8,9 @@ export const InfoItem = ({
   label,
   value,
   fallback = 'Unknown',
-}: InfoItemProps) => {
-  const displayValue = value ?? fallback;
-
-  return (
-    <div className="space-y-2">
-      <Label className="text-sm font-medium">{label}</Label>
-      <div className="text-sm text-muted-foreground">{displayValue}</div>
-    </div>
-  );
-};
+}: InfoItemProps) => (
+  <div className="min-w-0 space-y-0.5">
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    <dd className="text-sm break-words">{value ?? fallback}</dd>
+  </div>
+);

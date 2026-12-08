@@ -15,9 +15,17 @@ import {
 } from '../types';
 import { Callout } from '../../../ui/callout';
 import { ColimaInstallation } from './colima-installation';
-import { VmResourcesCard } from './vm-resources-card';
-import { EngineActionsCard } from './engine-actions-card';
+import { VmResources } from './vm-resources';
+import { EngineActions, EngineProgress } from './engine-actions';
 import { StartEnginePrompt } from './start-engine-prompt';
+import { DockerContextNotice } from './docker-context-notice';
+import { colimaStartEffect } from './colima-start-effect';
+import { colimaName } from '../../../engine/engine-diagnosis';
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsSection,
+} from '../../settings-section';
 import { LoadingSpinner } from '../../../ui/loading-spinner';
 import { OperatingSystem } from '../../../../types/engine-status';
 
@@ -35,7 +43,22 @@ function enginesNookatUses(operatingSystem: OperatingSystem | null): string {
   }
 }
 
+function colimaStatusMessage(
+  isEngineRunning: boolean,
+  otherEngine: ConnectedEngine | null,
+  activatesDockerContext: boolean
+) {
+  if (isEngineRunning) {
+    return 'Colima is running.';
+  }
+  if (otherEngine) {
+    return `Colima is installed but not running. ${colimaStartEffect(otherEngine.name, activatesDockerContext)}`;
+  }
+  return 'Colima is installed but the engine is not running. Start the engine to begin using Docker.';
+}
+
 interface EngineConfigurationProps {
+  actionsInHeader: boolean;
   colimaSupported: boolean | null;
   colimaSupportError: string | null;
   onRetrySupportCheck: () => void;
@@ -73,6 +96,7 @@ interface EngineConfigurationProps {
 }
 
 export function EngineConfiguration({
+  actionsInHeader,
   colimaSupported,
   colimaSupportError,
   onRetrySupportCheck,
@@ -184,42 +208,66 @@ export function EngineConfiguration({
   }
 
   const isStopping = stopStep === 'stopping-vm';
+  const activatesDockerContext = colimaVm.profile.activates_docker_context;
 
   return (
-    <div className="space-y-6">
-      <VmResourcesCard
+    <>
+      {!actionsInHeader && (
+        <div className="space-y-3">
+          <SettingsGroup>
+            <SettingsRow
+              label={colimaName(colimaVm.profile.name)}
+              description={colimaStatusMessage(
+                isEngineRunning,
+                otherEngine,
+                activatesDockerContext
+              )}
+            >
+              <EngineActions
+                isEngineRunning={isEngineRunning}
+                isBusy={isInstalling || isStopping}
+                isStopping={isStopping}
+                onStartEngine={onStartEngine}
+                onStopEngine={onStopEngine}
+              />
+            </SettingsRow>
+          </SettingsGroup>
+          <EngineProgress
+            installationOperation={installationOperation}
+            installationStep={installationStep}
+            installationProgress={installationProgress}
+            stopStep={stopStep}
+            stopProgress={stopProgress}
+            error={error}
+            onRetry={onRetry}
+          />
+        </div>
+      )}
+      <VmResources
         vm={colimaVm}
         changes={changes}
         onChangeSetting={onChangeSetting}
         isEngineRunning={isEngineRunning}
         isBusy={isInstalling || isStopping}
       />
-      <EngineActionsCard
-        isEngineRunning={isEngineRunning}
-        isInstalling={isInstalling}
-        installationOperation={installationOperation}
-        installationStep={installationStep}
-        installationProgress={installationProgress}
-        stopStep={stopStep}
-        stopProgress={stopProgress}
-        error={error}
-        onRetry={onRetry}
-        onStartEngine={onStartEngine}
-        onStopEngine={onStopEngine}
-        dockerContext={colimaVm.docker_context}
-        isSwitchingDockerContext={isSwitchingDockerContext}
-        dockerContextError={dockerContextError}
-        onSwitchDockerToColima={onSwitchDockerToColima}
-        otherEngine={otherEngine}
-        activatesDockerContext={colimaVm.profile.activates_docker_context}
-      />
+      {isEngineRunning && colimaVm.docker_context && (
+        <SettingsSection title="Terminal">
+          <DockerContextNotice
+            context={colimaVm.docker_context}
+            isSwitching={isSwitchingDockerContext}
+            error={dockerContextError}
+            onSwitchToColima={onSwitchDockerToColima}
+            otherEngine={otherEngine}
+          />
+        </SettingsSection>
+      )}
       <StartEnginePrompt
         open={startPromptOpen && !isEngineRunning}
         otherEngineName={otherEngine?.name ?? null}
-        activatesDockerContext={colimaVm.profile.activates_docker_context}
+        activatesDockerContext={activatesDockerContext}
         onStart={onStartFromPrompt}
         onDismiss={onDismissStartPrompt}
       />
-    </div>
+    </>
   );
 }
