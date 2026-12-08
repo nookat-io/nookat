@@ -28,7 +28,7 @@ function FieldMessage({
     return null;
   }
   return (
-    <p id={messageId(field)} className="text-sm text-destructive">
+    <p id={messageId(field)} className="text-sm text-danger">
       {message}
     </p>
   );
@@ -69,7 +69,7 @@ function FieldInput({
       autoComplete="off"
       className={cn(
         monospace && 'font-mono',
-        error && 'border-destructive focus-visible:ring-destructive'
+        error && 'border-danger focus-visible:ring-danger'
       )}
       onChange={event => onChange(event.target.value)}
       onBlur={onBlur}

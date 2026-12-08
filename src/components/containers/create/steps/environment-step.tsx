@@ -81,11 +81,7 @@ export function EnvironmentStep({ form, issues, dispatch }: StepProps) {
             </div>
           </div>
         )}
-        {skippedNote && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
-            {skippedNote}
-          </p>
-        )}
+        {skippedNote && <p className="text-xs text-warning">{skippedNote}</p>}
 
         <KeyValueEditor
           list="env"

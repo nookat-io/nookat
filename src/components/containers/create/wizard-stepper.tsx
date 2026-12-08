@@ -49,7 +49,7 @@ export function WizardStepper({
                     isCurrent &&
                       'border-primary bg-primary text-primary-foreground',
                     isDone && 'border-primary text-primary',
-                    isInvalid && 'border-destructive text-destructive'
+                    isInvalid && 'border-danger text-danger'
                   )}
                 >
                   {isDone && <Check className="h-3.5 w-3.5" />}

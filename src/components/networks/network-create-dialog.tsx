@@ -281,7 +281,7 @@ export function NetworkCreateDialog({
                     onVisit={markVisited}
                   />
                   {errorFor('addressFamilies') && (
-                    <p className="text-sm text-destructive">
+                    <p className="text-sm text-danger">
                       {errorFor('addressFamilies')}
                     </p>
                   )}

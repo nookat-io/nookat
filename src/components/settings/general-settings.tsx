@@ -144,7 +144,7 @@ export function GeneralSettings() {
       <div className="space-y-6">
         <Card>
           <CardContent className="pt-6">
-            <div className="text-center text-destructive">
+            <div className="text-center text-danger">
               <p>Failed to load settings: {error}</p>
               <Button
                 variant="outline"
@@ -298,7 +298,7 @@ export function GeneralSettings() {
               </div>
               <div className="text-xs text-muted-foreground mt-1">
                 Current version:{' '}
-                <Badge variant="secondary">{currentVersion}</Badge>
+                <Badge variant="outline">{currentVersion}</Badge>
                 {config?.startup.last_update_check && (
                   <span className="ml-2">
                     • Last checked:{' '}
@@ -343,8 +343,7 @@ export function GeneralSettings() {
               </div>
               {updateAvailable && currentUpdate && (
                 <div className="text-xs text-muted-foreground mt-1">
-                  Update available:{' '}
-                  <Badge variant="default">{currentUpdate.version}</Badge>
+                  Update available: <Badge>{currentUpdate.version}</Badge>
                 </div>
               )}
               {isDownloading && progress && (

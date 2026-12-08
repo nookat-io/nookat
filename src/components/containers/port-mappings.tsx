@@ -98,7 +98,7 @@ export function PortMappings({ ports, maxVisible = 3 }: PortMappingsProps) {
             disabled={!clickable}
             className={`text-xs transition-colors ${
               clickable
-                ? 'text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline cursor-pointer hover:no-underline'
+                ? 'text-link underline underline-offset-2 cursor-pointer hover:no-underline'
                 : 'text-muted-foreground cursor-default'
             }`}
             title={

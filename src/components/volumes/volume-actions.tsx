@@ -123,7 +123,7 @@ export function VolumeActions({
         size="sm"
         onClick={askToDelete}
         disabled={isLoading === 'delete'}
-        className="text-destructive hover:text-destructive"
+        className="text-danger hover:text-danger"
       >
         <Trash2 className="mr-2 h-4 w-4" />
         {isLoading === 'delete' ? 'Deleting...' : 'Delete'}

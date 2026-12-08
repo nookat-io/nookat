@@ -7,10 +7,10 @@ import {
 } from '../engine/engine-diagnosis';
 
 const TONE_DOTS: Record<EngineTone, string> = {
-  neutral: 'bg-gray-500',
-  ok: 'bg-green-500',
-  warning: 'bg-yellow-500',
-  error: 'bg-red-500',
+  neutral: 'bg-neutral-dot',
+  ok: 'bg-success-dot',
+  warning: 'bg-warning-dot',
+  error: 'bg-danger-dot',
 };
 
 export function Header() {

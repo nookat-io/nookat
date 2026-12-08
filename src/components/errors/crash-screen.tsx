@@ -58,7 +58,7 @@ export function CrashScreen({
           aria-labelledby="crash-screen-title"
           className="flex flex-col items-center gap-3 text-center"
         >
-          <div className="rounded-full bg-destructive/10 p-3 text-destructive">
+          <div className="rounded-full bg-danger-subtle p-3 text-danger">
             <TriangleAlert className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1
@@ -115,7 +115,7 @@ export function CrashScreen({
             aria-live="polite"
             className={cn(
               'min-h-5 max-w-lg text-center text-sm',
-              report === 'failed' ? 'text-destructive' : 'text-muted-foreground'
+              report === 'failed' ? 'text-danger' : 'text-muted-foreground'
             )}
           >
             {REPORT_MESSAGES[report]}

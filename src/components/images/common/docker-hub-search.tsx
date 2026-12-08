@@ -64,7 +64,7 @@ export function DockerHubSearch({
         {isSearchDropdownOpen && (
           <div className="absolute z-9999 w-full mt-1 bg-popover text-popover-foreground border border-border rounded-md shadow-xl max-h-72 overflow-y-auto left-0 top-full">
             {searchError ? (
-              <div className="p-3 text-sm text-destructive">{searchError}</div>
+              <div className="p-3 text-sm text-danger">{searchError}</div>
             ) : searchResults.length === 0 ? (
               <div className="p-3 text-sm text-muted-foreground text-center">
                 No images found
@@ -93,7 +93,7 @@ export function DockerHubSearch({
                           </span>
                           {image.is_official && (
                             <div className="relative group">
-                              <Crown className="h-3 w-3 text-yellow-500" />
+                              <Crown className="h-3 w-3 text-muted-foreground" />
                               <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs text-background bg-foreground rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
                                 Official
                               </div>
@@ -101,7 +101,7 @@ export function DockerHubSearch({
                           )}
                           {image.is_automated && (
                             <div className="relative group">
-                              <Zap className="h-3 w-3 text-blue-500" />
+                              <Zap className="h-3 w-3 text-muted-foreground" />
                               <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs text-background bg-foreground rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
                                 Automated
                               </div>
