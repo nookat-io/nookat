@@ -8,7 +8,7 @@ export interface PageLayoutProps {
 
 export function PageLayout({ header, controls, table }: PageLayoutProps) {
   return (
-    <div className="page-background h-full flex flex-col">
+    <div className="h-full flex flex-col">
       <div className="sticky top-0 z-10 bg-background border-b">
         <div className="space-y-6 p-6 max-w-full">
           {header}

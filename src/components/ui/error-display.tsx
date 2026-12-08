@@ -44,7 +44,7 @@ export function ErrorDisplay({
 
   if (fullScreen) {
     return (
-      <div className="page-background min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center">
         {content}
       </div>
     );
