@@ -49,7 +49,7 @@ const snapshot = (
 const THREE_IMAGES = [image('nginx'), image('alpine'), image('redis')];
 
 const statValue = (label: string) =>
-  screen.getByText(label).previousElementSibling?.textContent;
+  screen.getByText(label).closest('dt')?.nextElementSibling?.textContent;
 
 const expectCounts = (counts: {
   running: number;
@@ -133,6 +133,24 @@ describe('EngineStatusSection', () => {
     );
 
     expectCounts({ running: 4, paused: 2, stopped: 7, images: 9 });
+  });
+
+  it('shows the warnings of the engine without repeating that they are warnings', () => {
+    render(
+      <EngineStatusSection
+        dockerInfo={{
+          ...EMPTY_DOCKER_INFO,
+          warnings: ['WARNING: No swap limit support'],
+        }}
+        engineState={null}
+      />
+    );
+
+    const callout = screen
+      .getByText('No swap limit support')
+      .closest('[data-tone]');
+    expect(callout).toHaveTextContent('Warning: No swap limit support');
+    expect(screen.queryByText(/WARNING:/)).not.toBeInTheDocument();
   });
 
   it('shows the docker info counts while the snapshot says no engine is running', () => {

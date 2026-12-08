@@ -9,7 +9,7 @@ import {
 import { Checkbox } from '../ui/checkbox';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { AlertTriangle } from 'lucide-react';
+
 import { RelativeTime } from '../ui/relative-time';
 import { Image } from './image-types';
 import { imageName } from './image-prune';
@@ -30,6 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog';
+import { Callout } from '../ui/callout';
 
 const IMAGE_SKELETON: SkeletonCell[] = [
   'checkbox',
@@ -192,15 +193,8 @@ export function ImagesTable({
           {formatBytes(image.size)}
         </TableCell>
         <TableCell>
-          <Badge
-            variant={image.in_use ? 'default' : 'secondary'}
-            className={
-              image.in_use
-                ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300'
-                : ''
-            }
-          >
-            {image.in_use ? 'In Use' : 'Unused'}
+          <Badge variant={image.in_use ? 'default' : 'outline'}>
+            {image.in_use ? 'In use' : 'Unused'}
           </Badge>
         </TableCell>
         <TableCell>
@@ -307,15 +301,9 @@ export function ImagesTable({
                     ? This action cannot be undone.
                   </p>
                   {imageToDelete?.in_use && (
-                    <div className="rounded-md border border-amber-300/50 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 p-3 flex items-start gap-3">
-                      <AlertTriangle
-                        className="h-4 w-4 mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <p className="leading-relaxed">
-                        Warning: This image is currently in use by containers.
-                      </p>
-                    </div>
+                    <Callout tone="warning">
+                      This image is currently in use by containers.
+                    </Callout>
                   )}
                 </div>
               </DialogDescription>

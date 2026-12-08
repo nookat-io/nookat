@@ -19,6 +19,7 @@ import {
   networkLabel,
   restartPolicyLabel,
 } from '../wizard-options';
+import { Callout } from '../../../ui/callout';
 
 interface ReviewStepProps {
   spec: CreateContainerSpec;
@@ -121,12 +122,8 @@ function FailureAlert({ message }: { message: string }) {
   }, [message]);
 
   return (
-    <div
-      ref={alertRef}
-      role="alert"
-      className="scroll-mb-5 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-    >
-      {message}
+    <div ref={alertRef} role="alert" className="scroll-mb-5">
+      <Callout tone="danger">{message}</Callout>
     </div>
   );
 }

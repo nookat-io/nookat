@@ -1,5 +1,6 @@
-import { LucideIcon, AlertTriangle } from 'lucide-react';
-import { InfoBanner } from './info-banner';
+import { LucideIcon } from 'lucide-react';
+import { Callout } from '../../../ui/callout';
+import { cn } from '../../../../lib/utils';
 
 interface MethodCardProps {
   icon: LucideIcon;
@@ -30,7 +31,7 @@ export const MethodCard = ({
     }
 
     if (isSelected) {
-      return 'border-blue-500 bg-blue-50 dark:bg-blue-950/20 cursor-pointer';
+      return 'border-primary bg-primary/5 cursor-pointer';
     }
 
     return 'border-border hover:border-muted-foreground/40 cursor-pointer';
@@ -42,7 +43,12 @@ export const MethodCard = ({
       onClick={!isDisabled ? onClick : undefined}
     >
       <div className="flex items-center gap-3">
-        <Icon className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+        <Icon
+          className={cn(
+            'h-5 w-5',
+            isSelected ? 'text-primary' : 'text-muted-foreground'
+          )}
+        />
         <div>
           <div className="font-medium">{title}</div>
           <div className="text-sm text-muted-foreground">{description}</div>
@@ -60,13 +66,9 @@ export const MethodCard = ({
 
       {warning && (
         <div className="mt-3">
-          <InfoBanner
-            icon={AlertTriangle}
-            title="Not available"
-            message={warning}
-            variant="warning"
-            className="text-xs"
-          />
+          <Callout tone="warning" title="Not available" className="text-xs">
+            {warning}
+          </Callout>
         </div>
       )}
     </div>

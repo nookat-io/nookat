@@ -12,7 +12,8 @@ import { Button } from '../../ui/button';
 import { useEngineSettingsState } from './hooks';
 import { CollapsibleSection } from './collapsible-section';
 import { EngineStatusSection } from './engine-status-section';
-import { EngineConfiguration, InfoBanner } from './components';
+import { EngineConfiguration } from './components';
+import { Callout } from '../../ui/callout';
 import { LoadingSpinner } from '../../ui/loading-spinner';
 import { EngineConnection } from './types';
 import { diagnoseEngine } from '../../engine/engine-diagnosis';
@@ -136,12 +137,15 @@ export function EngineSettings() {
           onToggle={() => actions.setShowEngineConfig(!isEngineConfigOpen)}
         >
           {otherEngine && (
-            <InfoBanner
+            <Callout
+              tone="info"
               icon={Layers}
               title="Colima is a second engine"
-              message={`Nookat uses ${otherEngine.name}. Colima runs its own Linux VM next to it, with its own CPU, memory and disk.`}
               className="mb-6"
-            />
+            >
+              Nookat uses {otherEngine.name}. Colima runs its own Linux VM next
+              to it, with its own CPU, memory and disk.
+            </Callout>
           )}
           <EngineConfiguration
             colimaSupported={state.colimaSupported}

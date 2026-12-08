@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../ui/card';
-import { OctagonX, Play, AlertTriangle } from 'lucide-react';
+import { OctagonX, Play } from 'lucide-react';
 import {
   ConnectedEngine,
   DockerCliContext,
@@ -16,6 +16,7 @@ import { DockerContextNotice } from './docker-context-notice';
 import { colimaStartEffect } from './colima-start-effect';
 import { ConfirmDialog } from '../../../common/ConfirmDialog';
 import { Dialog, DialogTrigger } from '../../../ui/dialog';
+import { Callout } from '../../../ui/callout';
 
 interface EngineActionsCardProps {
   isEngineRunning: boolean;
@@ -115,11 +116,7 @@ export function EngineActionsCard({
         )}
 
         {isEngineRunning && (
-          <div className="p-3 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 rounded-md">
-            <p className="text-sm text-green-800 dark:text-green-200 font-medium">
-              ✓ Engine is running and ready to use
-            </p>
-          </div>
+          <Callout tone="success" title="Engine is running and ready to use" />
         )}
 
         {isEngineRunning && dockerContext && (
@@ -154,16 +151,13 @@ export function EngineActionsCard({
                     This will stop the Docker engine and all running containers
                     will be stopped.
                   </div>
-                  <div className="rounded-md border border-amber-300/50 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 p-3 flex items-start gap-3">
-                    <AlertTriangle className="h-4 w-4 mt-0.5" />
-                    <div className="text-sm leading-relaxed">
-                      <p>
-                        Stopping the engine will halt all Docker operations and
-                        containers.
-                      </p>
-                      <p className="mt-1">Are you sure you want to continue?</p>
-                    </div>
-                  </div>
+                  <Callout tone="warning">
+                    <p>
+                      Stopping the engine will halt all Docker operations and
+                      containers.
+                    </p>
+                    <p className="mt-1">Are you sure you want to continue?</p>
+                  </Callout>
                 </div>
               }
               showCancel

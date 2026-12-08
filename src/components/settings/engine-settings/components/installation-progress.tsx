@@ -11,6 +11,7 @@ import {
   StopStep,
   ColimaEngineStopProgressType,
 } from '../types';
+import { Callout } from '../../../ui/callout';
 
 const FAILURE_TITLES: Record<EngineOperation, string> = {
   install: 'Installation failed',
@@ -58,15 +59,13 @@ export function InstallationProgress({
   }
 
   const getStepIcon = () => {
-    if (hasError) return <AlertCircle className="h-5 w-5 text-destructive" />;
-    if (isComplete) return <CheckCircle className="h-5 w-5 text-green-500" />;
-    return <Loader2 className="h-5 w-5 animate-spin text-blue-500" />;
+    if (hasError) return <AlertCircle className="h-5 w-5 text-danger" />;
+    if (isComplete) return <CheckCircle className="h-5 w-5 text-success" />;
+    return <Loader2 className="h-5 w-5 animate-spin text-info" />;
   };
 
   const getStepColor = () => {
-    if (hasError) return 'text-destructive';
-    if (isComplete) return 'text-green-600 dark:text-green-400';
-    return 'text-blue-600 dark:text-blue-400';
+    return hasError ? 'text-danger' : '';
   };
 
   const hasPercentage = typeof progress.percentage === 'number';
@@ -80,9 +79,7 @@ export function InstallationProgress({
             {progress.step || 'Processing...'}
           </span>
           {isActive && hasPercentage && (
-            <Badge variant="secondary" className="ml-auto">
-              {progress.percentage}%
-            </Badge>
+            <Badge className="ml-auto">{progress.percentage}%</Badge>
           )}
         </CardTitle>
       </CardHeader>
@@ -96,14 +93,9 @@ export function InstallationProgress({
 
         {hasError && (
           <div className="space-y-3">
-            <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
-              <p className="text-sm text-destructive font-medium">
-                {FAILURE_TITLES[operation]}
-              </p>
-              <p className="text-sm text-muted-foreground mt-1">
-                {error || 'An unexpected error occurred'}
-              </p>
-            </div>
+            <Callout tone="danger" title={FAILURE_TITLES[operation]}>
+              {error || 'An unexpected error occurred'}
+            </Callout>
             {onRetry && (
               <Button onClick={onRetry} variant="outline" size="sm">
                 <RefreshCw className="h-4 w-4 mr-2" />

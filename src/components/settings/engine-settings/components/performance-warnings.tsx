@@ -1,6 +1,5 @@
-import { AlertTriangle } from 'lucide-react';
 import { ColimaHost, ColimaPerformanceWarning } from '../types';
-import { InfoBanner } from './info-banner';
+import { Callout } from '../../../ui/callout';
 
 interface PerformanceWarningsProps {
   warnings: ColimaPerformanceWarning[];
@@ -39,13 +38,9 @@ export function PerformanceWarnings({
       {warnings.map(warning => {
         const { title, message } = describe(warning, host);
         return (
-          <InfoBanner
-            key={warning.kind}
-            icon={AlertTriangle}
-            title={title}
-            message={message}
-            variant="warning"
-          />
+          <Callout key={warning.kind} tone="warning" title={title}>
+            {message}
+          </Callout>
         );
       })}
     </div>

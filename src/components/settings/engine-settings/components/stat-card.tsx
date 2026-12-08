@@ -1,36 +1,31 @@
 import { cn } from '../../../../lib/utils';
+import { StatusBadge, StatusTone } from '../../../ui/status-badge';
 
 interface StatCardProps {
   value: string | number;
   label: string;
-  variant?: 'blue' | 'yellow' | 'red' | 'green';
+  tone?: StatusTone;
   className?: string;
 }
 
-const variantStyles = {
-  blue: 'bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400',
-  yellow:
-    'bg-yellow-50 dark:bg-yellow-950/20 text-yellow-600 dark:text-yellow-400',
-  red: 'bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400',
-  green: 'bg-green-50 dark:bg-green-950/20 text-green-600 dark:text-green-400',
-};
-
-export const StatCard = ({
-  value,
-  label,
-  variant = 'blue',
-  className = '',
-}: StatCardProps) => {
+export const StatCard = ({ value, label, tone, className }: StatCardProps) => {
   return (
     <div
       className={cn(
-        'text-center p-4 rounded-lg',
-        variantStyles[variant],
+        'flex flex-col-reverse rounded-lg bg-muted p-4 text-center',
         className
       )}
     >
-      <div className="text-2xl font-bold">{value}</div>
-      <div className="text-sm text-muted-foreground">{label}</div>
+      <dt className="flex justify-center text-sm text-muted-foreground">
+        {tone ? (
+          <StatusBadge tone={tone} className="text-muted-foreground">
+            {label}
+          </StatusBadge>
+        ) : (
+          label
+        )}
+      </dt>
+      <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
     </div>
   );
 };

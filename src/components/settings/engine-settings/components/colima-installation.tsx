@@ -1,6 +1,6 @@
 import { Button } from '../../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../ui/card';
-import { Settings, Download, Package, Terminal, Info } from 'lucide-react';
+import { Settings, Download, Package, Terminal } from 'lucide-react';
 import {
   BinaryInstallPlan,
   InstallationOperation,
@@ -10,7 +10,7 @@ import {
 } from '../types';
 import { InstallationProgress } from './installation-progress';
 import { MethodCard } from './method-card';
-import { InfoBanner } from './info-banner';
+import { Callout } from '../../../ui/callout';
 
 const BYTES_PER_MB = 1_000_000;
 
@@ -125,12 +125,9 @@ export function ColimaInstallation({
         </CardContent>
       </Card>
 
-      <InfoBanner
-        icon={Info}
-        title="What will be installed"
-        message={whatWillBeInstalled(method, binaryInstallPlan)}
-        variant="info"
-      />
+      <Callout tone="info" title="What will be installed">
+        {whatWillBeInstalled(method, binaryInstallPlan)}
+      </Callout>
 
       {installationStep !== 'idle' && (
         <InstallationProgress
