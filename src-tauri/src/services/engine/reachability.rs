@@ -49,9 +49,7 @@ fn causes<'a>(error: &'a (dyn Error + 'static)) -> impl Iterator<Item = &'a (dyn
 mod tests {
     use super::connect_to;
     use crate::entities::EndpointFailure;
-    use std::time::Duration;
-
-    const ANSWER_TIMEOUT: Duration = Duration::from_millis(300);
+    use crate::services::engine::ANSWER_TIMEOUT;
 
     #[tokio::test]
     async fn a_closed_tcp_port_refuses_the_connection() {
@@ -72,6 +70,9 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         use std::os::unix::net::UnixListener;
         use std::path::Path;
+        use std::time::Duration;
+
+        const SHORT_ANSWER_TIMEOUT: Duration = Duration::from_millis(300);
 
         fn endpoint(socket: &Path) -> String {
             format!("unix://{}", socket.display())
@@ -155,7 +156,7 @@ mod tests {
             let socket = dir.path().join("docker.sock");
             let _listener = tokio::net::UnixListener::bind(&socket).expect("bindable socket");
 
-            let failure = connect_to(&endpoint(&socket), ANSWER_TIMEOUT)
+            let failure = connect_to(&endpoint(&socket), SHORT_ANSWER_TIMEOUT)
                 .await
                 .expect_err("the listener never answers");
 
