@@ -1,10 +1,12 @@
 import { TableCell, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
+import { StatusBadge } from '../ui/status-badge';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Container, ContainerState } from './container-types';
 import { ContainerGroupActions } from './container-group-actions';
 import { ContainerRow } from './container-row';
+import { groupStatus } from './container-status';
 
 interface ContainerGroupRowProps {
   projectName: string;
@@ -31,6 +33,8 @@ export function ContainerGroupRow({
   const allStopped = containers.every(c => c.state !== ContainerState.Running);
 
   if (containers.length === 0) return null;
+
+  const status = groupStatus(containers);
 
   return (
     <>
@@ -62,21 +66,13 @@ export function ContainerGroupRow({
           </Badge>
         </TableCell>
         <TableCell>
-          <div className="flex gap-1">
-            {containers.some(c => c.state === 'running') && (
-              <Badge
-                variant="default"
-                className="text-xs bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300"
-              >
-                running
-              </Badge>
-            )}
-            {containers.every(c => c.state !== 'running') && (
-              <Badge variant="secondary" className="text-xs">
-                exited
-              </Badge>
-            )}
-          </div>
+          <StatusBadge
+            tone={status.tone}
+            mixedWith={status.mixedWith}
+            title={status.breakdown}
+          >
+            {status.label}
+          </StatusBadge>
         </TableCell>
         <TableCell className="text-muted-foreground">-</TableCell>
         <TableCell className="text-muted-foreground">-</TableCell>
