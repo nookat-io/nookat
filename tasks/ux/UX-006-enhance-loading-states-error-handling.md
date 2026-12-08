@@ -12,7 +12,7 @@ While lists load, pages show a centered spinner, so the layout jumps when the da
 
 - `src/components/ui/loading-spinner.tsx` and `src/components/ui/error-display.tsx` (with a retry button) are used by all four tables, from the work in #22.
 - Actions report results and failures through sonner toasts (`src/components/ui/sonner.tsx`).
-- `src/components/ui/engine-error.tsx` handles an unreachable engine.
+- `src/components/engine/engine-gate.tsx` shows the engine screen instead of the page while the engine is unreachable.
 - No React error boundary exists anywhere in `src/`.
 - No skeleton component exists in `src/components/ui/`.
 
@@ -24,4 +24,4 @@ While lists load, pages show a centered spinner, so the layout jumps when the da
 ## Notes
 
 - Progress for image pulls, bulk actions and prunes moved to PERF-004.
-- Wording of backend errors is covered by UX-004 for the engine and by I18N-002 for translated messages.
+- The engine screen already explains an unreachable engine, and I18N-002 covers translated error messages.

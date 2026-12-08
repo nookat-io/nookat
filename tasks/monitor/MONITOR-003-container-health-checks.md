@@ -2,7 +2,7 @@
 
 - **Status:** Not started
 - **Merged from:** DEBUG-005, DEBUG-008, DEBUG-009
-- **Related:** MONITOR-004, UX-004
+- **Related:** MONITOR-004
 
 ## Problem
 
