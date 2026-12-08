@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { Button } from '../../ui/button';
 import { Dialog, DialogTrigger } from '../../ui/dialog';
 import { Label } from '../../ui/label';
 import { RadioGroup, RadioGroupItem } from '../../ui/radio-group';
 import { BrushCleaning, AlertTriangle } from 'lucide-react';
 import { ConfirmDialog } from '../../common/ConfirmDialog';
+import { Command } from '../../common/list-empty-state';
 import { Image, ImagePruneScope } from '../image-types';
 import { countImages, imageName, imagesToPrune } from '../image-prune';
 import { formatBytes } from '../../../utils/format';
@@ -20,7 +21,7 @@ interface PruneConfirmDialogProps {
 interface ScopeOption {
   scope: ImagePruneScope;
   label: string;
-  description: string;
+  description: ReactNode;
   nothingToRemove: string;
 }
 
@@ -28,14 +29,22 @@ const SCOPE_OPTIONS: ScopeOption[] = [
   {
     scope: 'all_unused',
     label: 'All unused images',
-    description:
-      'Every image that no container uses, tagged or not, like docker image prune -a.',
+    description: (
+      <>
+        Every image that no container uses, tagged or not, like{' '}
+        <Command>docker image prune -a</Command>.
+      </>
+    ),
     nothingToRemove: 'No unused images to remove.',
   },
   {
     scope: 'dangling',
     label: 'Dangling images only',
-    description: 'Only images without a tag, like docker image prune.',
+    description: (
+      <>
+        Only images without a tag, like <Command>docker image prune</Command>.
+      </>
+    ),
     nothingToRemove: 'No dangling images to remove.',
   },
 ];

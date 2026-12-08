@@ -15,13 +15,12 @@ import {
   canResumeContainer,
   canStartContainer,
   canStopContainer,
-  formatContainerName,
   isContainerRunning,
 } from './container-utils';
 import { useState } from 'react';
 import { ContainerActionService } from './container-actions-service';
 import { ContainerPruneConfirmDialog } from './dialogs/ContainerPruneConfirmDialog';
-import { ContainerForceDeleteConfirmDialog } from './dialogs/ContainerForceDeleteConfirmDialog';
+import { ContainerForceDeleteDialog } from './dialogs/ContainerForceDeleteDialog';
 
 interface ContainerActionsProps {
   selectedContainers: string[];
@@ -37,6 +36,9 @@ export function ContainerActions({
   const [isLoading, setIsLoading] = useState<string | null>(null);
   const [pruneDialogOpen, setPruneDialogOpen] = useState(false);
   const [forceDeleteDialogOpen, setForceDeleteDialogOpen] = useState(false);
+  const [containersToForceDelete, setContainersToForceDelete] = useState<
+    Container[]
+  >([]);
 
   const selectedContainerData = selectedContainers.flatMap(id =>
     containers.filter(container => container.id === id)
@@ -51,10 +53,7 @@ export function ContainerActions({
   const canResume = allSelected(canResumeContainer);
   const canRestart = allSelected(canRestartContainer);
   const canDelete = allSelected(canDeleteContainer);
-  const runningContainerNames = selectedContainerData
-    .filter(isContainerRunning)
-    .map(formatContainerName);
-  const hasRunning = runningContainerNames.length > 0;
+  const hasRunning = selectedContainerData.some(isContainerRunning);
   const showForceDelete = canDelete && hasRunning;
 
   if (forceDeleteDialogOpen && !showForceDelete) {
@@ -103,11 +102,16 @@ export function ContainerActions({
       'restart'
     );
 
-  const handleDelete = () =>
+  const askToForceDelete = () => {
+    setContainersToForceDelete(selectedContainerData);
+    setForceDeleteDialogOpen(true);
+  };
+
+  const deleteContainers = (targets: Container[], force: boolean) =>
     handleAction(async () => {
       const deletedIds = await ContainerActionService.bulkDeleteContainers(
-        selectedContainerData,
-        hasRunning
+        targets,
+        force
       );
       setForceDeleteDialogOpen(false);
       onSelectionChange?.(
@@ -197,21 +201,31 @@ export function ContainerActions({
       )}
 
       {showForceDelete && (
-        <ContainerForceDeleteConfirmDialog
-          open={forceDeleteDialogOpen}
-          isDeleting={isLoading === 'delete'}
-          containerCount={selectedContainerData.length}
-          runningContainerNames={runningContainerNames}
-          onOpenChange={setForceDeleteDialogOpen}
-          onConfirm={handleDelete}
-        />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={askToForceDelete}
+          disabled={isLoading === 'delete'}
+          className="text-destructive hover:text-destructive"
+        >
+          <Trash2 className="mr-2 h-4 w-4" />
+          {isLoading === 'delete' ? 'Deleting...' : 'Force Delete'}
+        </Button>
       )}
+
+      <ContainerForceDeleteDialog
+        containers={containersToForceDelete}
+        open={forceDeleteDialogOpen}
+        isDeleting={isLoading === 'delete'}
+        onOpenChange={setForceDeleteDialogOpen}
+        onConfirm={() => deleteContainers(containersToForceDelete, true)}
+      />
 
       {canDelete && !showForceDelete && (
         <Button
           variant="outline"
           size="sm"
-          onClick={handleDelete}
+          onClick={() => deleteContainers(selectedContainerData, false)}
           disabled={isLoading === 'delete'}
           className="text-destructive hover:text-destructive"
         >

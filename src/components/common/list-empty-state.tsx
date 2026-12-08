@@ -55,5 +55,5 @@ export function UiName({ children }: { children: ReactNode }) {
 }
 
 export function Command({ children }: { children: ReactNode }) {
-  return <span className="font-mono">{children}</span>;
+  return <span className="font-mono whitespace-nowrap">{children}</span>;
 }

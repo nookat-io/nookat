@@ -2,6 +2,7 @@ import { Button } from '../ui/button';
 import { BrushCleaning, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { VolumeActionService } from './volume-actions-service';
+import { VolumeDeleteDialog } from './volume-delete-dialog';
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,8 @@ export function VolumeActions({
 }: VolumeActionsProps) {
   const [isLoading, setIsLoading] = useState<ActionType | null>(null);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [volumesToDelete, setVolumesToDelete] = useState<string[]>([]);
 
   const hasSelectedVolumes = selectedVolumes.length > 0;
 
@@ -40,10 +43,16 @@ export function VolumeActions({
     }
   };
 
+  const askToDelete = () => {
+    setVolumesToDelete(selectedVolumes);
+    setDeleteDialogOpen(true);
+  };
+
   const handleDelete = () =>
     handleAction(async () => {
       const deletedNames =
-        await VolumeActionService.bulkRemoveVolumes(selectedVolumes);
+        await VolumeActionService.bulkRemoveVolumes(volumesToDelete);
+      setDeleteDialogOpen(false);
       onSelectionChange?.(
         selectedVolumes.filter(name => !deletedNames.includes(name))
       );
@@ -108,16 +117,25 @@ export function VolumeActions({
   );
 
   const renderDeleteButton = () => (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={handleDelete}
-      disabled={isLoading === 'delete'}
-      className="text-destructive hover:text-destructive"
-    >
-      <Trash2 className="mr-2 h-4 w-4" />
-      {isLoading === 'delete' ? 'Deleting...' : 'Delete'}
-    </Button>
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={askToDelete}
+        disabled={isLoading === 'delete'}
+        className="text-destructive hover:text-destructive"
+      >
+        <Trash2 className="mr-2 h-4 w-4" />
+        {isLoading === 'delete' ? 'Deleting...' : 'Delete'}
+      </Button>
+      <VolumeDeleteDialog
+        names={volumesToDelete}
+        open={deleteDialogOpen}
+        isDeleting={isLoading === 'delete'}
+        onOpenChange={setDeleteDialogOpen}
+        onConfirm={handleDelete}
+      />
+    </>
   );
 
   if (!hasSelectedVolumes) {

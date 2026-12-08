@@ -28,6 +28,8 @@ import {
   canStopContainer,
   isContainerRunning,
 } from './container-utils';
+import { ContainerForceDeleteDialog } from './dialogs/ContainerForceDeleteDialog';
+import { useReturnFocus } from '../../hooks/use-return-focus';
 
 interface ContainerRowActionsProps {
   container: Container;
@@ -39,6 +41,10 @@ export function ContainerRowActions({
   onOpenLogs,
 }: ContainerRowActionsProps) {
   const [openingTerminal, setOpeningTerminal] = useState(false);
+  const [forceDeleteDialogOpen, setForceDeleteDialogOpen] = useState(false);
+  const [isForceDeleting, setIsForceDeleting] = useState(false);
+  const [setMenuTrigger, returnFocusToMenu] =
+    useReturnFocus<HTMLButtonElement>();
   const isRunning = isContainerRunning(container);
 
   const handleOpenTerminal = async () => {
@@ -50,88 +56,125 @@ export function ContainerRowActions({
     }
   };
 
+  const handleDelete = () => {
+    if (isRunning) {
+      setForceDeleteDialogOpen(true);
+    } else {
+      ContainerActionService.deleteContainer(container.id, false);
+    }
+  };
+
+  const handleForceDelete = async () => {
+    setIsForceDeleting(true);
+    try {
+      await ContainerActionService.deleteContainer(container.id, true);
+    } finally {
+      setIsForceDeleting(false);
+      setForceDeleteDialogOpen(false);
+    }
+  };
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label="Container actions">
-          <MoreHorizontal className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {canStartContainer(container) && (
-          <DropdownMenuItem
-            onClick={() => ContainerActionService.startContainer(container.id)}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={setMenuTrigger}
+            variant="ghost"
+            size="sm"
+            aria-label="Container actions"
           >
-            <Play className="mr-2 h-4 w-4" />
-            Start
-          </DropdownMenuItem>
-        )}
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {canStartContainer(container) && (
+            <DropdownMenuItem
+              onClick={() =>
+                ContainerActionService.startContainer(container.id)
+              }
+            >
+              <Play className="mr-2 h-4 w-4" />
+              Start
+            </DropdownMenuItem>
+          )}
 
-        {canStopContainer(container) && (
-          <DropdownMenuItem
-            onClick={() => ContainerActionService.stopContainer(container.id)}
-          >
-            <Square className="mr-2 h-4 w-4" />
-            Stop
-          </DropdownMenuItem>
-        )}
+          {canStopContainer(container) && (
+            <DropdownMenuItem
+              onClick={() => ContainerActionService.stopContainer(container.id)}
+            >
+              <Square className="mr-2 h-4 w-4" />
+              Stop
+            </DropdownMenuItem>
+          )}
 
-        {canPauseContainer(container) && (
-          <DropdownMenuItem
-            onClick={() => ContainerActionService.pauseContainer(container.id)}
-          >
-            <Pause className="mr-2 h-4 w-4" />
-            Pause
-          </DropdownMenuItem>
-        )}
+          {canPauseContainer(container) && (
+            <DropdownMenuItem
+              onClick={() =>
+                ContainerActionService.pauseContainer(container.id)
+              }
+            >
+              <Pause className="mr-2 h-4 w-4" />
+              Pause
+            </DropdownMenuItem>
+          )}
 
-        {canResumeContainer(container) && (
-          <DropdownMenuItem
-            onClick={() => ContainerActionService.resumeContainer(container.id)}
-          >
-            <Play className="mr-2 h-4 w-4" />
-            Resume
-          </DropdownMenuItem>
-        )}
+          {canResumeContainer(container) && (
+            <DropdownMenuItem
+              onClick={() =>
+                ContainerActionService.resumeContainer(container.id)
+              }
+            >
+              <Play className="mr-2 h-4 w-4" />
+              Resume
+            </DropdownMenuItem>
+          )}
 
-        {canRestartContainer(container) && (
-          <DropdownMenuItem
-            onClick={() =>
-              ContainerActionService.restartContainer(container.id)
-            }
-          >
-            <RotateCcw className="mr-2 h-4 w-4" />
-            Restart
-          </DropdownMenuItem>
-        )}
+          {canRestartContainer(container) && (
+            <DropdownMenuItem
+              onClick={() =>
+                ContainerActionService.restartContainer(container.id)
+              }
+            >
+              <RotateCcw className="mr-2 h-4 w-4" />
+              Restart
+            </DropdownMenuItem>
+          )}
 
-        {canOpenContainerTerminal(container) && (
-          <DropdownMenuItem
-            onClick={handleOpenTerminal}
-            disabled={openingTerminal}
-          >
-            <Terminal className="mr-2 h-4 w-4" />
-            {openingTerminal ? 'Opening...' : 'Terminal'}
-          </DropdownMenuItem>
-        )}
+          {canOpenContainerTerminal(container) && (
+            <DropdownMenuItem
+              onClick={handleOpenTerminal}
+              disabled={openingTerminal}
+            >
+              <Terminal className="mr-2 h-4 w-4" />
+              {openingTerminal ? 'Opening...' : 'Terminal'}
+            </DropdownMenuItem>
+          )}
 
-        <DropdownMenuItem onClick={() => onOpenLogs(container)}>
-          <ExternalLink className="mr-2 h-4 w-4" />
-          Logs
-        </DropdownMenuItem>
-
-        {canDeleteContainer(container) && (
-          <DropdownMenuItem
-            className="text-destructive"
-            onClick={() =>
-              ContainerActionService.deleteContainer(container.id, isRunning)
-            }
-          >
-            <Trash2 className="mr-2 h-4 w-4" />
-            {isRunning ? 'Force Delete' : 'Delete'}
+          <DropdownMenuItem onClick={() => onOpenLogs(container)}>
+            <ExternalLink className="mr-2 h-4 w-4" />
+            Logs
           </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+
+          {canDeleteContainer(container) && (
+            <DropdownMenuItem
+              className="text-destructive"
+              onClick={handleDelete}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              {isRunning ? 'Force Delete' : 'Delete'}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ContainerForceDeleteDialog
+        containers={[container]}
+        open={forceDeleteDialogOpen}
+        isDeleting={isForceDeleting}
+        onOpenChange={setForceDeleteDialogOpen}
+        onConfirm={handleForceDelete}
+        onCloseAutoFocus={returnFocusToMenu}
+      />
+    </>
   );
 }

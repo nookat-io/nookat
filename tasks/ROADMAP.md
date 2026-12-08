@@ -145,7 +145,7 @@ It installs without network access apart from the VM image, leaves `~/.colima`, 
 The design review in #341 found these gaps and chose to keep the current layout.
 
 - **[UX-011](ux/UX-011-confirm-destructive-actions.md)** Confirm every action that destroys data or a running container.
-  Its one-click row deletes are a data-loss bug, so fix them earlier as a standalone bug fix; the shared confirm component and the menu order land here.
+  Its one-click deletes of volumes and running containers were fixed on their own; the confirmation for several stopped containers, the shared confirm component and the menu order land here.
 - **[UX-012](ux/UX-012-colour-system.md)** Give the app one colour system that passes contrast in both themes.
   It also moves the Models page from v0.1.13 onto the new tokens.
 - **[UX-013](ux/UX-013-dense-list-pages.md)** Make the list pages dense enough for a working session.

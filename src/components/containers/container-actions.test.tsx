@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -233,11 +233,13 @@ describe('container actions', () => {
       await user.click(screen.getByRole('button', { name: 'Force Delete' }));
 
       const dialog = screen.getByRole('dialog', {
-        name: 'Confirm Force Delete',
+        name: 'Force delete 2 containers?',
       });
-      expect(dialog).toHaveTextContent('2 containers');
-      expect(dialog).toHaveTextContent('web');
-      expect(dialog).not.toHaveTextContent('old');
+      expect(
+        within(dialog)
+          .getAllByRole('listitem')
+          .map(item => item.textContent)
+      ).toEqual(['webRunning', 'old']);
       expect(forceRemove).not.toHaveBeenCalled();
     });
 
@@ -259,7 +261,7 @@ describe('container actions', () => {
 
       await user.click(screen.getByRole('button', { name: 'Force Delete' }));
       await user.click(
-        screen.getByRole('button', { name: 'Force Delete Containers' })
+        screen.getByRole('button', { name: 'Force Delete 2 Containers' })
       );
 
       expect(forceRemove).toHaveBeenCalledWith({ ids: ['web', 'old'] });

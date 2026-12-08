@@ -129,23 +129,75 @@ describe('ContainersTable', () => {
     }
   );
 
-  it('force deletes a running container and deletes a stopped one', async () => {
-    const sent = recordCommands({
-      force_remove_container: () => null,
-      remove_container: () => null,
-    });
-    renderTable([aContainer('web', Running), aContainer('old', Exited)]);
+  it('asks before force deleting a running container and names it', async () => {
+    const sent = recordCommands({});
+    renderTable([aContainer('web', Running)]);
 
     await chooseRowAction('web', 'Force Delete');
-    await chooseRowAction('old', 'Delete');
+
+    const dialog = screen.getByRole('dialog', {
+      name: 'Force delete this container?',
+    });
+    expect(dialog).toHaveTextContent('web');
+    expect(dialog).toHaveTextContent('Running');
+    expect(dialog).toHaveTextContent(
+      'killed without a graceful shutdown and deleted with the files it wrote outside its volumes. Its volumes are kept.'
+    );
+    expect(sent).toEqual([]);
+  });
+
+  it('keeps a running container when its force delete is cancelled', async () => {
+    const user = userEvent.setup();
+    const sent = recordCommands({});
+    renderTable([aContainer('web', Running)]);
+
+    await chooseRowAction('web', 'Force Delete');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it('gives the focus back to the row menu when the force delete dialog closes', async () => {
+    recordCommands({});
+    renderTable([aContainer('web', Running)]);
+
+    await chooseRowAction('web', 'Force Delete');
+    await userEvent.setup().keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      within(rowOf('web')).getByRole('button', { name: 'Container actions' })
+    ).toHaveFocus();
+  });
+
+  it('force deletes a running container once confirmed', async () => {
+    const user = userEvent.setup();
+    const sent = recordCommands({ force_remove_container: () => null });
+    renderTable([aContainer('web', Running)]);
+
+    await chooseRowAction('web', 'Force Delete');
+    await user.click(
+      screen.getByRole('button', { name: 'Force Delete Container' })
+    );
 
     expect(sent).toEqual([
       { cmd: 'force_remove_container', args: { id: 'web-id' } },
-      { cmd: 'remove_container', args: { id: 'old-id' } },
     ]);
-    expect(toast.success).toHaveBeenCalledTimes(2);
-    expect(toast.success).toHaveBeenNthCalledWith(1, 'Removed container');
-    expect(toast.success).toHaveBeenNthCalledWith(2, 'Removed container');
+    expect(toast.success).toHaveBeenCalledWith('Removed container');
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    );
+  });
+
+  it('deletes a stopped container without asking', async () => {
+    const sent = recordCommands({ remove_container: () => null });
+    renderTable([aContainer('old', Exited)]);
+
+    await chooseRowAction('old', 'Delete');
+
+    expect(sent).toEqual([{ cmd: 'remove_container', args: { id: 'old-id' } }]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('reports why a row action failed', async () => {
@@ -235,12 +287,38 @@ describe('ContainersTable', () => {
 
     user = await openGroupMenu();
     await user.click(screen.getByRole('menuitem', { name: 'Force Delete' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Force Delete 2 Containers' })
+    );
 
     const ids = ['shop-api-id', 'shop-web-id'];
     expect(sent).toEqual([
       { cmd: 'bulk_stop_containers', args: { ids } },
       { cmd: 'bulk_force_remove_containers', args: { ids } },
     ]);
+  });
+
+  it('asks before force deleting a group and names every container in it', async () => {
+    const sent = recordCommands({});
+    renderTable([
+      aContainer('shop-api', Running, inComposeProject('shop')),
+      aContainer('shop-web', Exited, inComposeProject('shop')),
+    ]);
+
+    const user = await openGroupMenu();
+    await user.click(screen.getByRole('menuitem', { name: 'Force Delete' }));
+
+    const dialog = screen.getByRole('dialog', {
+      name: 'Force delete 2 containers?',
+    });
+    const items = within(dialog)
+      .getAllByRole('listitem')
+      .map(item => item.textContent);
+    expect(items).toEqual(['shop-apiRunning', 'shop-web']);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(sent).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Group actions' })).toHaveFocus();
   });
 
   it('selects every container from the header checkbox, including those in collapsed groups', async () => {

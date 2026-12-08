@@ -14,12 +14,12 @@ What works:
 - The primitives in `src/components/ui/` are built on Radix, which handles focus and keyboard use in dialogs, menus and selects.
 - The container creation wizard ties labels and errors to its fields through `src/components/containers/create/field-aria.ts`.
 - The engine screen in `src/components/engine/engine-screen.tsx` announces why the engine is unreachable through an `aria-live="polite"` region, and the engine status in the header is a `role="status"` region.
+- Every row action menu button is named after its list, such as "Volume actions", and a confirm dialog opened from a row menu gives the focus back to that menu when it closes (`src/hooks/use-return-focus.ts`).
 - The error screens in `src/components/errors/` move focus to their heading, and the placeholder rows in the list tables announce what is loading and pulse only when the system allows motion (`src/components/ui/table-skeleton.tsx`).
 
 Gaps:
 
-- The row checkboxes in `src/components/containers/container-row.tsx` and in the images, volumes and networks tables have no accessible name.
-- The row action menu button in `src/components/containers/container-row-actions.tsx` shows only an icon and has no label.
+- The row checkboxes in the images, volumes and networks tables have no accessible name, while the containers table names each one "Select <name>" (`src/components/containers/container-row.tsx`).
 - `src/components/ui/sortable-table-header.tsx` sorts on a click on the header cell only: the header is not focusable, is not a button, and sets no `aria-sort`.
 - The collapsed sidebar shows icons with no text, no `aria-label` and no tooltip (`src/components/layout/sidebar.tsx`).
 - The filter buttons on the list pages, such as `src/components/containers/container-controls.tsx`, show the active filter by colour only and set no `aria-pressed`.
