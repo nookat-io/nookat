@@ -1,7 +1,7 @@
 # [UX-015] Polish the dialogs, menus and list details
 
 - **Status:** Not started
-- **Related:** #341, UX-011, UX-012, MONITOR-004, VOLUME-003
+- **Related:** #341, UX-011, MONITOR-004, VOLUME-003
 
 ## Problem
 
@@ -39,4 +39,4 @@ Small inconsistencies add up to an app that feels unfinished to someone who trie
 
 - Follow mode and live tail stay in MONITOR-004, and a full container details view in CONTAINER-007.
 - VOLUME-003 adds real volume sizes, and this task only stops the column from looking broken until then.
-- Confirmation dialogs are rebuilt in UX-011, and the dialog scrim comes from UX-012.
+- Confirmation dialogs are rebuilt in UX-011, and the dialog scrim is the `--scrim` token in `src/index.css`.
