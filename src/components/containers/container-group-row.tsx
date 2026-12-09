@@ -56,8 +56,8 @@ export function ContainerGroupRow({
           </Button>
         </TableCell>
         <TableCell className="font-semibold">
-          <div className="flex items-center gap-2">
-            <span>{projectName}</span>
+          <div className="truncate max-w-full" title={projectName}>
+            {projectName}
           </div>
         </TableCell>
         <TableCell className="text-muted-foreground">

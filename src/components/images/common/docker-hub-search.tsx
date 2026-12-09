@@ -1,5 +1,6 @@
 import { Search, Loader2, Crown, Zap, Star, Download } from 'lucide-react';
 import { Input } from '../../ui/input';
+import { Badge } from '../../ui/badge';
 import { DockerHubImage } from '../../../types/docker-images';
 import { formatNumber } from './utils';
 
@@ -87,25 +88,21 @@ export function DockerHubSearch({
                   >
                     <div className="flex items-start gap-3">
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="font-medium text-sm truncate">
+                        <div className="flex items-start gap-2 mb-1">
+                          <span className="min-w-0 break-all font-medium text-sm">
                             {image.name}
                           </span>
                           {image.is_official && (
-                            <div className="relative group">
-                              <Crown className="h-3 w-3 text-muted-foreground" />
-                              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs text-background bg-foreground rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
-                                Official
-                              </div>
-                            </div>
+                            <Badge variant="outline" className="shrink-0 gap-1">
+                              <Crown className="h-3 w-3" />
+                              Official
+                            </Badge>
                           )}
                           {image.is_automated && (
-                            <div className="relative group">
-                              <Zap className="h-3 w-3 text-muted-foreground" />
-                              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs text-background bg-foreground rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap">
-                                Automated
-                              </div>
-                            </div>
+                            <Badge variant="outline" className="shrink-0 gap-1">
+                              <Zap className="h-3 w-3" />
+                              Automated
+                            </Badge>
                           )}
                         </div>
                         {image.description && (
