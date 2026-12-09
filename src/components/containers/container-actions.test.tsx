@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContainerActions } from './container-actions';
 import { Container, ContainerState } from './container-types';
 import { CommandHandlers, recordCommands } from '../../tests/containers';
+import { FailureReasons } from '../common/failure-reasons';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -43,7 +44,12 @@ describe('container actions', () => {
     await user.click(screen.getByRole('button', { name: 'Stop' }));
 
     expect(toast.error).toHaveBeenCalledWith(
-      'Failed to stop 1 of 3 containers: b: Failed to stop container: boom'
+      'Failed to stop 1 of 3 containers',
+      {
+        description: (
+          <FailureReasons reasons={['b: Failed to stop container: boom']} />
+        ),
+      }
     );
     expect(toast.success).not.toHaveBeenCalled();
   });
@@ -69,9 +75,13 @@ describe('container actions', () => {
 
     await user.click(screen.getByRole('button', { name: 'Start' }));
 
-    expect(toast.error).toHaveBeenCalledWith(
-      'Failed to start 3 containers: a, b: port is already allocated; c: no such image'
-    );
+    expect(toast.error).toHaveBeenCalledWith('Failed to start 3 containers', {
+      description: (
+        <FailureReasons
+          reasons={['a, b: port is already allocated', 'c: no such image']}
+        />
+      ),
+    });
   });
 
   it('names a container by its short id when it has no name', async () => {
@@ -97,7 +107,10 @@ describe('container actions', () => {
     await user.click(screen.getByRole('button', { name: 'Stop' }));
 
     expect(toast.error).toHaveBeenCalledWith(
-      'Failed to stop 1 of 3 containers: ffffffffffff: boom'
+      'Failed to stop 1 of 3 containers',
+      {
+        description: <FailureReasons reasons={['ffffffffffff: boom']} />,
+      }
     );
   });
 
@@ -142,7 +155,14 @@ describe('container actions', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(toast.error).toHaveBeenCalledWith(
-      'Failed to remove 1 of 3 containers: b: Failed to remove container: conflict'
+      'Failed to remove 1 of 3 containers',
+      {
+        description: (
+          <FailureReasons
+            reasons={['b: Failed to remove container: conflict']}
+          />
+        ),
+      }
     );
     expect(onSelectionChange).toHaveBeenCalledWith(['b']);
   });

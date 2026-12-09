@@ -4,6 +4,7 @@ import { errorMessage } from '../../utils/error-message';
 import { BulkOutcome, describeFailures } from '../../types/bulk-outcome';
 import { Container } from './container-types';
 import { formatContainerName } from './container-utils';
+import { toastFailures } from '../common/failure-toast';
 
 type ContainerAction =
   'start' | 'stop' | 'pause' | 'resume' | 'restart' | 'remove';
@@ -75,8 +76,9 @@ async function runBulkContainerAction(
       ids.length
     );
     console.error(`Failed to ${action} ${failedContainers}:`, failed);
-    toast.error(
-      `Failed to ${action} ${failedContainers}: ${describeFailures(failed, containerLabeler(containers))}`
+    toastFailures(
+      `Failed to ${action} ${failedContainers}`,
+      describeFailures(failed, containerLabeler(containers))
     );
   }
   return succeeded;

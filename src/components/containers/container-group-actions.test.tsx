@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContainerGroupActions } from './container-group-actions';
 import { ContainerState } from './container-types';
 import { aContainer, recordCommands } from '../../tests/containers';
+import { FailureReasons } from '../common/failure-reasons';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -38,7 +39,10 @@ describe('container group actions', () => {
 
     await vi.waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Failed to stop 1 of 2 containers: db: boom'
+        'Failed to stop 1 of 2 containers',
+        {
+          description: <FailureReasons reasons={['db: boom']} />,
+        }
       )
     );
     expect(sent).toEqual([
