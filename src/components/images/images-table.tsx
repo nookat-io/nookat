@@ -276,14 +276,14 @@ export function ImagesTable({
             {removesOnlyTag ? (
               <DialogDescription>
                 Are you sure you want to remove the tag{' '}
-                <span className="font-mono font-medium">
+                <span className="font-mono font-medium break-all">
                   {imageToDelete && imageName(imageToDelete)}
                 </span>
                 ? The image stays with its other tags:{' '}
                 {otherTagsOfImageToDelete.map((image, index) => (
                   <span key={image.id}>
                     {index > 0 && ', '}
-                    <span className="font-mono font-medium">
+                    <span className="font-mono font-medium break-all">
                       {imageName(image)}
                     </span>
                   </span>
@@ -295,7 +295,7 @@ export function ImagesTable({
                 <div className="space-y-3">
                   <p>
                     Are you sure you want to delete the image{' '}
-                    <span className="font-mono font-medium">
+                    <span className="font-mono font-medium break-all">
                       {imageToDelete && imageName(imageToDelete)}
                     </span>
                     ? This action cannot be undone.

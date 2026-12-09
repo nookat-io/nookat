@@ -4,9 +4,17 @@ export interface DeletionListItem {
   note?: string;
 }
 
-export function DeletionList({ items }: { items: DeletionListItem[] }) {
+interface DeletionListProps {
+  items: DeletionListItem[];
+  label?: string;
+}
+
+export function DeletionList({ items, label }: DeletionListProps) {
   return (
-    <ul className="max-h-48 overflow-y-auto rounded-md bg-muted py-1 text-sm">
+    <ul
+      aria-label={label}
+      className="max-h-48 overflow-y-auto rounded-md bg-muted py-1 text-sm"
+    >
       {items.map(item => (
         <li
           key={item.id}
