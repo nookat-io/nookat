@@ -26,7 +26,7 @@ import {
   canResumeContainer,
   canStartContainer,
   canStopContainer,
-  isContainerRunning,
+  needsForceToDelete,
 } from './container-utils';
 import { ContainerForceDeleteDialog } from './dialogs/ContainerForceDeleteDialog';
 import { useReturnFocus } from '../../hooks/use-return-focus';
@@ -45,7 +45,7 @@ export function ContainerRowActions({
   const [isForceDeleting, setIsForceDeleting] = useState(false);
   const [setMenuTrigger, returnFocusToMenu] =
     useReturnFocus<HTMLButtonElement>();
-  const isRunning = isContainerRunning(container);
+  const needsForce = needsForceToDelete(container);
 
   const handleOpenTerminal = async () => {
     setOpeningTerminal(true);
@@ -57,7 +57,7 @@ export function ContainerRowActions({
   };
 
   const handleDelete = () => {
-    if (isRunning) {
+    if (needsForce) {
       setForceDeleteDialogOpen(true);
     } else {
       ContainerActionService.deleteContainer(container.id, false);
@@ -159,7 +159,7 @@ export function ContainerRowActions({
           {canDeleteContainer(container) && (
             <DropdownMenuItem variant="destructive" onClick={handleDelete}>
               <Trash2 className="mr-2 h-4 w-4" />
-              {isRunning ? 'Force Delete' : 'Delete'}
+              {needsForce ? 'Force Delete' : 'Delete'}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

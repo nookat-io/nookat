@@ -17,7 +17,9 @@ Docker refuses to remove a volume that a container still uses, but an unused vol
   The container row menu, the Compose group row menu and the toolbar use `src/components/containers/dialogs/ContainerForceDeleteDialog.tsx`, and the volume row menu and toolbar use `src/components/volumes/volume-delete-dialog.tsx`.
   Both name every object in `src/components/common/deletion-list.tsx`, and a dialog opened from a row menu gives the focus back to that menu when it closes (`src/hooks/use-return-focus.ts`).
 - Deleting several stopped containers, from the toolbar or from the menu of a stopped Compose group, still happens without asking.
-- When a selection mixes running and stopped containers, the bulk toolbar hides Start and Stop and offers only Force Delete.
+- A selection that mixes container states offers every action that fits at least one of them, in the toolbar and in the Compose group menu.
+  Each action is sent only for the containers it fits, and its toast counts the skipped ones by state.
+- Dead containers delete without force, and paused, restarting and stopping containers go through `ContainerForceDeleteDialog`.
 - Seven confirm dialogs exist side by side.
   Five build on `src/components/common/ConfirmDialog.tsx`: `src/components/images/dialogs/DeleteConfirmDialog.tsx`, `src/components/images/dialogs/PruneConfirmDialog.tsx`, `src/components/containers/dialogs/ContainerPruneConfirmDialog.tsx`, `ContainerForceDeleteDialog.tsx` and `volume-delete-dialog.tsx`.
   The image row delete in `src/components/images/images-table.tsx` and the volume prune in `src/components/volumes/volume-actions.tsx` have their own markup.
@@ -34,7 +36,6 @@ Docker refuses to remove a volume that a container still uses, but an unused vol
 - Ask to type the volume name before deleting a named volume.
 - Run reversible actions such as Stop Engine without a dialog, and report them with a toast.
 - Put destructive menu items last, behind a separator, in every row menu.
-- Keep Start, Stop and Restart available for a mixed selection, act on the containers they apply to, and report the ones that were skipped.
 
 ## Notes
 

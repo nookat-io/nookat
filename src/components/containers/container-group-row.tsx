@@ -3,7 +3,7 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { StatusBadge } from '../ui/status-badge';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Container, ContainerState } from './container-types';
+import { Container } from './container-types';
 import { ContainerGroupActions } from './container-group-actions';
 import { ContainerRow } from './container-row';
 import { groupStatus } from './container-status';
@@ -27,11 +27,6 @@ export function ContainerGroupRow({
   onSelectionChange,
   onOpenLogs,
 }: ContainerGroupRowProps) {
-  const hasRunningContainers = containers.some(
-    c => c.state === ContainerState.Running
-  );
-  const allStopped = containers.every(c => c.state !== ContainerState.Running);
-
   if (containers.length === 0) return null;
 
   const status = groupStatus(containers);
@@ -77,11 +72,7 @@ export function ContainerGroupRow({
         <TableCell className="text-muted-foreground">-</TableCell>
         <TableCell className="text-muted-foreground">-</TableCell>
         <TableCell className="text-left">
-          <ContainerGroupActions
-            containers={containers}
-            hasRunningContainers={hasRunningContainers}
-            allStopped={allStopped}
-          />
+          <ContainerGroupActions containers={containers} />
         </TableCell>
       </TableRow>
 

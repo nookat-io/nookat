@@ -9,12 +9,15 @@ import {
   canResumeContainer,
   canStartContainer,
   canStopContainer,
+  deletesWithoutForce,
   formatContainerImage,
   formatContainerName,
+  needsForceToDelete,
   organizeContainers,
 } from './container-utils';
 
-const { Running, Exited, Created, Paused, Restarting } = ContainerState;
+const { Running, Exited, Created, Paused, Restarting, Removing, Dead } =
+  ContainerState;
 
 describe('container utils', () => {
   it('groups containers by their compose project and keeps the others individual', () => {
@@ -59,12 +62,26 @@ describe('container utils', () => {
     ['canPauseContainer', canPauseContainer, [Running]],
     ['canResumeContainer', canResumeContainer, [Paused]],
     ['canRestartContainer', canRestartContainer, [Running, Restarting]],
-    ['canDeleteContainer', canDeleteContainer, [Running, Exited, Created]],
+    [
+      'canDeleteContainer',
+      canDeleteContainer,
+      [Running, Exited, Created, Paused, Restarting, Dead],
+    ],
+    ['deletesWithoutForce', deletesWithoutForce, [Exited, Created, Dead]],
+    ['needsForceToDelete', needsForceToDelete, [Running, Paused, Restarting]],
     ['canOpenContainerTerminal', canOpenContainerTerminal, [Running]],
   ])(
     'offers each action only in the states that allow it: %s',
     (_name, allows, allowedStates) => {
-      const states = [Running, Exited, Created, Paused, Restarting];
+      const states = [
+        Running,
+        Exited,
+        Created,
+        Paused,
+        Restarting,
+        Removing,
+        Dead,
+      ];
 
       const allowed = states.filter(state => allows(aContainer('web', state)));
 

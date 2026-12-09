@@ -63,12 +63,23 @@ export const canOpenContainerTerminal = isContainerRunning;
 export const canResumeContainer = (container: Container) =>
   container.state === ContainerState.Paused;
 
-export const canDeleteContainer = (container: Container) =>
+export const deletesWithoutForce = (container: Container) =>
   isInState(container, [
     ContainerState.Exited,
     ContainerState.Created,
-    ContainerState.Running,
+    ContainerState.Dead,
   ]);
+
+export const needsForceToDelete = (container: Container) =>
+  isInState(container, [
+    ContainerState.Running,
+    ContainerState.Paused,
+    ContainerState.Restarting,
+    ContainerState.Stopping,
+  ]);
+
+export const canDeleteContainer = (container: Container) =>
+  deletesWithoutForce(container) || needsForceToDelete(container);
 
 export const formatContainerName = (container: Container): string => {
   if (container.names && container.names.length > 0) {

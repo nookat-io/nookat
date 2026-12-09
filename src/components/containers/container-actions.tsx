@@ -15,7 +15,7 @@ import {
   canResumeContainer,
   canStartContainer,
   canStopContainer,
-  isContainerRunning,
+  needsForceToDelete,
 } from './container-utils';
 import { useState } from 'react';
 import { ContainerActionService } from './container-actions-service';
@@ -44,17 +44,16 @@ export function ContainerActions({
     containers.filter(container => container.id === id)
   );
 
-  const allSelected = (predicate: (container: Container) => boolean) =>
-    selectedContainerData.length > 0 && selectedContainerData.every(predicate);
+  const anySelected = (predicate: (container: Container) => boolean) =>
+    selectedContainerData.some(predicate);
 
-  const canStart = allSelected(canStartContainer);
-  const canStop = allSelected(canStopContainer);
-  const canPause = allSelected(canPauseContainer);
-  const canResume = allSelected(canResumeContainer);
-  const canRestart = allSelected(canRestartContainer);
-  const canDelete = allSelected(canDeleteContainer);
-  const hasRunning = selectedContainerData.some(isContainerRunning);
-  const showForceDelete = canDelete && hasRunning;
+  const canStart = anySelected(canStartContainer);
+  const canStop = anySelected(canStopContainer);
+  const canPause = anySelected(canPauseContainer);
+  const canResume = anySelected(canResumeContainer);
+  const canRestart = anySelected(canRestartContainer);
+  const canDelete = anySelected(canDeleteContainer);
+  const showForceDelete = anySelected(needsForceToDelete);
 
   if (forceDeleteDialogOpen && !showForceDelete) {
     setForceDeleteDialogOpen(false);
@@ -127,19 +126,19 @@ export function ContainerActions({
 
   if (selectedContainers.length === 0) {
     return (
-      <div className="flex items-center gap-2">
+      <>
         <ContainerPruneConfirmDialog
           open={pruneDialogOpen}
           isPruning={isLoading === 'prune'}
           onOpenChange={setPruneDialogOpen}
           onConfirm={handlePrune}
         />
-      </div>
+      </>
     );
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <>
       {canStart && (
         <Button
           variant="outline"
@@ -214,7 +213,7 @@ export function ContainerActions({
       )}
 
       <ContainerForceDeleteDialog
-        containers={containersToForceDelete}
+        containers={containersToForceDelete.filter(canDeleteContainer)}
         open={forceDeleteDialogOpen}
         isDeleting={isLoading === 'delete'}
         onOpenChange={setForceDeleteDialogOpen}
@@ -233,6 +232,6 @@ export function ContainerActions({
           {isLoading === 'delete' ? 'Deleting...' : 'Delete'}
         </Button>
       )}
-    </div>
+    </>
   );
 }

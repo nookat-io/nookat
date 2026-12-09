@@ -1,6 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { mockIPC } from '@tauri-apps/api/mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContainerActions } from './container-actions';
 import { Container, ContainerState } from './container-types';
@@ -342,31 +341,125 @@ describe('container actions', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('offers only the actions that every selected container allows', async () => {
-    const user = userEvent.setup();
-    const sent: string[] = [];
-    mockIPC(cmd => {
-      sent.push(cmd);
-      return { succeeded: [], failed: [] };
+  describe('when the selection mixes container states', () => {
+    const mixed: Container[] = [
+      { id: 'web', names: ['/web'], state: ContainerState.Running },
+      { id: 'old', names: ['/old'], state: ContainerState.Exited },
+      { id: 'nap', names: ['/nap'], state: ContainerState.Paused },
+      { id: 'gone', names: ['/gone'], state: ContainerState.Removing },
+    ];
+
+    const renderMixedSelection = () =>
+      render(
+        <ContainerActions
+          selectedContainers={mixed.map(container => container.id)}
+          containers={mixed}
+        />
+      );
+
+    it('offers every action that fits part of the selection', () => {
+      mockContainerCommands({});
+      renderMixedSelection();
+
+      expect(
+        screen.getAllByRole('button').map(button => button.textContent)
+      ).toEqual([
+        'Start',
+        'Stop',
+        'Pause',
+        'Resume',
+        'Restart',
+        'Force Delete',
+      ]);
     });
+
+    it('sends an action only for the containers it fits and reports the others as skipped', async () => {
+      const user = userEvent.setup();
+      const start = vi.fn(({ ids }: Record<string, unknown>) => ({
+        succeeded: ids,
+        failed: [],
+      }));
+      mockContainerCommands({ bulk_start_containers: start });
+      renderMixedSelection();
+
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+
+      expect(start).toHaveBeenCalledWith({ ids: ['old'] });
+      expect(toast.success).toHaveBeenCalledWith('Started container', {
+        description: 'Skipped 1 running, 1 paused, 1 removing',
+      });
+    });
+
+    it('lists the skipped containers after the reasons of a failure', async () => {
+      const user = userEvent.setup();
+      mockContainerCommands({
+        bulk_stop_containers: () => ({
+          succeeded: [],
+          failed: [{ id: 'web', error: 'boom' }],
+        }),
+      });
+      renderMixedSelection();
+
+      await user.click(screen.getByRole('button', { name: 'Stop' }));
+
+      expect(toast.error).toHaveBeenCalledWith('Failed to stop container', {
+        description: (
+          <FailureReasons
+            reasons={['web: boom', 'Skipped 1 exited, 1 paused, 1 removing']}
+          />
+        ),
+      });
+    });
+
+    it('force deletes every container that can be deleted after naming them', async () => {
+      const user = userEvent.setup();
+      const forceRemove = vi.fn(({ ids }: Record<string, unknown>) => ({
+        succeeded: ids,
+        failed: [],
+      }));
+      mockContainerCommands({ bulk_force_remove_containers: forceRemove });
+      renderMixedSelection();
+
+      await user.click(screen.getByRole('button', { name: 'Force Delete' }));
+      const dialog = screen.getByRole('dialog', {
+        name: 'Force delete 3 containers?',
+      });
+      expect(
+        within(dialog)
+          .getAllByRole('listitem')
+          .map(item => item.textContent)
+      ).toEqual(['webRunning', 'old', 'napPaused']);
+      await user.click(
+        within(dialog).getByRole('button', {
+          name: 'Force Delete 3 Containers',
+        })
+      );
+
+      expect(forceRemove).toHaveBeenCalledWith({ ids: ['web', 'old', 'nap'] });
+      expect(toast.success).toHaveBeenCalledWith('Removed 3 containers', {
+        description: 'Skipped 1 removing',
+      });
+    });
+  });
+
+  it('deletes a dead container without asking', async () => {
+    const user = userEvent.setup();
+    const remove = vi.fn(() => ({ succeeded: ['a', 'b'], failed: [] }));
+    mockContainerCommands({ bulk_remove_containers: remove });
     render(
       <ContainerActions
-        selectedContainers={['web', 'old']}
+        selectedContainers={['a', 'b']}
         containers={[
-          { id: 'web', names: ['/web'], state: ContainerState.Running },
-          { id: 'old', names: ['/old'], state: ContainerState.Exited },
+          { id: 'a', names: ['/a'], state: ContainerState.Dead },
+          { id: 'b', names: ['/b'], state: ContainerState.Exited },
         ]}
       />
     );
 
-    const actions = screen.getAllByRole('button');
-    expect(actions).toHaveLength(1);
-    expect(actions[0]).toHaveAccessibleName(/delete/i);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
-    await user.click(actions[0]);
-
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(sent).toEqual([]);
+    expect(remove).toHaveBeenCalledWith({ ids: ['a', 'b'] });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('prunes stopped containers only after confirmation', async () => {

@@ -2,7 +2,8 @@ import { Dialog } from '../../ui/dialog';
 import { ConfirmDialog } from '../../common/ConfirmDialog';
 import { DeletionList } from '../../common/deletion-list';
 import { Container } from '../container-types';
-import { formatContainerName, isContainerRunning } from '../container-utils';
+import { formatContainerName, needsForceToDelete } from '../container-utils';
+import { containerStatus } from '../container-status';
 
 interface ContainerForceDeleteDialogProps {
   containers: Container[];
@@ -37,13 +38,15 @@ export function ContainerForceDeleteDialog({
             <p>
               {single
                 ? 'The container is killed without a graceful shutdown and deleted with the files it wrote outside its volumes. Its volumes are kept. This cannot be undone.'
-                : 'Running containers are killed without a graceful shutdown, and each container is deleted with the files it wrote outside its volumes. Their volumes are kept. This cannot be undone.'}
+                : 'Containers that are not stopped are killed without a graceful shutdown, and each container is deleted with the files it wrote outside its volumes. Their volumes are kept. This cannot be undone.'}
             </p>
             <DeletionList
               items={containers.map(container => ({
                 id: container.id,
                 name: formatContainerName(container),
-                note: isContainerRunning(container) ? 'Running' : undefined,
+                note: needsForceToDelete(container)
+                  ? containerStatus(container.state).label
+                  : undefined,
               }))}
             />
           </>

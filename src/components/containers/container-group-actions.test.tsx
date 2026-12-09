@@ -26,13 +26,7 @@ describe('container group actions', () => {
         failed: [{ id: db.id, error: 'boom' }],
       }),
     });
-    render(
-      <ContainerGroupActions
-        containers={[web, db]}
-        hasRunningContainers={true}
-        allStopped={false}
-      />
-    );
+    render(<ContainerGroupActions containers={[web, db]} />);
 
     await user.click(screen.getByRole('button', { name: 'Group actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Stop' }));
