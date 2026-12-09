@@ -62,6 +62,17 @@ describe('useTableSort', () => {
     expect(sortBy(data, 'created')).toEqual(['3', '1', '2']);
   });
 
+  it('sorts names with numbers by the value of the numbers', () => {
+    const data: Row[] = [
+      { id: 'ten', name: 'worker-10' },
+      { id: 'two', name: 'worker-2' },
+      { id: 'one', name: 'worker-1' },
+    ];
+
+    expect(sortBy(data, 'name')).toEqual(['one', 'two', 'ten']);
+    expect(sortBy(data, 'name', 'desc')).toEqual(['ten', 'two', 'one']);
+  });
+
   it('puts missing values last in both directions', () => {
     const data: Row[] = [
       { id: 'none', name: null },

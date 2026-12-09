@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VolumeActions } from './volume-actions';
+import { FailureReasons } from '../common/failure-reasons';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -85,7 +86,10 @@ describe('volume actions', () => {
     await user.click(screen.getByRole('button', { name: 'Delete 3 Volumes' }));
 
     expect(toast.error).toHaveBeenCalledWith(
-      `Failed to delete 1 of 3 volumes: ${IN_USE}`
+      'Failed to delete 1 of 3 volumes',
+      {
+        description: <FailureReasons reasons={[IN_USE]} />,
+      }
     );
     expect(toast.success).not.toHaveBeenCalled();
     expect(onSelectionChange).toHaveBeenCalledWith(['b']);

@@ -3,7 +3,17 @@ import { toast } from 'sonner';
 import { errorMessage } from '../../utils/error-message';
 import { BulkOutcome, describeFailures } from '../../types/bulk-outcome';
 import { Container } from './container-types';
-import { formatContainerName } from './container-utils';
+import {
+  canDeleteContainer,
+  canPauseContainer,
+  canRestartContainer,
+  canResumeContainer,
+  canStartContainer,
+  canStopContainer,
+  formatContainerName,
+} from './container-utils';
+import { describeStates } from './container-status';
+import { toastFailures } from '../common/failure-toast';
 
 type ContainerAction =
   'start' | 'stop' | 'pause' | 'resume' | 'restart' | 'remove';
@@ -43,6 +53,9 @@ async function runContainerAction(
 
 const shortId = (id: string) => id.slice(0, 12);
 
+const describeSkipped = (skipped: Container[]) =>
+  `Skipped ${describeStates(skipped)}`;
+
 const containerLabeler = (containers: Container[]) => {
   const names = new Map(
     containers.map(container => [container.id, formatContainerName(container)])
@@ -53,8 +66,12 @@ const containerLabeler = (containers: Container[]) => {
 async function runBulkContainerAction(
   action: ContainerAction,
   command: string,
-  containers: Container[]
+  selection: Container[],
+  appliesTo: (container: Container) => boolean
 ): Promise<string[]> {
+  const containers = selection.filter(appliesTo);
+  const skipped = selection.filter(container => !appliesTo(container));
+  const skippedNote = skipped.length > 0 ? describeSkipped(skipped) : null;
   const ids = containers.map(container => container.id);
   let outcome: BulkOutcome;
   try {
@@ -68,16 +85,22 @@ async function runBulkContainerAction(
 
   const { succeeded, failed } = outcome;
   if (failed.length === 0) {
-    toast.success(`${PAST_TENSE[action]} ${describeContainers(ids.length)}`);
+    const done = `${PAST_TENSE[action]} ${describeContainers(ids.length)}`;
+    if (skippedNote === null) {
+      toast.success(done);
+    } else {
+      toast.success(done, { description: skippedNote });
+    }
   } else {
     const failedContainers = describeFailedContainers(
       failed.length,
       ids.length
     );
     console.error(`Failed to ${action} ${failedContainers}:`, failed);
-    toast.error(
-      `Failed to ${action} ${failedContainers}: ${describeFailures(failed, containerLabeler(containers))}`
-    );
+    toastFailures(`Failed to ${action} ${failedContainers}`, [
+      ...describeFailures(failed, containerLabeler(containers)),
+      ...(skippedNote === null ? [] : [skippedNote]),
+    ]);
   }
   return succeeded;
 }
@@ -103,44 +126,66 @@ export class ContainerActionService {
     return runContainerAction('restart', 'restart_container', { id });
   }
 
-  static deleteContainer(id: string, isRunning: boolean) {
-    const command = isRunning ? 'force_remove_container' : 'remove_container';
+  static deleteContainer(id: string, force: boolean) {
+    const command = force ? 'force_remove_container' : 'remove_container';
     return runContainerAction('remove', command, { id });
   }
 
-  static bulkStartContainers(containers: Container[]) {
-    return runBulkContainerAction('start', 'bulk_start_containers', containers);
+  static bulkStartContainers(selection: Container[]) {
+    return runBulkContainerAction(
+      'start',
+      'bulk_start_containers',
+      selection,
+      canStartContainer
+    );
   }
 
-  static bulkStopContainers(containers: Container[]) {
-    return runBulkContainerAction('stop', 'bulk_stop_containers', containers);
+  static bulkStopContainers(selection: Container[]) {
+    return runBulkContainerAction(
+      'stop',
+      'bulk_stop_containers',
+      selection,
+      canStopContainer
+    );
   }
 
-  static bulkPauseContainers(containers: Container[]) {
-    return runBulkContainerAction('pause', 'bulk_pause_containers', containers);
+  static bulkPauseContainers(selection: Container[]) {
+    return runBulkContainerAction(
+      'pause',
+      'bulk_pause_containers',
+      selection,
+      canPauseContainer
+    );
   }
 
-  static bulkResumeContainers(containers: Container[]) {
+  static bulkResumeContainers(selection: Container[]) {
     return runBulkContainerAction(
       'resume',
       'bulk_unpause_containers',
-      containers
+      selection,
+      canResumeContainer
     );
   }
 
-  static bulkRestartContainers(containers: Container[]) {
+  static bulkRestartContainers(selection: Container[]) {
     return runBulkContainerAction(
       'restart',
       'bulk_restart_containers',
-      containers
+      selection,
+      canRestartContainer
     );
   }
 
-  static bulkDeleteContainers(containers: Container[], hasRunning: boolean) {
-    const command = hasRunning
+  static bulkDeleteContainers(selection: Container[], force: boolean) {
+    const command = force
       ? 'bulk_force_remove_containers'
       : 'bulk_remove_containers';
-    return runBulkContainerAction('remove', command, containers);
+    return runBulkContainerAction(
+      'remove',
+      command,
+      selection,
+      canDeleteContainer
+    );
   }
 
   static async openTerminal(containerId: string) {

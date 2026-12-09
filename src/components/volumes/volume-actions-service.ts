@@ -4,6 +4,7 @@ import { VolumePruneResult, VolumeSizes } from './volume-types';
 import { formatBytes } from '../../utils/format';
 import { errorMessage } from '../../utils/error-message';
 import { BulkOutcome, distinctReasons } from '../../types/bulk-outcome';
+import { toastFailures } from '../common/failure-toast';
 
 const volumeNoun = (count: number) => (count === 1 ? 'volume' : 'volumes');
 
@@ -49,8 +50,9 @@ export class VolumeActionService {
     } else {
       const failedVolumes = describeFailedVolumes(failed.length, names.length);
       console.error(`Failed to delete ${failedVolumes}:`, failed);
-      toast.error(
-        `Failed to delete ${failedVolumes}: ${distinctReasons(failed)}`
+      toastFailures(
+        `Failed to delete ${failedVolumes}`,
+        distinctReasons(failed)
       );
     }
     return succeeded;

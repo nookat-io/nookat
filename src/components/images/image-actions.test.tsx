@@ -6,6 +6,7 @@ import { ImageActions } from './image-actions';
 import { ImagesTable } from './images-table';
 import { Image } from './image-types';
 import { formatBytes } from '../../utils/format';
+import { FailureReasons } from '../common/failure-reasons';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -102,9 +103,9 @@ describe('image actions', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Delete Images' }));
 
-    expect(toast.error).toHaveBeenCalledWith(
-      `Failed to delete 1 of 2 images: ${IN_USE}`
-    );
+    expect(toast.error).toHaveBeenCalledWith('Failed to delete 1 of 2 images', {
+      description: <FailureReasons reasons={[IN_USE]} />,
+    });
     expect(window.alert).not.toHaveBeenCalled();
     expect(onImagesDeleted).toHaveBeenCalledWith(['aaa']);
     expect(onSelectionChange).toHaveBeenCalledWith(['bbb']);
@@ -313,9 +314,9 @@ describe('image actions', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     await user.click(screen.getByRole('button', { name: 'Delete Image' }));
 
-    expect(toast.error).toHaveBeenCalledWith(
-      `Failed to delete image: ${IN_USE}`
-    );
+    expect(toast.error).toHaveBeenCalledWith('Failed to delete image', {
+      description: <FailureReasons reasons={[IN_USE]} />,
+    });
     expect(window.alert).not.toHaveBeenCalled();
     expect(onImagesDeleted).not.toHaveBeenCalled();
   });

@@ -1,4 +1,5 @@
 import { Image, ImagePruneScope, PrunedImage } from './image-types';
+import { compareNaturally } from '../../utils/compare';
 
 export const imageName = (image: Image) =>
   image.tag ? `${image.repository}:${image.tag}` : (image.repository ?? '');
@@ -8,7 +9,7 @@ const removedBy = (image: Image, scope: ImagePruneScope) =>
 
 const taggedFirstThenByName = (left: Image, right: Image) =>
   Number(left.dangling) - Number(right.dangling) ||
-  imageName(left).localeCompare(imageName(right));
+  compareNaturally(imageName(left), imageName(right));
 
 export const imagesToPrune = (images: Image[], scope: ImagePruneScope) =>
   images.filter(image => removedBy(image, scope)).sort(taggedFirstThenByName);

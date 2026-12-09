@@ -6,6 +6,7 @@ import { NetworkActions } from './network-actions';
 import { NetworksTable } from './networks-table';
 import { Network } from './network-types';
 import { BulkOutcome } from '../../types/bulk-outcome';
+import { FailureReasons } from '../common/failure-reasons';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -129,7 +130,10 @@ describe('network deletion errors', () => {
 
     expect(onSelectionChange).toHaveBeenCalledWith(['backend']);
     expect(toast.error).toHaveBeenCalledWith(
-      `Failed to delete 1 of 2 networks: ${reason}`
+      'Failed to delete 1 of 2 networks',
+      {
+        description: <FailureReasons reasons={[reason]} />,
+      }
     );
     expect(toast.success).not.toHaveBeenCalled();
   });

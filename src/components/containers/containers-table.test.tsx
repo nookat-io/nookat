@@ -14,7 +14,8 @@ import { ContainersTable } from './containers-table';
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
-const { Running, Exited, Created, Paused, Restarting } = ContainerState;
+const { Running, Exited, Created, Paused, Restarting, Removing, Dead } =
+  ContainerState;
 
 function renderTable(containers: Container[], selected: string[] = []) {
   const onSelectionChange = vi.fn();
@@ -95,8 +96,10 @@ describe('ContainersTable', () => {
     [Running, ['Stop', 'Pause', 'Restart', 'Terminal', 'Logs', 'Force Delete']],
     [Exited, ['Start', 'Logs', 'Delete']],
     [Created, ['Start', 'Logs', 'Delete']],
-    [Paused, ['Resume', 'Logs']],
-    [Restarting, ['Stop', 'Restart', 'Logs']],
+    [Paused, ['Resume', 'Logs', 'Force Delete']],
+    [Restarting, ['Stop', 'Restart', 'Logs', 'Force Delete']],
+    [Dead, ['Logs', 'Delete']],
+    [Removing, ['Logs']],
   ])(
     'offers the row actions that fit the container state: %s',
     async (state, actions) => {
@@ -190,15 +193,47 @@ describe('ContainersTable', () => {
     );
   });
 
-  it('deletes a stopped container without asking', async () => {
-    const sent = recordCommands({ remove_container: () => null });
-    renderTable([aContainer('old', Exited)]);
+  it.each([
+    [Paused, 'Paused'],
+    [Restarting, 'Restarting'],
+  ])(
+    'asks before force deleting a %s container and force deletes it once confirmed',
+    async (state, label) => {
+      const user = userEvent.setup();
+      const sent = recordCommands({ force_remove_container: () => null });
+      renderTable([aContainer('web', state)]);
 
-    await chooseRowAction('old', 'Delete');
+      await chooseRowAction('web', 'Force Delete');
+      const dialog = screen.getByRole('dialog', {
+        name: 'Force delete this container?',
+      });
+      expect(within(dialog).getByRole('listitem')).toHaveTextContent(
+        `web${label}`
+      );
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Force Delete Container' })
+      );
 
-    expect(sent).toEqual([{ cmd: 'remove_container', args: { id: 'old-id' } }]);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+      expect(sent).toEqual([
+        { cmd: 'force_remove_container', args: { id: 'web-id' } },
+      ]);
+    }
+  );
+
+  it.each([Exited, Dead])(
+    'deletes a %s container without asking',
+    async state => {
+      const sent = recordCommands({ remove_container: () => null });
+      renderTable([aContainer('old', state)]);
+
+      await chooseRowAction('old', 'Delete');
+
+      expect(sent).toEqual([
+        { cmd: 'remove_container', args: { id: 'old-id' } },
+      ]);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    }
+  );
 
   it('reports why a row action failed', async () => {
     recordCommands({
@@ -302,8 +337,9 @@ describe('ContainersTable', () => {
     ]);
   });
 
-  it('offers Stop and Force Delete for a group with a running container', async () => {
+  it('offers Start, Stop and Force Delete for a mixed group and sends each for the containers it fits', async () => {
     const sent = recordCommands({
+      bulk_start_containers: succeedsFor,
       bulk_stop_containers: succeedsFor,
       bulk_force_remove_containers: succeedsFor,
     });
@@ -314,7 +350,10 @@ describe('ContainersTable', () => {
     ]);
 
     let user = await openGroupMenu();
-    expect(menuItemNames()).toEqual(['Stop', 'Force Delete']);
+    expect(menuItemNames()).toEqual(['Start', 'Stop', 'Force Delete']);
+    await user.click(screen.getByRole('menuitem', { name: 'Start' }));
+
+    user = await openGroupMenu();
     await user.click(screen.getByRole('menuitem', { name: 'Stop' }));
 
     user = await openGroupMenu();
@@ -323,11 +362,20 @@ describe('ContainersTable', () => {
       screen.getByRole('button', { name: 'Force Delete 2 Containers' })
     );
 
-    const ids = ['shop-api-id', 'shop-web-id'];
     expect(sent).toEqual([
-      { cmd: 'bulk_stop_containers', args: { ids } },
-      { cmd: 'bulk_force_remove_containers', args: { ids } },
+      { cmd: 'bulk_start_containers', args: { ids: ['shop-web-id'] } },
+      { cmd: 'bulk_stop_containers', args: { ids: ['shop-api-id'] } },
+      {
+        cmd: 'bulk_force_remove_containers',
+        args: { ids: ['shop-api-id', 'shop-web-id'] },
+      },
     ]);
+    expect(toast.success).toHaveBeenCalledWith('Started container', {
+      description: 'Skipped 1 running',
+    });
+    expect(toast.success).toHaveBeenCalledWith('Stopped container', {
+      description: 'Skipped 1 exited',
+    });
   });
 
   it('asks before force deleting a group and names every container in it', async () => {

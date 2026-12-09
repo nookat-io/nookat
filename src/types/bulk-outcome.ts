@@ -8,8 +8,9 @@ export interface BulkOutcome {
   failed: BulkFailure[];
 }
 
-export const distinctReasons = (failed: BulkFailure[]) =>
-  [...new Set(failed.map(failure => failure.error))].join('; ');
+export const distinctReasons = (failed: BulkFailure[]) => [
+  ...new Set(failed.map(failure => failure.error)),
+];
 
 export const describeFailures = (
   failed: BulkFailure[],
@@ -22,7 +23,7 @@ export const describeFailures = (
       label(id),
     ]);
   }
-  return [...labelsByReason]
-    .map(([reason, labels]) => `${labels.join(', ')}: ${reason}`)
-    .join('; ');
+  return [...labelsByReason].map(
+    ([reason, labels]) => `${labels.join(', ')}: ${reason}`
+  );
 };

@@ -16,8 +16,8 @@ export function ContainerHeader({
   return (
     <div className="flex items-center justify-between">
       <div className="border border-border/50 rounded-2xl p-6 dark:bg-card/50 w-full flex flex-col items-start justify-start">
-        <div className="flex items-start justify-between w-full">
-          <div className="flex flex-col items-start justify-start">
+        <div className="flex items-start justify-between gap-4 w-full">
+          <div className="flex shrink-0 flex-col items-start justify-start">
             <h1 className="text-title font-semibold">Containers</h1>
             <p className="text-muted-foreground mt-2">
               Manage your containers
@@ -25,7 +25,7 @@ export function ContainerHeader({
                 ` - ${containers.length} container${containers.length !== 1 ? 's' : ''} found`}
             </p>
           </div>
-          <div className="flex items-start gap-2">
+          <div className="flex min-w-0 flex-wrap items-start justify-end gap-2">
             <ContainerActions
               selectedContainers={selectedContainers}
               containers={containers}

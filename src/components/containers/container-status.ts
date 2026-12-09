@@ -40,6 +40,11 @@ export function containerStatus(state?: ContainerState): ContainerStatus {
 const mostSevere = (tones: StatusTone[]) =>
   SEVERITY.find(tone => tones.includes(tone));
 
+export const describeStates = (containers: Container[]) =>
+  describeBreakdown(
+    containers.map(container => containerStatus(container.state))
+  );
+
 function describeBreakdown(statuses: ContainerStatus[]) {
   const counts = new Map<string, number>();
   for (const { label } of statuses) {

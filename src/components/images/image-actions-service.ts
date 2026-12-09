@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { ImagePruneScope, PruneResult } from './image-types';
 import { errorMessage } from '../../utils/error-message';
+import { toastFailures } from '../common/failure-toast';
 
 const describeImages = (count: number) =>
   count === 1 ? 'image' : `${count} images`;
@@ -32,9 +33,7 @@ export class ImageActionService {
         imageIds.length
       );
       console.error(`Failed to delete ${failedImages}:`, reasons);
-      toast.error(
-        `Failed to delete ${failedImages}: ${[...new Set(reasons)].join('; ')}`
-      );
+      toastFailures(`Failed to delete ${failedImages}`, [...new Set(reasons)]);
     }
 
     return deletedIds;

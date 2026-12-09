@@ -6,7 +6,9 @@ type ToasterProps = React.ComponentProps<typeof Sonner>;
 const importantThemeClassesOverSonnerUnlayeredStyles = {
   toast:
     'group toast group-[.toaster]:bg-background! group-[.toaster]:text-foreground! group-[.toaster]:border-border! group-[.toaster]:shadow-lg!',
-  description: 'group-[.toast]:text-muted-foreground!',
+  content: 'max-h-[calc(100vh-6rem)] overflow-y-auto',
+  title: 'wrap-anywhere',
+  description: 'group-[.toast]:text-muted-foreground! wrap-anywhere',
   actionButton:
     'group-[.toast]:bg-primary! group-[.toast]:text-primary-foreground!',
   cancelButton:

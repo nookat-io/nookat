@@ -2,6 +2,12 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { toast } from 'sonner';
 import { Port, PortTypeEnum } from './container-types';
 import { errorMessage } from '../../utils/error-message';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
 
 interface PortMappingsProps {
   ports: Port[];
@@ -85,7 +91,7 @@ export function PortMappings({ ports, maxVisible = 3 }: PortMappingsProps) {
 
   const sortedPorts = uniquePortMappings(ports);
   const visiblePorts = sortedPorts.slice(0, maxVisible);
-  const hiddenCount = sortedPorts.length - maxVisible;
+  const hiddenPorts = sortedPorts.slice(maxVisible);
 
   return (
     <div className="flex flex-wrap gap-1">
@@ -111,10 +117,29 @@ export function PortMappings({ ports, maxVisible = 3 }: PortMappingsProps) {
           </button>
         );
       })}
-      {hiddenCount > 0 && (
-        <span className="text-xs text-muted-foreground">
-          ...and {hiddenCount} more
-        </span>
+      {hiddenPorts.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="cursor-pointer whitespace-nowrap text-xs text-muted-foreground transition-colors hover:text-foreground"
+            >
+              +{hiddenPorts.length} more
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {hiddenPorts.map(port => (
+              <DropdownMenuItem
+                key={mappingKey(port)}
+                disabled={!opensInBrowser(port)}
+                onSelect={() => openPublishedPort(port)}
+                className="font-mono text-xs"
+              >
+                {formatFullPortMapping(port)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
     </div>
   );

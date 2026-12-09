@@ -152,6 +152,32 @@ describe('PortMappings', () => {
     expect(button).toHaveAttribute('title', '80/TCP');
   });
 
+  it('lists the ports past the first three in a menu that opens them', async () => {
+    const urls = recordOpenedUrls();
+    render(
+      <PortMappings
+        ports={[
+          tcpPort({ ip: '0.0.0.0', private_port: 80, public_port: 8080 }),
+          tcpPort({ ip: '0.0.0.0', private_port: 81, public_port: 8081 }),
+          tcpPort({ ip: '0.0.0.0', private_port: 82, public_port: 8082 }),
+          tcpPort({ ip: '0.0.0.0', private_port: 83, public_port: 8083 }),
+          tcpPort({ private_port: 9000 }),
+        ]}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: '+2 more' }));
+
+    expect(screen.getByRole('menuitem', { name: '9000/TCP' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'localhost:8083:83/TCP' })
+    );
+    await waitFor(() => expect(urls).toEqual(['http://localhost:8083']));
+  });
+
   it('shows why a port could not be opened', async () => {
     recordOpenedUrls(() => Promise.reject('No browser found'));
     vi.spyOn(console, 'error').mockImplementation(() => {});

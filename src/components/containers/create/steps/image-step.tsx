@@ -124,9 +124,7 @@ export function ImageStep({
           {form.image ? 'Selected image' : 'No image selected yet'}
         </span>
         {form.image && (
-          <span className="min-w-0 truncate font-mono" title={form.image}>
-            {form.image}
-          </span>
+          <span className="min-w-0 break-all font-mono">{form.image}</span>
         )}
       </div>
       {imageError && <p className="text-xs text-danger">{imageError}</p>}
@@ -161,7 +159,7 @@ export function ImageStep({
                       !selected && 'invisible'
                     )}
                   />
-                  <span className="min-w-0 flex-1 truncate font-mono">
+                  <span className="min-w-0 flex-1 break-all font-mono">
                     {choice.reference}
                   </span>
                   {choice.size !== null && (

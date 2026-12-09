@@ -9,27 +9,34 @@ import {
 } from '../ui/dropdown-menu';
 import { ContainerActionService } from './container-actions-service';
 import { Container } from './container-types';
+import {
+  canDeleteContainer,
+  canStartContainer,
+  canStopContainer,
+  needsForceToDelete,
+} from './container-utils';
 import { ContainerForceDeleteDialog } from './dialogs/ContainerForceDeleteDialog';
 import { useReturnFocus } from '../../hooks/use-return-focus';
 
 interface ContainerGroupActionsProps {
   containers: Container[];
-  hasRunningContainers: boolean;
-  allStopped: boolean;
 }
 
 export function ContainerGroupActions({
   containers,
-  hasRunningContainers,
-  allStopped,
 }: ContainerGroupActionsProps) {
   const [forceDeleteDialogOpen, setForceDeleteDialogOpen] = useState(false);
   const [isForceDeleting, setIsForceDeleting] = useState(false);
   const [setMenuTrigger, returnFocusToMenu] =
     useReturnFocus<HTMLButtonElement>();
 
+  const canStart = containers.some(canStartContainer);
+  const canStop = containers.some(canStopContainer);
+  const deletable = containers.filter(canDeleteContainer);
+  const needsForce = deletable.some(needsForceToDelete);
+
   const handleDelete = () => {
-    if (hasRunningContainers) {
+    if (needsForce) {
       setForceDeleteDialogOpen(true);
     } else {
       ContainerActionService.bulkDeleteContainers(containers, false);
@@ -60,7 +67,7 @@ export function ContainerGroupActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {allStopped && (
+          {canStart && (
             <DropdownMenuItem
               onClick={() =>
                 ContainerActionService.bulkStartContainers(containers)
@@ -71,7 +78,7 @@ export function ContainerGroupActions({
             </DropdownMenuItem>
           )}
 
-          {hasRunningContainers && (
+          {canStop && (
             <DropdownMenuItem
               onClick={() =>
                 ContainerActionService.bulkStopContainers(containers)
@@ -82,14 +89,16 @@ export function ContainerGroupActions({
             </DropdownMenuItem>
           )}
 
-          <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-            <Trash2 className="mr-2 h-4 w-4" />
-            {hasRunningContainers ? 'Force Delete' : 'Delete'}
-          </DropdownMenuItem>
+          {deletable.length > 0 && (
+            <DropdownMenuItem variant="destructive" onClick={handleDelete}>
+              <Trash2 className="mr-2 h-4 w-4" />
+              {needsForce ? 'Force Delete' : 'Delete'}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <ContainerForceDeleteDialog
-        containers={containers}
+        containers={deletable}
         open={forceDeleteDialogOpen}
         isDeleting={isForceDeleting}
         onOpenChange={setForceDeleteDialogOpen}

@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { errorMessage } from '../../utils/error-message';
 import { BulkOutcome, distinctReasons } from '../../types/bulk-outcome';
+import { toastFailures } from '../common/failure-toast';
 import { NetworkCreateOptions } from './network-types';
 
 export async function createNetwork(
@@ -53,8 +54,9 @@ export async function bulkRemoveNetworks(names: string[]): Promise<string[]> {
   } else {
     const failedNetworks = describeFailedNetworks(failed.length, names.length);
     console.error(`Failed to delete ${failedNetworks}:`, failed);
-    toast.error(
-      `Failed to delete ${failedNetworks}: ${distinctReasons(failed)}`
+    toastFailures(
+      `Failed to delete ${failedNetworks}`,
+      distinctReasons(failed)
     );
   }
   return succeeded;
