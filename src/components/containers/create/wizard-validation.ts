@@ -21,6 +21,7 @@ import {
   WIZARD_STEPS,
   WizardForm,
 } from './wizard-state';
+import { compareNaturally } from '../../../utils/compare';
 
 export interface PublishedPort {
   hostPort: number;
@@ -420,7 +421,9 @@ export function wizardContext(
     .filter((reference): reference is string => reference !== null);
 
   return {
-    localImages: [...new Set([...localImages, ...pulledImages])].sort(),
+    localImages: [...new Set([...localImages, ...pulledImages])].sort(
+      compareNaturally
+    ),
     containerNames: containers.map(container =>
       containerName(container.names, container.id)
     ),
@@ -442,9 +445,9 @@ export function wizardContext(
       ),
     networks: Object.values(engineState?.networks ?? {})
       .map(network => network.name)
-      .sort(),
+      .sort(compareNaturally),
     volumes: Object.values(engineState?.volumes ?? {})
       .map(volume => volume.name)
-      .sort(),
+      .sort(compareNaturally),
   };
 }

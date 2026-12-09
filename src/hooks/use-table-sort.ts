@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { SortDirection } from '../components/ui/sortable-table-header';
 import { Container } from '../components/containers/container-types';
 import { formatContainerName } from '../components/containers/container-utils';
+import { compareNaturally } from '../utils/compare';
 
 export interface SortConfig {
   key: string | null;
@@ -32,7 +33,7 @@ export function useTableSort<T>(
       let comparison: number;
 
       if (typeof aValue === 'string' && typeof bValue === 'string') {
-        comparison = aValue.localeCompare(bValue);
+        comparison = compareNaturally(aValue, bValue);
       } else if (typeof aValue === 'boolean' && typeof bValue === 'boolean') {
         comparison = Number(aValue) - Number(bValue);
       } else if (typeof aValue === 'number' && typeof bValue === 'number') {
@@ -40,7 +41,7 @@ export function useTableSort<T>(
       } else if (aValue instanceof Date && bValue instanceof Date) {
         comparison = aValue.getTime() - bValue.getTime();
       } else {
-        comparison = String(aValue).localeCompare(String(bValue));
+        comparison = compareNaturally(String(aValue), String(bValue));
       }
 
       return sortConfig.direction === 'desc' ? -comparison : comparison;
