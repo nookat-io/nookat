@@ -55,7 +55,7 @@ export function PruneResultsDialog({
               <p className="font-medium">Removed images</p>
               <ul className="max-h-40 overflow-y-auto rounded-md border bg-muted/30 p-2">
                 {removedImages.map(image => (
-                  <li key={image.id} className="font-mono">
+                  <li key={image.id} className="font-mono break-all">
                     {prunedImageName(image)}
                   </li>
                 ))}

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImageActions } from './image-actions';
 import { ImagesTable } from './images-table';
 import { Image } from './image-types';
+import { formatBytes } from '../../utils/format';
 import { FailureReasons } from '../common/failure-reasons';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -161,6 +162,9 @@ describe('image actions', () => {
       expect.stringMatching(/^nookat-prune:dev/),
       expect.stringMatching(/^<untagged>@ccc/),
     ]);
+    expect(within(toRemove).getAllByText(formatBytes(8_000_000))).toHaveLength(
+      3
+    );
     expect(within(dialog).queryByText('web:latest')).not.toBeInTheDocument();
     expect(
       within(dialog).getByRole('radio', { name: 'All unused images (3)' })

@@ -10,6 +10,7 @@ import { Image, ImagePruneScope } from '../image-types';
 import { countImages, imageName, imagesToPrune } from '../image-prune';
 import { formatBytes } from '../../../utils/format';
 import { Callout } from '../../ui/callout';
+import { DeletionList } from '../../common/deletion-list';
 
 interface PruneConfirmDialogProps {
   open: boolean;
@@ -132,28 +133,20 @@ export function PruneConfirmDialog({
                 </div>
               ))}
             </RadioGroup>
-            <ul
-              aria-label="Images to remove"
-              className="max-h-40 overflow-y-auto rounded-md border bg-muted/30 p-2 text-sm text-muted-foreground"
-            >
-              {chosenImages.length > 0 ? (
-                chosenImages.map(image => (
-                  <li
-                    key={image.id}
-                    className="flex items-center justify-between gap-2"
-                  >
-                    <span className="truncate font-mono">
-                      {imageName(image)}
-                    </span>
-                    <span className="shrink-0 text-xs">
-                      {formatBytes(image.size)}
-                    </span>
-                  </li>
-                ))
-              ) : (
-                <li>{chosenOption.nothingToRemove}</li>
-              )}
-            </ul>
+            {chosenImages.length > 0 ? (
+              <DeletionList
+                label="Images to remove"
+                items={chosenImages.map(image => ({
+                  id: image.id,
+                  name: imageName(image),
+                  note: formatBytes(image.size),
+                }))}
+              />
+            ) : (
+              <p className="rounded-md bg-muted px-3 py-2 text-sm">
+                {chosenOption.nothingToRemove}
+              </p>
+            )}
             <Callout tone="warning">
               <p>
                 Tagged images you pulled can be pulled again, but images built

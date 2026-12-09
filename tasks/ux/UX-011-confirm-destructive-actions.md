@@ -23,7 +23,7 @@ Docker refuses to remove a volume that a container still uses, but an unused vol
 - Seven confirm dialogs exist side by side.
   Five build on `src/components/common/ConfirmDialog.tsx`: `src/components/images/dialogs/DeleteConfirmDialog.tsx`, `src/components/images/dialogs/PruneConfirmDialog.tsx`, `src/components/containers/dialogs/ContainerPruneConfirmDialog.tsx`, `ContainerForceDeleteDialog.tsx` and `volume-delete-dialog.tsx`.
   The image row delete in `src/components/images/images-table.tsx` and the volume prune in `src/components/volumes/volume-actions.tsx` have their own markup.
-- The container prune dialog does not list the containers it removes.
+- The image prune dialog names every image it removes, with its size, in the same `DeletionList`; the container prune dialog does not list the containers it removes.
 - Settings > Engine shows Stop Engine as an outline button in the engine header, with its own warning dialog (`src/components/settings/engine-settings/components/engine-actions.tsx`).
 - The row menus have no separators, and the destructive item is not set apart from the others.
 
