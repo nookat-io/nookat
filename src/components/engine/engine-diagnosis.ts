@@ -157,7 +157,7 @@ function setup(detail: string): EngineDiagnosis {
     label: 'Not set up',
     tone: 'neutral',
     title: 'Set up a container engine',
-    detail: `${detail} Nookat can install Colima, a free engine that runs Docker in a small Linux VM.`,
+    detail,
     endpoint: null,
     nextStep: 'Install Colima to run containers.',
   };
