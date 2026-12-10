@@ -124,6 +124,20 @@ describe('EngineGate', () => {
     });
   });
 
+  it.each(['NoDockerCli', 'NoEngine'] as const)(
+    'says what Colima is only once on the setup screen (%s)',
+    async kind => {
+      mockBackend({ Unreachable: { kind } }, { colimaInstalled: false });
+
+      renderApp();
+
+      await screen.findByRole('heading', { name: 'Set up a container engine' });
+      expect(
+        await screen.findAllByText(/a free engine that runs Docker/)
+      ).toHaveLength(1);
+    }
+  );
+
   it('starts a stopped Colima from the screen and shows its progress', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const user = userEvent.setup();
