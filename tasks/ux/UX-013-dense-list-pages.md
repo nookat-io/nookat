@@ -18,6 +18,7 @@ The window cannot be made smaller than 1280x800, which is most of a 13-inch lapt
 - `src/components/ui/table.tsx` gives header cells `h-12` and body cells `p-4`.
 - `src-tauri/tauri.conf.json` sets `minWidth` 1280 and `minHeight` 800.
 - Header actions differ between pages: Containers puts Prune before Create, Images puts Pull before Prune, and Create Container is a smaller button than Pull Image and Create Network.
+- On a 1280x800 window, selecting a running and a stopped container fills the header with Start, Stop, Pause, Restart and Force Delete, and Create Container wraps onto a second line.
 - Image references, ports and IDs use the body font in the tables, while the wizard and the network subnets use a monospace face.
 
 ## Scope
