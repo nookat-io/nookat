@@ -12,6 +12,7 @@ import {
   volumeFilter,
   volumeFilterPhrases,
 } from '../components/volumes/volume-filter';
+import { usersByVolume } from '../components/volumes/volume-utils';
 import { HardDrive } from 'lucide-react';
 import { useMemo } from 'react';
 import { Command, ListEmptyState } from '../components/common/list-empty-state';
@@ -40,12 +41,20 @@ export default function VolumesPage() {
 
   const sizes = useVolumeSizes(volumes.map(volume => volume.name));
 
+  const users = useMemo(
+    () =>
+      usersByVolume(engineState ? Object.values(engineState.containers) : []),
+    [engineState]
+  );
+
   return (
     <PageLayout
       header={
         <VolumeHeader
           selectedVolumes={selected}
           volumes={volumes}
+          sizes={sizes}
+          users={users}
           onSelectionChange={setSelected}
         />
       }
@@ -63,6 +72,7 @@ export default function VolumesPage() {
           onSelectionChange={setSelected}
           volumes={filteredVolumes}
           sizes={sizes}
+          users={users}
           isLoading={isLoading}
           error={error}
           onRetry={() => window.location.reload()}

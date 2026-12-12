@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { EngineActions, EngineProgress } from './engine-actions';
@@ -39,30 +39,13 @@ describe('EngineActions', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('asks before it stops a running engine', async () => {
+  it('stops a running engine without asking, since it starts again', async () => {
     const user = userEvent.setup();
     const { onStopEngine } = renderActions(true);
 
     await user.click(screen.getByRole('button', { name: 'Stop Engine' }));
-    expect(onStopEngine).not.toHaveBeenCalled();
-
-    const dialog = screen.getByRole('dialog');
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Stop Engine' })
-    );
 
     expect(onStopEngine).toHaveBeenCalledTimes(1);
-    expect(dialog).not.toBeInTheDocument();
-  });
-
-  it('keeps the engine running when the user cancels', async () => {
-    const user = userEvent.setup();
-    const { onStopEngine } = renderActions(true);
-
-    await user.click(screen.getByRole('button', { name: 'Stop Engine' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    expect(onStopEngine).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

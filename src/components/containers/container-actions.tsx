@@ -1,14 +1,15 @@
 import { Button } from '../ui/button';
 import {
+  BrushCleaning,
   Play,
   Square,
   RotateCcw,
-  Trash2,
   Pause,
   Play as ResumeIcon,
 } from 'lucide-react';
 import { Container } from './container-types';
 import {
+  asksBeforeDeleting,
   canDeleteContainer,
   canPauseContainer,
   canRestartContainer,
@@ -19,8 +20,9 @@ import {
 } from './container-utils';
 import { useState } from 'react';
 import { ContainerActionService } from './container-actions-service';
-import { ContainerPruneConfirmDialog } from './dialogs/ContainerPruneConfirmDialog';
-import { ContainerForceDeleteDialog } from './dialogs/ContainerForceDeleteDialog';
+import { ContainerPruneDialog } from './container-prune-dialog';
+import { ContainerDeleteDialog } from './container-delete-dialog';
+import { DeleteSelectedButton } from '../common/delete-selected-button';
 
 interface ContainerActionsProps {
   selectedContainers: string[];
@@ -35,14 +37,16 @@ export function ContainerActions({
 }: ContainerActionsProps) {
   const [isLoading, setIsLoading] = useState<string | null>(null);
   const [pruneDialogOpen, setPruneDialogOpen] = useState(false);
-  const [forceDeleteDialogOpen, setForceDeleteDialogOpen] = useState(false);
-  const [containersToForceDelete, setContainersToForceDelete] = useState<
-    Container[]
-  >([]);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [idsToDelete, setIdsToDelete] = useState<string[]>([]);
 
-  const selectedContainerData = selectedContainers.flatMap(id =>
-    containers.filter(container => container.id === id)
-  );
+  const containersWithIds = (ids: string[]) =>
+    ids.flatMap(id => containers.filter(container => container.id === id));
+
+  const selectedContainerData = containersWithIds(selectedContainers);
+  const deletable = selectedContainerData.filter(canDeleteContainer);
+  const selectionToDelete = containersWithIds(idsToDelete);
+  const containersToDelete = selectionToDelete.filter(canDeleteContainer);
 
   const anySelected = (predicate: (container: Container) => boolean) =>
     selectedContainerData.some(predicate);
@@ -52,11 +56,9 @@ export function ContainerActions({
   const canPause = anySelected(canPauseContainer);
   const canResume = anySelected(canResumeContainer);
   const canRestart = anySelected(canRestartContainer);
-  const canDelete = anySelected(canDeleteContainer);
-  const showForceDelete = anySelected(needsForceToDelete);
 
-  if (forceDeleteDialogOpen && !showForceDelete) {
-    setForceDeleteDialogOpen(false);
+  if (deleteDialogOpen && containersToDelete.length === 0) {
+    setDeleteDialogOpen(false);
   }
 
   const handleAction = async (
@@ -101,22 +103,26 @@ export function ContainerActions({
       'restart'
     );
 
-  const askToForceDelete = () => {
-    setContainersToForceDelete(selectedContainerData);
-    setForceDeleteDialogOpen(true);
-  };
-
-  const deleteContainers = (targets: Container[], force: boolean) =>
+  const deleteContainers = (targets: Container[]) =>
     handleAction(async () => {
       const deletedIds = await ContainerActionService.bulkDeleteContainers(
         targets,
-        force
+        targets.some(needsForceToDelete)
       );
-      setForceDeleteDialogOpen(false);
+      setDeleteDialogOpen(false);
       onSelectionChange?.(
         selectedContainers.filter(id => !deletedIds.includes(id))
       );
     }, 'delete');
+
+  const handleDelete = () => {
+    if (asksBeforeDeleting(deletable)) {
+      setIdsToDelete(selectedContainers);
+      setDeleteDialogOpen(true);
+    } else {
+      deleteContainers(selectedContainerData);
+    }
+  };
 
   const handlePrune = () =>
     handleAction(async () => {
@@ -127,7 +133,17 @@ export function ContainerActions({
   if (selectedContainers.length === 0) {
     return (
       <>
-        <ContainerPruneConfirmDialog
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setPruneDialogOpen(true)}
+          disabled={isLoading === 'prune'}
+        >
+          <BrushCleaning className="mr-2 h-4 w-4" />
+          {isLoading === 'prune' ? 'Pruning...' : 'Prune Stopped'}
+        </Button>
+        <ContainerPruneDialog
+          containers={containers}
           open={pruneDialogOpen}
           isPruning={isLoading === 'prune'}
           onOpenChange={setPruneDialogOpen}
@@ -199,39 +215,21 @@ export function ContainerActions({
         </Button>
       )}
 
-      {showForceDelete && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={askToForceDelete}
-          disabled={isLoading === 'delete'}
-          className="text-danger hover:text-danger"
-        >
-          <Trash2 className="mr-2 h-4 w-4" />
-          {isLoading === 'delete' ? 'Deleting...' : 'Force Delete'}
-        </Button>
+      {deletable.length > 0 && (
+        <DeleteSelectedButton
+          label={deletable.some(needsForceToDelete) ? 'Force Delete' : 'Delete'}
+          isDeleting={isLoading === 'delete'}
+          onClick={handleDelete}
+        />
       )}
 
-      <ContainerForceDeleteDialog
-        containers={containersToForceDelete.filter(canDeleteContainer)}
-        open={forceDeleteDialogOpen}
+      <ContainerDeleteDialog
+        containers={containersToDelete}
+        open={deleteDialogOpen}
         isDeleting={isLoading === 'delete'}
-        onOpenChange={setForceDeleteDialogOpen}
-        onConfirm={() => deleteContainers(containersToForceDelete, true)}
+        onOpenChange={setDeleteDialogOpen}
+        onConfirm={() => deleteContainers(selectionToDelete)}
       />
-
-      {canDelete && !showForceDelete && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => deleteContainers(selectedContainerData, false)}
-          disabled={isLoading === 'delete'}
-          className="text-danger hover:text-danger"
-        >
-          <Trash2 className="mr-2 h-4 w-4" />
-          {isLoading === 'delete' ? 'Deleting...' : 'Delete'}
-        </Button>
-      )}
     </>
   );
 }

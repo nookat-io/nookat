@@ -1,15 +1,20 @@
 import { VolumeActions } from './volume-actions';
-import { Volume } from './volume-types';
+import { Volume, VolumeSizes } from './volume-types';
+import { VolumeUsers } from './volume-utils';
 
 interface VolumeHeaderProps {
   selectedVolumes: string[];
   volumes: Volume[];
+  sizes: VolumeSizes;
+  users: VolumeUsers;
   onSelectionChange?: (selected: string[]) => void;
 }
 
 export function VolumeHeader({
   selectedVolumes,
   volumes,
+  sizes,
+  users,
   onSelectionChange,
 }: VolumeHeaderProps) {
   return (
@@ -26,6 +31,9 @@ export function VolumeHeader({
         <div className="flex items-start">
           <VolumeActions
             selectedVolumes={selectedVolumes}
+            volumes={volumes}
+            sizes={sizes}
+            users={users}
             onSelectionChange={onSelectionChange}
           />
         </div>

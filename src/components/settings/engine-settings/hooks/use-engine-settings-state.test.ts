@@ -13,6 +13,9 @@ import { useEngineSettingsState } from './use-engine-settings-state';
 
 const RUNNING: EngineStatus = { Running: 'Docker' };
 
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+
 const engine = vi.hoisted(() => ({ status: 'Unknown' as EngineStatus }));
 
 vi.mock('../../../../hooks/use-engine-status', () => ({
@@ -400,6 +403,20 @@ describe('useEngineSettingsState', () => {
 
     expect(state().stopStep).toBe('complete');
     expect(state().stopProgress).toEqual(alreadyStopped);
+  });
+
+  it('reports a finished stop in a toast, since Stop Engine runs without asking', async () => {
+    mockBackend();
+    toast.success.mockClear();
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() => expect(state().dockerInfo).not.toBeNull());
+
+    await act(() => actions().handleStopEngine());
+    await act(flushPromises);
+    expect(toast.success).not.toHaveBeenCalled();
+    await act(() => emit('vm-stop-complete', null));
+
+    expect(toast.success).toHaveBeenCalledWith('Engine stopped');
   });
 
   it('shows each stop step the backend reports while the engine stops', async () => {

@@ -152,6 +152,9 @@ describe('container actions', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Delete 3 Containers' })
+    );
 
     expect(toast.error).toHaveBeenCalledWith(
       'Failed to remove 1 of 3 containers',
@@ -184,6 +187,9 @@ describe('container actions', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Delete 3 Containers' })
+    );
 
     expect(toast.success).toHaveBeenCalledWith('Removed 3 containers');
     expect(onSelectionChange).toHaveBeenCalledWith([]);
@@ -204,6 +210,9 @@ describe('container actions', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Delete 3 Containers' })
+    );
 
     expect(toast.error).toHaveBeenCalledWith(
       'Failed to remove 3 containers: Docker not found'
@@ -289,9 +298,10 @@ describe('container actions', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('does not reopen the dialog when a selected container starts again after it stopped', async () => {
+    it('keeps asking, without force, when the running container stops while the dialog is open', async () => {
       const user = userEvent.setup();
-      mockContainerCommands({});
+      const remove = vi.fn(() => ({ succeeded: ['web', 'old'], failed: [] }));
+      mockContainerCommands({ bulk_remove_containers: remove });
       const webExited: Container[] = webAndOld.map(container => ({
         ...container,
         state: ContainerState.Exited,
@@ -304,27 +314,24 @@ describe('container actions', () => {
       );
 
       await user.click(screen.getByRole('button', { name: 'Force Delete' }));
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
-
       rerender(
         <ContainerActions
           selectedContainers={['web', 'old']}
           containers={webExited}
         />
       );
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-      rerender(
-        <ContainerActions
-          selectedContainers={['web', 'old']}
-          containers={webAndOld}
-        />
+      expect(
+        screen.getByRole('dialog', { name: 'Delete 2 containers?' })
+      ).toBeInTheDocument();
+      await user.click(
+        screen.getByRole('button', { name: 'Delete 2 Containers' })
       );
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(remove).toHaveBeenCalledWith({ ids: ['web', 'old'] });
     });
   });
 
-  it('deletes stopped containers without asking', async () => {
+  it('asks before deleting several stopped containers and names them', async () => {
     const user = userEvent.setup();
     const remove = vi.fn(() => ({ succeeded: ['a', 'b'], failed: [] }));
     mockContainerCommands({ bulk_remove_containers: remove });
@@ -337,7 +344,35 @@ describe('container actions', () => {
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
-    expect(remove).toHaveBeenCalledWith({ ids: ['a', 'b'] });
+    const dialog = screen.getByRole('dialog', {
+      name: 'Delete 2 containers?',
+    });
+    expect(
+      within(dialog)
+        .getAllByRole('listitem')
+        .map(item => item.textContent)
+    ).toEqual(['a', 'b']);
+    expect(remove).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(remove).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('deletes one stopped container without asking', async () => {
+    const user = userEvent.setup();
+    const remove = vi.fn(() => ({ succeeded: ['a'], failed: [] }));
+    mockContainerCommands({ bulk_remove_containers: remove });
+    render(
+      <ContainerActions
+        selectedContainers={['a']}
+        containers={containersIn(ContainerState.Exited)}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(remove).toHaveBeenCalledWith({ ids: ['a'] });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -442,44 +477,81 @@ describe('container actions', () => {
     });
   });
 
-  it('deletes a dead container without asking', async () => {
+  it('deletes a dead container without force and without asking', async () => {
     const user = userEvent.setup();
-    const remove = vi.fn(() => ({ succeeded: ['a', 'b'], failed: [] }));
+    const remove = vi.fn(() => ({ succeeded: ['a'], failed: [] }));
     mockContainerCommands({ bulk_remove_containers: remove });
     render(
       <ContainerActions
-        selectedContainers={['a', 'b']}
-        containers={[
-          { id: 'a', names: ['/a'], state: ContainerState.Dead },
-          { id: 'b', names: ['/b'], state: ContainerState.Exited },
-        ]}
+        selectedContainers={['a']}
+        containers={[{ id: 'a', names: ['/a'], state: ContainerState.Dead }]}
       />
     );
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
-    expect(remove).toHaveBeenCalledWith({ ids: ['a', 'b'] });
+    expect(remove).toHaveBeenCalledWith({ ids: ['a'] });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('prunes stopped containers only after confirmation', async () => {
+  it('prunes stopped containers only after naming them', async () => {
     const user = userEvent.setup();
     const prune = vi.fn(() => null);
     mockContainerCommands({ prune_containers: prune });
-    render(<ContainerActions selectedContainers={[]} containers={[]} />);
+    render(
+      <ContainerActions
+        selectedContainers={[]}
+        containers={[
+          { id: 'web', names: ['/web'], state: ContainerState.Running },
+          { id: 'old', names: ['/old'], state: ContainerState.Exited },
+          { id: 'nap', names: ['/nap'], state: ContainerState.Paused },
+          { id: 'new', names: ['/new'], state: ContainerState.Created },
+          { id: 'rip', names: ['/rip'], state: ContainerState.Dead },
+        ]}
+      />
+    );
 
     await user.click(screen.getByRole('button', { name: 'Prune Stopped' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    const dialog = screen.getByRole('dialog', {
+      name: 'Prune stopped containers?',
+    });
+    expect(
+      within(dialog)
+        .getAllByRole('listitem')
+        .map(item => item.textContent)
+    ).toEqual(['oldExited', 'newCreated', 'ripDead']);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(prune).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Prune Stopped' }));
-    await user.click(screen.getByRole('button', { name: 'Prune Containers' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Remove 3 Containers' })
+    );
 
     expect(prune).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith('Pruned stopped containers');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('has nothing to prune when no container is stopped', async () => {
+    const user = userEvent.setup();
+    mockContainerCommands({});
+    render(
+      <ContainerActions
+        selectedContainers={[]}
+        containers={containersIn(ContainerState.Running)}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Prune Stopped' }));
+
+    expect(
+      screen.getByText('No stopped containers to remove.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Nothing to Remove' })
+    ).toBeDisabled();
   });
 });
