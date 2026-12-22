@@ -1,0 +1,101 @@
+name: '[Factory] Dispatcher'
+
+on:
+  issues:
+    types: [labeled, closed]
+  pull_request_review:
+    types: [submitted]
+  workflow_run:
+    workflows: ['\[CI\] Checks', '\[CI\] Platform Builds']
+    types: [completed]
+    branches: ['factory/issue-*']
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      finished_run:
+        description: 'The agent run that has just ended and woke the dispatcher; leave empty when you start it yourself'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-dispatcher
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  relay:
+    name: Relay the review to main
+    if: >-
+      vars.FACTORY_ENABLED == 'true' && github.event_name == 'pull_request_review' &&
+      github.event.review.state == 'changes_requested' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'factory/issue-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+
+    steps:
+      - name: Start the dispatcher on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run factory-dispatcher.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  dispatch:
+    name: Dispatch
+    if: >-
+      vars.FACTORY_ENABLED == 'true' && github.event_name != 'pull_request_review' &&
+      (github.event_name != 'issues' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'ready-for-dev') ||
+      (github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'in-progress')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+
+    steps:
+      - name: Mint the factory token
+        id: token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: nookat-io
+          repositories: nookat,software-factory
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+          permission-actions: read
+
+      - name: Check out the factory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nookat-io/software-factory
+          ref: main
+          token: ${{ steps.token.outputs.token }}
+          path: factory
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Decide which agent works next
+        id: dispatch
+        working-directory: factory
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          FINISHED_RUN: ${{ inputs.finished_run }}
+        run: python -m factory dispatcher
+
+      - name: Start the agent on main
+        if: steps.dispatch.outputs.workflow != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ steps.dispatch.outputs.workflow }}
+        run: gh workflow run "$WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref main

@@ -1,22 +1,22 @@
 use crate::entities::{
     BinaryInstallPlan, ColimaEngineStopProgress, ColimaProfileStatus, ColimaVm,
-    ColimaVmSettingsChanges, DockerCliContext, InstallationMethod,
+    ColimaVmSettingsChanges, DockerCliContext, EngineChoice, InstallationMethod,
 };
 use crate::services::binary_install::{
-    engine_prefix, install_plan, install_releases, pinned_releases, Downloader, InstallProgress,
+    install_plan, install_releases, pinned_releases, Downloader, InstallProgress,
 };
 use crate::services::colima::{
-    colima_docker_context_name, colima_docker_socket, colima_home, colima_profile,
-    colima_profile_name, colima_start_args, docker_responds_on, parse_current_docker_context,
-    parse_profile_config, performance_warnings, profile_config_path, ColimaProfileConfig,
-    PROFILE_ENV_VAR,
+    colima_docker_context_name, colima_home, colima_profile_name, docker_responds_on,
+    parse_current_docker_context, parse_profile_config, performance_warnings, ColimaProfileConfig,
+    ManagedColima, NookatEngine, PROFILE_ENV_VAR,
 };
-use crate::services::engine::{should_stop_vm, CommandProgress, StoppedColima};
+use crate::services::engine::{should_stop_vm, CommandProgress, InstalledColima};
 use crate::services::shell::{
     colima_profile_status, inspect_current_docker_context, install_package_via_homebrew,
-    installed_colima_profile_status, list_colima_instances, read_colima_host, start_colima,
-    stop_colima, use_docker_context,
+    installed_colima_profile_status, is_colima_available, list_colima_instances, read_colima_host,
+    start_colima, stop_colima, use_docker_context,
 };
+use crate::services::ConfigService;
 use serde::Serialize;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -37,40 +37,50 @@ fn emit(app_handle: &AppHandle, event: &str, payload: impl Serialize + Clone) {
     }
 }
 
-fn current_colima_profile() -> String {
-    colima_profile_name(std::env::var(PROFILE_ENV_VAR).ok().as_deref())
-}
-
 fn home_dir() -> Result<PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "Could not determine home directory".to_string())
 }
 
-fn current_colima_home() -> Result<PathBuf, String> {
-    Ok(colima_home(
-        &home_dir()?,
-        |name| std::env::var(name).ok(),
-        |dir| dir.exists(),
-    ))
+fn managed_colima() -> Result<ManagedColima, String> {
+    let home = home_dir()?;
+    match ConfigService::get_config()?.engine.choice {
+        Some(EngineChoice::NookatEngine) => {
+            Ok(ManagedColima::NookatEngine(NookatEngine::in_home(&home)))
+        }
+        Some(EngineChoice::DetectedEngine) | None => Ok(ManagedColima::OfTheUser {
+            home: colima_home(&home, |name| std::env::var(name).ok(), |dir| dir.exists()),
+            profile: colima_profile_name(std::env::var(PROFILE_ENV_VAR).ok().as_deref()),
+        }),
+    }
 }
 
 pub fn managed_colima_endpoint() -> Option<String> {
-    let socket = colima_docker_socket(&current_colima_home().ok()?, &current_colima_profile());
-    Some(format!("unix://{}", socket.display()))
+    managed_colima().ok().map(|colima| colima.docker_endpoint())
 }
 
-pub async fn stopped_managed_colima(app_handle: &AppHandle) -> Option<StoppedColima> {
-    let profile = current_colima_profile();
-    let vm = installed_colima_profile_status(app_handle, &profile)
-        .await
+pub fn chosen_nookat_engine_endpoint() -> Option<String> {
+    managed_colima()
         .ok()
-        .flatten()
-        .filter(|vm| *vm != ColimaProfileStatus::Running)?;
+        .filter(|colima| matches!(colima, ManagedColima::NookatEngine(_)))
+        .map(|colima| colima.docker_endpoint())
+}
 
-    Some(StoppedColima {
-        endpoint: managed_colima_endpoint()?,
-        profile,
+pub async fn installed_managed_colima(
+    app_handle: &AppHandle,
+) -> Result<Option<InstalledColima>, String> {
+    let colima = managed_colima()?;
+    let vm = installed_colima_profile_status(app_handle, &colima).await?;
+
+    Ok(vm.map(|vm| InstalledColima {
+        endpoint: colima.docker_endpoint(),
+        profile: colima.profile_name().to_string(),
         vm,
-    })
+    }))
+}
+
+#[instrument(skip_all, err)]
+pub async fn is_managed_colima_available(app_handle: &AppHandle) -> Result<bool, String> {
+    is_colima_available(app_handle, &managed_colima()?).await
 }
 
 fn read_profile_config(path: &Path) -> Option<ColimaProfileConfig> {
@@ -85,24 +95,28 @@ fn read_profile_config(path: &Path) -> Option<ColimaProfileConfig> {
 
 #[instrument(skip_all, err)]
 pub async fn read_colima_vm(app_handle: &AppHandle) -> Result<ColimaVm, String> {
-    let profile_name = current_colima_profile();
+    describe_colima_vm(app_handle, &managed_colima()?).await
+}
+
+async fn describe_colima_vm(
+    app_handle: &AppHandle,
+    colima: &ManagedColima,
+) -> Result<ColimaVm, String> {
     let host = read_colima_host(app_handle).await?;
-    let instances = list_colima_instances(app_handle).await?;
+    let instances = list_colima_instances(app_handle, colima).await?;
     let instance = instances
         .iter()
-        .find(|instance| instance.name == profile_name);
+        .find(|instance| instance.name == colima.profile_name());
+    let config = instance.and_then(|_| read_profile_config(&colima.profile_config_path()));
 
-    let colima_home = current_colima_home()?;
-    let config = instance
-        .and_then(|_| read_profile_config(&profile_config_path(&colima_home, &profile_name)));
-
-    let profile = colima_profile(&profile_name, instance, config.as_ref(), &host);
+    let profile = colima.describe_profile(instance, config.as_ref(), &host);
     let warnings = performance_warnings(&profile, &host);
-    let docker_context = read_docker_cli_context(
-        app_handle,
-        &colima_docker_socket(&colima_home, &profile_name),
-    )
-    .await;
+    let docker_context = match colima {
+        ManagedColima::OfTheUser { .. } => {
+            read_docker_cli_context(app_handle, &colima.docker_socket()).await
+        }
+        ManagedColima::NookatEngine(_) => None,
+    };
 
     Ok(ColimaVm {
         profile,
@@ -110,12 +124,6 @@ pub async fn read_colima_vm(app_handle: &AppHandle) -> Result<ColimaVm, String> 
         warnings,
         docker_context,
     })
-}
-
-async fn read_colima_vm_and_socket(app_handle: &AppHandle) -> Result<(ColimaVm, PathBuf), String> {
-    let vm = read_colima_vm(app_handle).await?;
-    let socket = colima_docker_socket(&current_colima_home()?, &vm.profile.name);
-    Ok((vm, socket))
 }
 
 async fn read_docker_cli_context(
@@ -131,8 +139,14 @@ async fn read_docker_cli_context(
 
 #[instrument(skip_all, err)]
 pub async fn use_colima_docker_context(app_handle: &AppHandle) -> Result<(), String> {
-    let context = colima_docker_context_name(&current_colima_profile());
-    use_docker_context(app_handle, &context).await
+    match managed_colima()? {
+        ManagedColima::OfTheUser { profile, .. } => {
+            use_docker_context(app_handle, &colima_docker_context_name(&profile)).await
+        }
+        ManagedColima::NookatEngine(_) => {
+            Err("Nookat Engine cannot be used for docker commands in the terminal yet".to_string())
+        }
+    }
 }
 
 #[instrument(skip_all, err)]
@@ -140,12 +154,12 @@ pub async fn binary_install_plan(app_handle: &AppHandle) -> Result<BinaryInstall
     let host = read_colima_host(app_handle).await?;
     Ok(install_plan(
         &pinned_releases(host.architecture),
-        &engine_prefix(&home_dir()?),
+        &NookatEngine::in_home(&home_dir()?).programs_prefix(),
     ))
 }
 
-async fn is_colima_running(app_handle: &AppHandle, profile: &str) -> Result<bool, String> {
-    Ok(colima_profile_status(app_handle, profile).await? == ColimaProfileStatus::Running)
+async fn is_colima_running(app_handle: &AppHandle, colima: &ManagedColima) -> Result<bool, String> {
+    Ok(colima_profile_status(app_handle, colima).await? == ColimaProfileStatus::Running)
 }
 
 #[instrument(skip_all, err)]
@@ -229,7 +243,7 @@ async fn install_via_homebrew(app_handle: AppHandle) -> Result<(), String> {
 async fn install_pinned_releases(app_handle: AppHandle) -> Result<(), String> {
     let host = read_colima_host(&app_handle).await?;
     let releases = pinned_releases(host.architecture);
-    let prefix = engine_prefix(&home_dir()?);
+    let prefix = NookatEngine::in_home(&home_dir()?).programs_prefix();
     let downloader = Downloader::new()?;
     debug!("Installing {} releases into {:?}", releases.len(), prefix);
 
@@ -256,6 +270,14 @@ pub async fn start_colima_vm(
     app_handle: &AppHandle,
     changes: ColimaVmSettingsChanges,
 ) -> Result<(), String> {
+    start_vm_of(app_handle, managed_colima()?, changes).await
+}
+
+async fn start_vm_of(
+    app_handle: &AppHandle,
+    colima: ManagedColima,
+    changes: ColimaVmSettingsChanges,
+) -> Result<(), String> {
     debug!("Starting Colima VM with changes: {:?}", changes);
 
     let task_app_handle = app_handle.clone();
@@ -272,8 +294,8 @@ pub async fn start_colima_vm(
         );
         report(&progress);
 
-        let (vm, colima_socket) = match read_colima_vm_and_socket(&app_handle).await {
-            Ok(vm_and_socket) => vm_and_socket,
+        let vm = match describe_colima_vm(&app_handle, &colima).await {
+            Ok(vm) => vm,
             Err(e) => {
                 progress.fail(
                     "VM startup failed",
@@ -293,11 +315,18 @@ pub async fn start_colima_vm(
 
         let existing_settings =
             (vm.profile.status != ColimaProfileStatus::Missing).then_some(&vm.profile.settings);
-        let args = colima_start_args(&vm.profile.name, existing_settings, &changes, &vm.host);
+        let args = match colima.start_args(existing_settings, &changes, &vm.host) {
+            Ok(args) => args,
+            Err(e) => {
+                progress.fail("VM startup failed", &e, &e);
+                report(&progress);
+                return Err(e);
+            }
+        };
         progress.begin_command("Starting VM...", &format!("colima {}", args.join(" ")));
         report(&progress);
 
-        let started = start_colima(&app_handle, &args, |line| {
+        let started = start_colima(&app_handle, &colima, &args, |line| {
             progress.output_line(line);
             report(&progress);
         })
@@ -316,7 +345,7 @@ pub async fn start_colima_vm(
         );
         report(&progress);
 
-        if let Err(e) = wait_for_docker_to_respond(&colima_socket).await {
+        if let Err(e) = wait_for_docker_to_respond(&colima.docker_socket()).await {
             progress.fail(
                 "Validation failed",
                 &format!("Failed to validate startup: {}", e),
@@ -378,12 +407,15 @@ async fn wait_for_docker_to_respond(colima_socket: &Path) -> Result<(), String> 
 }
 
 #[instrument(skip_all, err)]
-async fn wait_for_colima_stopped(app_handle: &AppHandle, profile: &str) -> Result<(), String> {
+async fn wait_for_colima_stopped(
+    app_handle: &AppHandle,
+    colima: &ManagedColima,
+) -> Result<(), String> {
     let mut last_status_check_error: Option<String> = None;
 
     let poll = async {
         loop {
-            match is_colima_running(app_handle, profile).await {
+            match is_colima_running(app_handle, colima).await {
                 Ok(false) => return,
                 Ok(true) => last_status_check_error = None,
                 Err(e) => {
@@ -416,12 +448,15 @@ async fn wait_for_colima_stopped(app_handle: &AppHandle, profile: &str) -> Resul
 
 #[instrument(skip_all, err)]
 pub async fn stop_colima_vm(app_handle: &AppHandle) -> Result<(), String> {
+    stop_vm_of(app_handle, managed_colima()?).await
+}
+
+async fn stop_vm_of(app_handle: &AppHandle, colima: ManagedColima) -> Result<(), String> {
     debug!("Stopping Colima VM");
 
     let task_app_handle = app_handle.clone();
     let vm_handle = tokio::spawn(async move {
         let app_handle = task_app_handle;
-        let profile = current_colima_profile();
         let report = |progress: &ColimaEngineStopProgress| {
             emit(&app_handle, "vm-stop-progress", progress);
         };
@@ -442,7 +477,7 @@ pub async fn stop_colima_vm(app_handle: &AppHandle) -> Result<(), String> {
             .push("[INFO] Checking Colima status".to_string());
         report(&progress);
 
-        if !should_stop_vm(&is_colima_running(&app_handle, &profile).await) {
+        if !should_stop_vm(&is_colima_running(&app_handle, &colima).await) {
             progress.step = "Colima VM is already stopped".to_string();
             progress.message = "Colima VM was not running, nothing to stop".to_string();
             progress.percentage = 100;
@@ -459,7 +494,7 @@ pub async fn stop_colima_vm(app_handle: &AppHandle) -> Result<(), String> {
         progress.logs.push("[INFO] Stopping Colima VM".to_string());
         report(&progress);
 
-        if let Err(e) = stop_colima(&app_handle, &profile).await {
+        if let Err(e) = stop_colima(&app_handle, &colima).await {
             progress.step = "VM stop failed".to_string();
             progress.message = format!("Failed to stop Colima VM: {}", e);
             progress.percentage = 100;
@@ -476,7 +511,7 @@ pub async fn stop_colima_vm(app_handle: &AppHandle) -> Result<(), String> {
             .push("[INFO] Waiting for Colima VM to report as stopped".to_string());
         report(&progress);
 
-        if let Err(e) = wait_for_colima_stopped(&app_handle, &profile).await {
+        if let Err(e) = wait_for_colima_stopped(&app_handle, &colima).await {
             progress.step = "VM stop failed".to_string();
             progress.message = e.clone();
             progress.percentage = 100;
@@ -514,6 +549,7 @@ pub async fn restart_colima_vm(
     changes: ColimaVmSettingsChanges,
 ) -> Result<(), String> {
     debug!("Restarting Colima VM with changes: {:?}", changes);
-    stop_colima_vm(app_handle).await?;
-    start_colima_vm(app_handle, changes).await
+    let colima = managed_colima()?;
+    stop_vm_of(app_handle, colima.clone()).await?;
+    start_vm_of(app_handle, colima, changes).await
 }

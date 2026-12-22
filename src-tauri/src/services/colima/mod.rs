@@ -1,6 +1,8 @@
 mod defaults;
 mod docker_context;
 mod host;
+mod managed;
+mod nookat_engine;
 mod profile;
 mod readiness;
 mod start_args;
@@ -11,8 +13,8 @@ pub use defaults::*;
 
 #[cfg(target_os = "macos")]
 pub use self::{
-    docker_context::*, host::*, profile::*, readiness::*, start_args::*, start_failure::*,
-    warnings::*,
+    docker_context::*, host::*, managed::*, nookat_engine::*, profile::*, readiness::*,
+    start_failure::*, warnings::*,
 };
 
 const BYTES_PER_GIB: f64 = (1u64 << 30) as f64;

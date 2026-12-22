@@ -3,6 +3,8 @@ use crate::entities::{
 };
 use crate::sentry::set_error_reporting;
 use crate::services::{ConfigService, UpdaterService};
+use crate::state::SharedEngineState;
+use tauri::State;
 use tracing::{debug, instrument};
 
 #[tauri::command]
@@ -62,9 +64,14 @@ pub async fn update_startup_settings(settings: StartupSettings) -> Result<(), St
 
 #[tauri::command]
 #[instrument(skip_all, err)]
-pub async fn update_engine_choice(choice: EngineChoice) -> Result<(), String> {
+pub async fn update_engine_choice(
+    state: State<'_, SharedEngineState>,
+    choice: EngineChoice,
+) -> Result<(), String> {
     debug!("Updating engine choice to: {:?}", choice);
-    ConfigService::update_config(|config| config.choose_engine(choice))
+    ConfigService::update_config(|config| config.choose_engine(choice))?;
+    state.forget_connection().await;
+    Ok(())
 }
 
 #[tauri::command]

@@ -3,9 +3,9 @@ use super::{
     DOCKER_CONTEXT_LIST_FORMAT,
 };
 use crate::entities::{ColimaHost, ColimaProfileStatus};
-use crate::services::binary_install::{bin_dir, engine_prefix};
 use crate::services::colima::{
-    parse_colima_list, parse_host_sysctl, start_failure_message, ColimaInstance, HOST_SYSCTL_KEYS,
+    parse_colima_list, parse_host_sysctl, start_failure_message, ColimaInstance, ManagedColima,
+    NookatEngine, HOST_SYSCTL_KEYS,
 };
 use crate::services::engine::KEPT_LOG_LINES;
 use std::borrow::Cow;
@@ -34,7 +34,7 @@ const EXEC_WITH_ENGINE_BIN_FIRST_AND_NO_IMPLICIT_PROFILE: &str = r#"unset COLIMA
 const SYSCTL: &str = "/usr/sbin/sysctl";
 
 pub fn engine_bin_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|home| bin_dir(&engine_prefix(&home)))
+    dirs::home_dir().map(|home| NookatEngine::in_home(&home).programs())
 }
 
 async fn run_in_login_shell<I, S>(
@@ -53,21 +53,61 @@ async fn stream_in_login_shell<I, S>(
     app: &AppHandle,
     program: &str,
     args: I,
-    mut on_line: impl FnMut(&str),
+    on_line: impl FnMut(&str),
 ) -> Result<(), String>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let (events, _child) = login_shell_command(app, program, args)
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    stream(login_shell_command(app, program, args), program, on_line).await
+}
+
+async fn stream(
+    command: Command,
+    program: &str,
+    mut on_line: impl FnMut(&str),
+) -> Result<(), String> {
+    let (events, _child) = command.spawn().map_err(|e| e.to_string())?;
 
     forward_output_lines(events, |line| {
         debug!("{}: {}", program, line);
         on_line(line);
     })
     .await
+}
+
+fn colima_command<I, S>(app: &AppHandle, colima: &ManagedColima, args: I) -> Result<Command, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    match colima {
+        ManagedColima::OfTheUser { .. } => Ok(login_shell_command(app, "colima", args)),
+        ManagedColima::NookatEngine(engine) => {
+            let launch = engine.colima_launch(|name| std::env::var_os(name))?;
+            Ok(app
+                .shell()
+                .command(launch.program)
+                .env_clear()
+                .envs(launch.environment)
+                .args(args))
+        }
+    }
+}
+
+async fn run_colima<I, S>(
+    app: &AppHandle,
+    colima: &ManagedColima,
+    args: I,
+) -> Result<Output, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    colima_command(app, colima, args)?
+        .output()
+        .await
+        .map_err(|e| e.to_string())
 }
 
 fn login_shell_command<I, S>(app: &AppHandle, program: &str, args: I) -> Command
@@ -167,21 +207,6 @@ async fn is_command_available(app: &AppHandle, command: &str) -> Result<bool, St
 }
 
 #[instrument(skip_all, err)]
-async fn command_version(app: &AppHandle, command: &str) -> Result<Option<String>, String> {
-    let output = run_in_login_shell(app, command, ["--version"])
-        .await
-        .map_err(|e| format!("Failed to check {} version: {}", command, e))?;
-
-    if !output.status.success() {
-        return Ok(None);
-    }
-
-    Ok(Some(
-        String::from_utf8_lossy(&output.stdout).trim().to_string(),
-    ))
-}
-
-#[instrument(skip_all, err)]
 pub async fn is_docker_command_available(app: &AppHandle) -> Result<bool, String> {
     debug!("Checking if Docker command is available");
 
@@ -214,25 +239,38 @@ pub async fn is_homebrew_available(app: &AppHandle) -> Result<bool, String> {
         return Ok(false);
     }
 
-    Ok(command_version(app, "brew").await?.is_some())
+    let output = run_in_login_shell(app, "brew", ["--version"])
+        .await
+        .map_err(|e| format!("Failed to check brew version: {}", e))?;
+    Ok(output.status.success())
 }
 
 #[instrument(skip_all, err)]
-pub async fn is_colima_available(app: &AppHandle) -> Result<bool, String> {
+pub async fn is_colima_available(app: &AppHandle, colima: &ManagedColima) -> Result<bool, String> {
     debug!("Checking if Colima is available on the system");
 
-    if !is_command_available(app, "colima").await? {
-        debug!("Colima command not found in PATH");
+    if !is_colima_installed(app, colima).await? {
+        debug!("Colima command not found");
         return Ok(false);
     }
 
-    let Some(version) = command_version(app, "colima").await? else {
-        debug!("Colima command exists but failed to execute");
-        return Ok(false);
-    };
+    let output = run_colima(app, colima, ["--version"])
+        .await
+        .map_err(|e| format!("Failed to check colima version: {}", e))?;
+    debug!(
+        "Colima exited with {:?}, version: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).trim()
+    );
+    Ok(output.status.success())
+}
 
-    debug!("Colima is available, version: {}", version);
-    Ok(true)
+#[instrument(skip_all, err)]
+async fn is_colima_installed(app: &AppHandle, colima: &ManagedColima) -> Result<bool, String> {
+    match colima {
+        ManagedColima::OfTheUser { .. } => is_command_available(app, "colima").await,
+        ManagedColima::NookatEngine(engine) => Ok(engine.colima().is_file()),
+    }
 }
 
 #[instrument(skip_all, err)]
@@ -271,8 +309,11 @@ pub async fn get_docker_context_endpoints(app: &AppHandle) -> Result<Vec<String>
 }
 
 #[instrument(skip_all, err)]
-pub async fn list_colima_instances(app: &AppHandle) -> Result<Vec<ColimaInstance>, String> {
-    let output = run_in_login_shell(app, "colima", ["list", "--json"])
+pub async fn list_colima_instances(
+    app: &AppHandle,
+    colima: &ManagedColima,
+) -> Result<Vec<ColimaInstance>, String> {
+    let output = run_colima(app, colima, ["list", "--json"])
         .await
         .map_err(|e| format!("Failed to list Colima profiles: {}", e))?;
 
@@ -289,12 +330,12 @@ pub async fn list_colima_instances(app: &AppHandle) -> Result<Vec<ColimaInstance
 #[instrument(skip_all, err)]
 pub async fn colima_profile_status(
     app: &AppHandle,
-    profile: &str,
+    colima: &ManagedColima,
 ) -> Result<ColimaProfileStatus, String> {
-    let instances = list_colima_instances(app).await?;
+    let instances = list_colima_instances(app, colima).await?;
     let status = instances
         .into_iter()
-        .find(|instance| instance.name == profile)
+        .find(|instance| instance.name == colima.profile_name())
         .map_or(ColimaProfileStatus::Missing, |instance| {
             instance.status.unwrap_or(ColimaProfileStatus::Unknown)
         });
@@ -305,12 +346,12 @@ pub async fn colima_profile_status(
 #[instrument(skip_all, err)]
 pub async fn installed_colima_profile_status(
     app: &AppHandle,
-    profile: &str,
+    colima: &ManagedColima,
 ) -> Result<Option<ColimaProfileStatus>, String> {
-    if !is_command_available(app, "colima").await? {
+    if !is_colima_installed(app, colima).await? {
         return Ok(None);
     }
-    colima_profile_status(app, profile).await.map(Some)
+    colima_profile_status(app, colima).await.map(Some)
 }
 
 #[instrument(skip_all, err)]
@@ -327,10 +368,11 @@ pub async fn read_colima_host(app: &AppHandle) -> Result<ColimaHost, String> {
 }
 
 #[instrument(skip_all, err)]
-pub async fn stop_colima(app: &AppHandle, profile: &str) -> Result<(), String> {
+pub async fn stop_colima(app: &AppHandle, colima: &ManagedColima) -> Result<(), String> {
+    let profile = colima.profile_name();
     debug!("Stopping Colima profile {}", profile);
 
-    let output = run_in_login_shell(app, "colima", ["stop", &format!("--profile={profile}")])
+    let output = run_colima(app, colima, ["stop", &format!("--profile={profile}")])
         .await
         .map_err(|e| format!("Failed to stop Colima: {}", e))?;
 
@@ -346,13 +388,14 @@ pub async fn stop_colima(app: &AppHandle, profile: &str) -> Result<(), String> {
 #[instrument(skip_all, err)]
 pub async fn start_colima(
     app: &AppHandle,
+    colima: &ManagedColima,
     args: &[String],
     mut on_line: impl FnMut(&str),
 ) -> Result<(), String> {
     debug!("Executing: colima {:?}", args);
 
     let mut output = Vec::new();
-    stream_in_login_shell(app, "colima", args, |line| {
+    stream(colima_command(app, colima, args)?, "colima", |line| {
         output.push(line.to_string());
         if output.len() > KEPT_LOG_LINES {
             output.remove(0);

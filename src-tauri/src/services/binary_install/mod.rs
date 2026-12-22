@@ -13,8 +13,3 @@ pub use download::*;
 pub use installer::*;
 pub use releases::*;
 pub use unpack::*;
-
-#[cfg(target_os = "macos")]
-pub fn engine_prefix(home: &std::path::Path) -> std::path::PathBuf {
-    home.join(".nookat").join("engine")
-}

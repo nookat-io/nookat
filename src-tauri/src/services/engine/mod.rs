@@ -75,7 +75,7 @@ pub async fn still_answers(docker: &Docker) -> bool {
     reachability::answers(docker, ANSWER_TIMEOUT).await
 }
 
-pub struct StoppedColima {
+pub struct InstalledColima {
     pub endpoint: String,
     pub profile: String,
     pub vm: ColimaProfileStatus,
@@ -85,6 +85,27 @@ pub struct StoppedColima {
 pub async fn create_engine(app: &AppHandle) -> Result<Engine, String> {
     debug!("Creating an engine instance");
 
+    match chosen_nookat_engine_endpoint() {
+        Some(endpoint) => connect_to_the_nookat_engine(app, endpoint).await,
+        None => detect_engine(app).await,
+    }
+}
+
+async fn connect_to_the_nookat_engine(app: &AppHandle, endpoint: String) -> Result<Engine, String> {
+    match reachability::connect_to(&endpoint, ANSWER_TIMEOUT).await {
+        Ok(docker) => {
+            debug!("Connected to Nookat Engine at {}", endpoint);
+            Ok(Engine::running(docker, endpoint))
+        }
+        Err(failure) => {
+            let reason = nookat_engine_unreachable(failure, installed_managed_colima(app).await?);
+            debug!("Nookat Engine is unreachable: {:?}", reason);
+            Ok(Engine::unreachable(reason))
+        }
+    }
+}
+
+async fn detect_engine(app: &AppHandle) -> Result<Engine, String> {
     let docker_cli = is_docker_command_available(app).await.unwrap_or(false);
     let context_endpoints = if docker_cli {
         get_docker_context_endpoints(app).await.unwrap_or_default()
@@ -107,7 +128,12 @@ pub async fn create_engine(app: &AppHandle) -> Result<Engine, String> {
         }
     }
 
-    let reason = unreachable_reason(docker_cli, failures, stopped_managed_colima(app).await);
+    let stopped_colima = installed_managed_colima(app)
+        .await
+        .ok()
+        .flatten()
+        .filter(|colima| colima.vm != ColimaProfileStatus::Running);
+    let reason = unreachable_reason(docker_cli, failures, stopped_colima);
     debug!("The engine is unreachable: {:?}", reason);
     Ok(Engine::unreachable(reason))
 }
@@ -115,7 +141,7 @@ pub async fn create_engine(app: &AppHandle) -> Result<Engine, String> {
 fn unreachable_reason(
     docker_cli: bool,
     failures: Vec<(String, EndpointFailure)>,
-    stopped_colima: Option<StoppedColima>,
+    stopped_colima: Option<InstalledColima>,
 ) -> EngineUnreachable {
     let endpoints_to_blame = if stopped_colima.is_some() {
         ENDPOINT_THE_DOCKER_CLI_USES
@@ -151,7 +177,22 @@ fn unreachable_reason(
     }
 }
 
-fn colima_not_running(colima: StoppedColima) -> EngineUnreachable {
+fn nookat_engine_unreachable(
+    failure: EndpointFailure,
+    installed: Option<InstalledColima>,
+) -> EngineUnreachable {
+    match installed {
+        None => EngineUnreachable::NoDockerCli,
+        Some(colima) if colima.vm == ColimaProfileStatus::Running => EngineUnreachable::Endpoint {
+            engine: describe_connected_engine(&colima.endpoint, None, None, None).name,
+            endpoint: colima.endpoint,
+            failure,
+        },
+        Some(colima) => colima_not_running(colima),
+    }
+}
+
+fn colima_not_running(colima: InstalledColima) -> EngineUnreachable {
     EngineUnreachable::ColimaNotRunning {
         profile: colima.profile,
         vm: colima.vm,
@@ -161,13 +202,14 @@ fn colima_not_running(colima: StoppedColima) -> EngineUnreachable {
 #[cfg(test)]
 mod tests {
     use super::{
-        colima_unmanaged, endpoints_in_docker_cli_order, should_stop_vm, unreachable_reason,
-        StoppedColima, COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
+        colima_unmanaged, endpoints_in_docker_cli_order, nookat_engine_unreachable, should_stop_vm,
+        unreachable_reason, InstalledColima, COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
     };
     use crate::entities::{ColimaProfileStatus, EndpointFailure, EngineUnreachable};
 
     const DOCKER_DESKTOP: &str = "unix:///Users/me/.docker/run/docker.sock";
     const COLIMA: &str = "unix:///Users/me/.colima/default/docker.sock";
+    const NOOKAT_ENGINE: &str = "unix:///Users/me/.nookat/vm/nookat/docker.sock";
 
     fn endpoints(list: &[&str]) -> Vec<String> {
         list.iter().map(|endpoint| endpoint.to_string()).collect()
@@ -179,8 +221,8 @@ mod tests {
             .collect()
     }
 
-    fn stopped_colima() -> Option<StoppedColima> {
-        Some(StoppedColima {
+    fn stopped_colima() -> Option<InstalledColima> {
+        Some(InstalledColima {
             endpoint: COLIMA.to_string(),
             profile: "default".to_string(),
             vm: ColimaProfileStatus::Stopped,
@@ -249,6 +291,54 @@ mod tests {
                 engine: "Docker Engine".to_string(),
                 endpoint: DEFAULT_DOCKER_HOST.to_string(),
                 failure: EndpointFailure::PermissionDenied,
+            }
+        );
+    }
+
+    fn nookat_engine(vm: ColimaProfileStatus) -> Option<InstalledColima> {
+        Some(InstalledColima {
+            endpoint: NOOKAT_ENGINE.to_string(),
+            profile: "nookat".to_string(),
+            vm,
+        })
+    }
+
+    #[test]
+    fn a_nookat_engine_that_is_not_installed_asks_to_set_it_up() {
+        assert_eq!(
+            nookat_engine_unreachable(EndpointFailure::NothingThere, None),
+            EngineUnreachable::NoDockerCli
+        );
+    }
+
+    #[test]
+    fn a_nookat_engine_without_a_running_vm_can_be_started() {
+        for vm in [
+            ColimaProfileStatus::Missing,
+            ColimaProfileStatus::Stopped,
+            ColimaProfileStatus::Broken,
+        ] {
+            assert_eq!(
+                nookat_engine_unreachable(EndpointFailure::NothingThere, nookat_engine(vm)),
+                EngineUnreachable::ColimaNotRunning {
+                    profile: "nookat".to_string(),
+                    vm,
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_nookat_engine_that_runs_without_answering_reports_how_its_socket_failed() {
+        assert_eq!(
+            nookat_engine_unreachable(
+                EndpointFailure::Refused,
+                nookat_engine(ColimaProfileStatus::Running)
+            ),
+            EngineUnreachable::Endpoint {
+                engine: "Nookat Engine".to_string(),
+                endpoint: NOOKAT_ENGINE.to_string(),
+                failure: EndpointFailure::Refused,
             }
         );
     }

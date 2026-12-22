@@ -1,11 +1,11 @@
 use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, InstallationMethod};
 use crate::entities::{ConnectedEngine, EngineStatus};
 use crate::services::engine::{
-    binary_install_plan, describe_connected_engine, install_colima, managed_colima_endpoint,
-    read_colima_vm, restart_colima_vm, start_colima_vm, stop_colima_vm, use_colima_docker_context,
-    COLIMA_MANAGED,
+    binary_install_plan, describe_connected_engine, install_colima, is_managed_colima_available,
+    managed_colima_endpoint, read_colima_vm, restart_colima_vm, start_colima_vm, stop_colima_vm,
+    use_colima_docker_context, COLIMA_MANAGED,
 };
-use crate::services::shell::{is_colima_available, is_homebrew_available};
+use crate::services::shell::is_homebrew_available;
 use crate::state::SharedEngineState;
 use tauri::State;
 use tracing::{debug, info, instrument};
@@ -129,7 +129,7 @@ pub async fn restart_colima_vm_command(
 #[instrument(skip_all, err)]
 pub async fn check_colima_availability(app: tauri::AppHandle) -> Result<bool, String> {
     info!("Checking Colima availability");
-    is_colima_available(&app).await
+    is_managed_colima_available(&app).await
 }
 
 #[tauri::command]

@@ -65,11 +65,6 @@ pub async fn is_homebrew_available(_app: &AppHandle) -> Result<bool, String> {
 }
 
 #[instrument(skip_all, err)]
-pub async fn is_colima_available(_app: &AppHandle) -> Result<bool, String> {
-    Ok(false)
-}
-
-#[instrument(skip_all, err)]
 pub async fn get_docker_context_endpoints(app: &AppHandle) -> Result<Vec<String>, String> {
     let context_output = app
         .shell()

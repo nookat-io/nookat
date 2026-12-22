@@ -1,5 +1,5 @@
 use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, InstallationMethod};
-use crate::services::engine::{colima_unmanaged, StoppedColima};
+use crate::services::engine::{colima_unmanaged, InstalledColima};
 use tauri::AppHandle;
 use tracing::instrument;
 
@@ -7,8 +7,17 @@ pub fn managed_colima_endpoint() -> Option<String> {
     None
 }
 
-pub async fn stopped_managed_colima(_app: &AppHandle) -> Option<StoppedColima> {
+pub fn chosen_nookat_engine_endpoint() -> Option<String> {
     None
+}
+
+pub async fn installed_managed_colima(_app: &AppHandle) -> Result<Option<InstalledColima>, String> {
+    Ok(None)
+}
+
+#[instrument(skip_all, err)]
+pub async fn is_managed_colima_available(_app: &AppHandle) -> Result<bool, String> {
+    Ok(false)
 }
 
 #[instrument(skip_all, err)]
