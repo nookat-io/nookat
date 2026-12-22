@@ -1,4 +1,6 @@
-use crate::entities::{AppConfig, Language, StartupSettings, TelemetrySettings, Theme};
+use crate::entities::{
+    AppConfig, EngineChoice, Language, StartupSettings, TelemetrySettings, Theme,
+};
 use crate::sentry::set_error_reporting;
 use crate::services::{ConfigService, UpdaterService};
 use tracing::{debug, instrument};
@@ -55,6 +57,15 @@ pub async fn update_telemetry_settings(settings: TelemetrySettings) -> Result<()
 pub async fn update_startup_settings(settings: StartupSettings) -> Result<(), String> {
     ConfigService::update_config(|config| {
         config.startup = settings;
+    })
+}
+
+#[tauri::command]
+#[instrument(skip_all, err)]
+pub async fn update_engine_choice(choice: EngineChoice) -> Result<(), String> {
+    debug!("Updating engine choice to: {:?}", choice);
+    ConfigService::update_config(|config| {
+        config.engine.choice = Some(choice);
     })
 }
 

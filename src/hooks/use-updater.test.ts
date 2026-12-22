@@ -32,6 +32,7 @@ function configWithAutomaticChecks(checkForUpdates: boolean): AppConfig {
       last_update_check: MORE_THAN_A_DAY_AGO,
     },
     sidebar_collapsed: false,
+    engine: { choice: null },
   };
 }
 

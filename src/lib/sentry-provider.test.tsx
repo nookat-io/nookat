@@ -30,6 +30,7 @@ function savedConfig(errorReporting: boolean): AppConfig {
       auto_update_settings: false,
     },
     sidebar_collapsed: false,
+    engine: { choice: null },
   };
 }
 

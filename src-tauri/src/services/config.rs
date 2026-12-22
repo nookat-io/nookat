@@ -45,7 +45,11 @@ impl ConfigService {
                     VersionedAppConfig::V2(config.into())
                 }
                 VersionedAppConfig::V2(config) => {
-                    debug!("Config already at V2, no migration needed");
+                    info!("Migrating config from V2 to V3");
+                    VersionedAppConfig::V3(config.into())
+                }
+                VersionedAppConfig::V3(config) => {
+                    debug!("Config already at V3, no migration needed");
                     return Ok(config);
                 }
             };
@@ -89,8 +93,8 @@ impl ConfigService {
 
         let untagged_v1_config = serde_json::from_value::<AppConfigV1>(stored)
             .map_err(|e| format!("Unsupported legacy config: {}", e))?;
-        warn!("Detected legacy V1 config, migrating to V2");
-        Ok(AppConfig::from(untagged_v1_config))
+        warn!("Detected legacy untagged V1 config, migrating");
+        ConfigService::migrate_config(VersionedAppConfig::V1(untagged_v1_config))
     }
 }
 
@@ -203,7 +207,9 @@ fn replace_config_file(path: &Path, content: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entities::{Language, Theme};
+    use crate::entities::{
+        EngineChoice, EngineSettings, Language, StartupSettings, TelemetrySettings, Theme,
+    };
     use chrono::DateTime;
     use std::thread;
     use std::time::{Duration, SystemTime};
@@ -416,7 +422,7 @@ mod tests {
     fn test_config_from_a_newer_version_is_moved_aside() {
         let home = tempfile::tempdir().unwrap();
         let path = config_path_in(&home);
-        let content = br#"{"version":"3","theme":"dark","sidebar_collapsed":true}"#;
+        let content = br#"{"version":"4","theme":"dark","sidebar_collapsed":true}"#;
         write_stored_config(&path, content);
 
         assert_moved_aside_and_reset(&path, content);
@@ -475,6 +481,124 @@ mod tests {
         assert!(unreadable_copies_next_to(&path).is_empty());
         let stored: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(stored["version"], "2");
+        assert_eq!(stored["version"], "3");
+    }
+
+    fn stored_json(path: &Path) -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn test_missing_config_file_is_created_as_v3_without_an_engine_choice() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_path_in(&home);
+
+        let loaded = load_config(&path).unwrap();
+
+        assert_eq!(loaded.config.engine.choice, None);
+        let stored = stored_json(&path);
+        assert_eq!(stored["version"], "3");
+        assert!(stored["engine"]["choice"].is_null());
+    }
+
+    #[test]
+    fn test_v2_config_is_migrated_to_v3_keeping_every_setting() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_path_in(&home);
+        write_stored_config(
+            &path,
+            br#"{
+                "version": "2",
+                "theme": "dark",
+                "language": "ru",
+                "telemetry": {
+                    "send_anonymous_usage_data": false,
+                    "error_reporting": false
+                },
+                "startup": {
+                    "start_on_system_startup": true,
+                    "minimize_to_tray": false,
+                    "check_for_updates": false,
+                    "last_update_check": "2023-11-14T22:13:20Z",
+                    "auto_update_settings": false
+                },
+                "sidebar_collapsed": true
+            }"#,
+        );
+
+        let loaded = load_config(&path).unwrap();
+
+        assert_eq!(
+            loaded.config,
+            AppConfig {
+                theme: Theme::Dark,
+                language: Language::Russian,
+                telemetry: TelemetrySettings {
+                    send_anonymous_usage_data: false,
+                    error_reporting: false,
+                },
+                startup: StartupSettings {
+                    start_on_system_startup: true,
+                    minimize_to_tray: false,
+                    check_for_updates: false,
+                    last_update_check: DateTime::from_timestamp(1_700_000_000, 0),
+                    auto_update_settings: false,
+                },
+                sidebar_collapsed: true,
+                engine: EngineSettings { choice: None },
+            }
+        );
+        assert_eq!(loaded.unreadable_backup, None);
+        assert!(unreadable_copies_next_to(&path).is_empty());
+        assert_eq!(stored_json(&path)["version"], "3");
+        assert_eq!(load_config(&path).unwrap().config, loaded.config);
+    }
+
+    #[test]
+    fn test_tagged_v1_config_is_migrated_to_v3() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_path_in(&home);
+        write_stored_config(&path, br#"{"version":"1","theme":"light","language":"ru"}"#);
+
+        let loaded = load_config(&path).unwrap();
+
+        assert_eq!(loaded.config.theme, Theme::Light);
+        assert_eq!(loaded.config.language, Language::Russian);
+        assert_eq!(loaded.config.engine.choice, None);
+        assert_eq!(loaded.unreadable_backup, None);
+        assert!(unreadable_copies_next_to(&path).is_empty());
+        assert_eq!(stored_json(&path)["version"], "3");
+    }
+
+    #[test]
+    fn test_v3_config_with_an_unknown_engine_choice_is_moved_aside() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_path_in(&home);
+        let content = br#"{"version":"3","theme":"dark","engine":{"choice":"podman"}}"#;
+        write_stored_config(&path, content);
+
+        assert_moved_aside_and_reset(&path, content);
+    }
+
+    #[test]
+    fn test_engine_choice_update_keeps_the_other_settings() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_path_in(&home);
+        change_config(&path, |config| {
+            config.theme = Theme::Dark;
+            config.sidebar_collapsed = true;
+        })
+        .unwrap();
+
+        change_config(&path, |config| {
+            config.engine.choice = Some(EngineChoice::DetectedEngine);
+        })
+        .unwrap();
+
+        let config = load_config(&path).unwrap().config;
+        assert_eq!(config.engine.choice, Some(EngineChoice::DetectedEngine));
+        assert_eq!(config.theme, Theme::Dark);
+        assert!(config.sidebar_collapsed);
+        assert_eq!(stored_json(&path)["engine"]["choice"], "detected_engine");
     }
 }

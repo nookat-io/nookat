@@ -1,6 +1,12 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppConfig, Language, StartupSettings, Theme } from '../types/config';
+import {
+  AppConfig,
+  EngineChoice,
+  Language,
+  StartupSettings,
+  Theme,
+} from '../types/config';
 
 function savedConfig(): AppConfig {
   return {
@@ -14,6 +20,7 @@ function savedConfig(): AppConfig {
       auto_update_settings: false,
     },
     sidebar_collapsed: false,
+    engine: { choice: null },
   };
 }
 
@@ -40,6 +47,12 @@ function mockBackend({
         return readConfig ? readConfig() : JSON.parse(JSON.stringify(config));
       case 'update_theme':
         config = { ...config, theme: (args as { theme: Theme }).theme };
+        return null;
+      case 'update_engine_choice':
+        config = {
+          ...config,
+          engine: { choice: (args as { choice: EngineChoice }).choice },
+        };
         return null;
       case 'update_startup_settings':
         if (saveStartupSettings) {
@@ -179,6 +192,26 @@ describe('ConfigService', () => {
     expect(subscriber).toHaveBeenLastCalledWith(
       expect.objectContaining({ theme: Theme.Light })
     );
+  });
+
+  it('saves the engine choice and passes the saved config to subscribers', async () => {
+    const backend = mockBackend();
+    const service = await freshService();
+    await service.loadConfig();
+    const subscriber = vi.fn();
+    service.subscribe(subscriber);
+
+    await service.updateEngineChoice(EngineChoice.NookatEngine);
+
+    expect(backend.calls).toContainEqual({
+      cmd: 'update_engine_choice',
+      args: { choice: 'nookat_engine' },
+    });
+    expect(subscriber).toHaveBeenLastCalledWith({
+      ...savedConfig(),
+      engine: { choice: EngineChoice.NookatEngine },
+    });
+    expect(service.getConfig()?.engine.choice).toBe(EngineChoice.NookatEngine);
   });
 
   it('switches OS autostart only when start on system startup changes', async () => {
