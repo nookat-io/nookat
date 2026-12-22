@@ -24,10 +24,20 @@ export interface StartupSettings {
   auto_update_settings: boolean;
 }
 
+export enum EngineChoice {
+  NookatEngine = 'nookat_engine',
+  DetectedEngine = 'detected_engine',
+}
+
+export interface EngineSettings {
+  choice: EngineChoice | null;
+}
+
 export interface AppConfig {
   theme: Theme;
   language: Language;
   telemetry: TelemetrySettings;
   startup: StartupSettings;
   sidebar_collapsed: boolean;
+  engine: EngineSettings;
 }

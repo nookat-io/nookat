@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart';
 import {
   AppConfig,
+  EngineChoice,
   TelemetrySettings,
   StartupSettings,
   Theme,
@@ -121,6 +122,16 @@ export class ConfigService {
       await this.refreshConfig();
     } catch (error) {
       console.error('Failed to update theme:', error);
+      throw error;
+    }
+  }
+
+  async updateEngineChoice(choice: EngineChoice): Promise<void> {
+    try {
+      await invoke('update_engine_choice', { choice });
+      await this.refreshConfig();
+    } catch (error) {
+      console.error('Failed to update engine choice:', error);
       throw error;
     }
   }

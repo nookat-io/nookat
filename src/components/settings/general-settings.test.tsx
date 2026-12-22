@@ -38,6 +38,7 @@ const savedConfig: AppConfig = {
     auto_update_settings: false,
   },
   sidebar_collapsed: false,
+  engine: { choice: null },
 };
 
 const MINUTE_MS = 60 * 1000;
