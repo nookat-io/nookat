@@ -1,6 +1,7 @@
 use crate::entities::{ColimaProfileStatus, EndpointFailure, Engine, EngineUnreachable};
 use crate::services::shell::{get_docker_context_endpoints, is_docker_command_available};
 
+use bollard::Docker;
 use std::time::Duration;
 use tauri::AppHandle;
 use tracing::{debug, instrument};
@@ -67,6 +68,10 @@ fn endpoints_in_docker_cli_order(
     }
 
     endpoints
+}
+
+pub async fn still_answers(docker: &Docker) -> bool {
+    reachability::answers(docker, ANSWER_TIMEOUT).await
 }
 
 pub struct StoppedColima {
