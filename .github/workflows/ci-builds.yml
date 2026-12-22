@@ -56,16 +56,28 @@ jobs:
 
   platform-builds:
     name: Platform Builds
-    runs-on: ${{ matrix.os == 'macos-26' && github.event_name == 'pull_request' && 'macos-26-intel' || matrix.os }}
+    runs-on: ${{ matrix.os }}
     needs: [check-pr-status, changes]
     if: ${{ !cancelled() && needs.check-pr-status.outputs.should_build == 'true' && needs.changes.outputs.tasks_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: >-
-          ${{ fromJSON(github.event_name == 'pull_request' &&
-          '["ubuntu-22.04", "macos-26", "windows-2022"]' ||
-          '["ubuntu-22.04", "macos-26", "macos-26-intel", "windows-2022"]') }}
+        os: [ubuntu-22.04, macos-26, windows-2022]
+        include:
+          - os: ubuntu-22.04
+            deps: |
+              sudo apt-get update
+              sudo apt-get install -y \
+                libwebkit2gtk-4.1-dev \
+                libappindicator3-dev \
+                librsvg2-dev \
+                patchelf
+          - os: macos-26
+            deps: |
+              brew install pkg-config openssl
+          - os: windows-2022
+            deps: |
+              echo "Windows dependencies handled by Tauri"
 
     steps:
     - name: Checkout code
@@ -79,15 +91,8 @@ jobs:
     - name: Setup Rust toolchain
       uses: dtolnay/rust-toolchain@stable
 
-    - name: Install Linux packages
-      if: runner.os == 'Linux'
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          libwebkit2gtk-4.1-dev \
-          libappindicator3-dev \
-          librsvg2-dev \
-          patchelf
+    - name: Install system dependencies
+      run: ${{ matrix.deps }}
 
     - name: Restore the Rust build cache
       uses: Swatinem/rust-cache@v2
