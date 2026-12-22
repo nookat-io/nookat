@@ -14,7 +14,7 @@ mod macos;
 mod reachability;
 
 #[cfg(target_os = "macos")]
-pub use command_progress::CommandProgress;
+pub use command_progress::{CommandProgress, KEPT_LOG_LINES};
 pub use connected_engine::describe_connected_engine;
 
 #[cfg(target_os = "macos")]

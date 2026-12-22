@@ -4,12 +4,16 @@ mod host;
 mod profile;
 mod readiness;
 mod start_args;
+mod start_failure;
 mod warnings;
 
 pub use defaults::*;
 
 #[cfg(target_os = "macos")]
-pub use self::{docker_context::*, host::*, profile::*, readiness::*, start_args::*, warnings::*};
+pub use self::{
+    docker_context::*, host::*, profile::*, readiness::*, start_args::*, start_failure::*,
+    warnings::*,
+};
 
 const BYTES_PER_GIB: f64 = (1u64 << 30) as f64;
 
