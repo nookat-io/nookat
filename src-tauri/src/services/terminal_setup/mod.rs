@@ -74,9 +74,10 @@ impl DockerTools {
 pub fn read(home: &Path) -> Result<TerminalSetup, String> {
     let tools = DockerTools::in_home(home);
     let shell_files = connected_files(home)?;
+    let docker_is_linked = tools.docker_is_linked()?;
 
     Ok(TerminalSetup {
-        connected: !shell_files.is_empty() && tools.docker_is_linked()?,
+        connected: docker_is_linked && !shell_files.is_empty(),
         shell_files: shell_files
             .iter()
             .map(|file| file.display().to_string())
@@ -88,10 +89,15 @@ pub fn read(home: &Path) -> Result<TerminalSetup, String> {
     })
 }
 
+fn check_everything_can_be_read(home: &Path) -> Result<(), String> {
+    read(home).map(|_| ())
+}
+
 #[instrument(skip_all, err)]
 pub fn connect(home: &Path) -> Result<TerminalSetup, String> {
     let tools = DockerTools::in_home(home);
     tools.check_docker_can_be_linked()?;
+    check_everything_can_be_read(home)?;
     let shell_file_changes = changes_to_connect(home)?;
 
     link_unless_occupied(&tools.docker_link, &tools.installed_docker, &tools.engine)?;
@@ -111,6 +117,7 @@ pub fn connect(home: &Path) -> Result<TerminalSetup, String> {
 #[instrument(skip_all, err)]
 pub fn disconnect(home: &Path) -> Result<TerminalSetup, String> {
     let tools = DockerTools::in_home(home);
+    check_everything_can_be_read(home)?;
 
     for change in changes_to_disconnect(home)? {
         change.apply()?;
@@ -498,6 +505,113 @@ mod tests {
             assert_eq!(home.read(".profile"), broken.as_bytes());
             assert_eq!(home.read(".zprofile"), b"z=1\n");
             assert!(!home.has(".nookat/bin"));
+        }
+    }
+
+    #[test]
+    fn a_broken_shell_file_that_would_not_get_the_block_is_an_error_and_changes_nothing() {
+        let broken = "# >>> nookat >>>\nb=2\n";
+        let home = Home::with_docker();
+        home.write(".zprofile", "z=1\n");
+        home.write(".bash_profile", "a=1\n");
+        home.write(".profile", broken);
+
+        for change in [connect, disconnect] {
+            let error = change(home.path()).expect_err("must fail");
+
+            assert!(
+                error.contains(home.at(".profile").to_str().unwrap()),
+                "{error}"
+            );
+            assert_eq!(home.read(".zprofile"), b"z=1\n");
+            assert_eq!(home.read(".bash_profile"), b"a=1\n");
+            assert_eq!(home.read(".profile"), broken.as_bytes());
+            assert!(!home.has(".nookat/bin"));
+        }
+    }
+
+    #[test]
+    fn connecting_with_an_unreadable_plugin_folder_is_an_error_and_changes_nothing() {
+        let home = Home::with_docker();
+        home.write(".docker", "not a folder");
+
+        let error = connect(home.path()).expect_err("must fail");
+
+        assert!(error.contains(".docker/cli-plugins"), "{error}");
+        assert_eq!(home.names(), [".docker", ".nookat"]);
+        assert!(!home.has(".nookat/bin"));
+    }
+
+    #[test]
+    fn disconnecting_with_an_unreadable_plugin_folder_is_an_error_and_changes_nothing() {
+        let home = Home::with_docker();
+        connect(home.path()).unwrap();
+        home.write(".docker", "not a folder");
+
+        let error = disconnect(home.path()).expect_err("must fail");
+
+        assert!(error.contains(".docker/cli-plugins"), "{error}");
+        assert_eq!(home.read(".zprofile"), BLOCK.as_bytes());
+        assert!(home.has(".nookat/bin/docker"));
+    }
+
+    #[test]
+    fn disconnecting_with_an_unreadable_terminal_folder_is_an_error_and_changes_nothing() {
+        let compose = ".docker/cli-plugins/docker-compose";
+        let home = Home::with_docker();
+        home.install("cli-plugins/docker-compose");
+        home.link(
+            compose,
+            home.at(".nookat/engine/cli-plugins/docker-compose"),
+        );
+        home.write(".nookat/bin", "not a folder");
+
+        let error = disconnect(home.path()).expect_err("must fail");
+
+        assert!(error.contains(".nookat/bin/docker"), "{error}");
+        assert!(home.has(compose));
+    }
+
+    #[test]
+    fn a_block_without_our_line_is_not_connected_until_connect_restores_it() {
+        let altered = format!("a=1\n{}b=2\n", BLOCK.replace("export", "# export"));
+        let home = Home::with_docker();
+        connect(home.path()).unwrap();
+        home.write(".zprofile", &altered);
+
+        let setup = read(home.path()).unwrap();
+        assert!(!setup.connected);
+        assert!(setup.shell_files.is_empty());
+
+        assert!(connect(home.path()).unwrap().connected);
+        assert_eq!(
+            home.read(".zprofile"),
+            format!("a=1\n{BLOCK}b=2\n").as_bytes()
+        );
+
+        home.write(".zprofile", &altered);
+        disconnect(home.path()).unwrap();
+        assert_eq!(home.read(".zprofile"), b"a=1\nb=2\n");
+    }
+
+    #[test]
+    fn a_shell_file_that_another_one_links_to_is_never_deleted() {
+        for link in [".zprofile", ".bash_profile"] {
+            for original in ["", "a=1", "a=1\n"] {
+                let home = Home::with_docker();
+                home.write(".profile", original);
+                home.link(link, ".profile");
+
+                for _ in 0..2 {
+                    assert!(connect(home.path()).unwrap().connected);
+                    let connected = String::from_utf8(home.read(".profile")).unwrap();
+                    assert_eq!(connected.matches(BLOCK.trim_end()).count(), 1);
+
+                    disconnect(home.path()).unwrap();
+                    assert!(home.at(link).is_symlink());
+                    assert_eq!(home.read(".profile"), original.as_bytes());
+                }
+            }
         }
     }
 

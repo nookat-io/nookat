@@ -1,6 +1,8 @@
 use super::marked_block::{
-    has_block, with_block, without_blocks, UnterminatedBlock, END_MARKER, START_MARKER,
+    has_block, has_block_with_path_line, with_block, without_blocks, UnterminatedBlock, END_MARKER,
+    START_MARKER,
 };
+use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -36,34 +38,44 @@ pub fn changes_to_connect(home: &Path) -> Result<Vec<ShellFileChange>, String> {
     let bash_file = bash_files(home).find(|file| file.is_file());
     let mut changes = Vec::new();
 
-    for file in std::iter::once(zsh_file(home)).chain(bash_file) {
+    for file in distinct_files_behind_links(std::iter::once(zsh_file(home)).chain(bash_file))? {
         let content = read_if_present(&file)?.unwrap_or_default();
         let connected = with_block(&content).map_err(|e| unterminated(&file, e))?;
         if connected != content {
-            changes.push(write_behind_links(&file, connected)?);
+            changes.push(ShellFileChange::Write {
+                file,
+                content: connected,
+            });
         }
     }
 
     if home.join(FISH_FOLDER).is_dir() && !fish_file_is_ours(home)? {
-        changes.push(write_behind_links(
-            &fish_file(home),
-            FISH_FILE_CONTENT.to_vec(),
-        )?);
+        changes.push(ShellFileChange::Write {
+            file: file_behind_links(&fish_file(home))?,
+            content: FISH_FILE_CONTENT.to_vec(),
+        });
     }
 
     Ok(changes)
 }
 
 pub fn changes_to_disconnect(home: &Path) -> Result<Vec<ShellFileChange>, String> {
+    let targets_of_links: Vec<_> = zsh_and_bash_files(home)
+        .filter(|file| file.is_symlink())
+        .filter_map(|link| fs::canonicalize(link).ok())
+        .collect();
     let mut changes = Vec::new();
 
-    for file in files_with_a_block(home)? {
+    for file in distinct_files_behind_links(zsh_and_bash_files_where(home, has_block)?)? {
         let content = read_if_present(&file)?.unwrap_or_default();
         let disconnected = without_blocks(&content).map_err(|e| unterminated(&file, e))?;
-        if disconnected.is_empty() && !file.is_symlink() {
+        if disconnected.is_empty() && !targets_of_links.contains(&file) {
             changes.push(ShellFileChange::Delete { file });
         } else {
-            changes.push(write_behind_links(&file, disconnected)?);
+            changes.push(ShellFileChange::Write {
+                file,
+                content: disconnected,
+            });
         }
     }
 
@@ -76,22 +88,29 @@ pub fn changes_to_disconnect(home: &Path) -> Result<Vec<ShellFileChange>, String
 }
 
 pub fn connected_files(home: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut files = files_with_a_block(home)?;
+    let mut files = zsh_and_bash_files_where(home, has_block_with_path_line)?;
     if fish_file_is_ours(home)? {
         files.push(fish_file(home));
     }
     Ok(files)
 }
 
-fn files_with_a_block(home: &Path) -> Result<Vec<PathBuf>, String> {
+fn zsh_and_bash_files_where(
+    home: &Path,
+    matches: fn(&[u8]) -> Result<bool, UnterminatedBlock>,
+) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
-    for file in std::iter::once(zsh_file(home)).chain(bash_files(home)) {
+    for file in zsh_and_bash_files(home) {
         let content = read_if_present(&file)?.unwrap_or_default();
-        if has_block(&content).map_err(|e| unterminated(&file, e))? {
+        if matches(&content).map_err(|e| unterminated(&file, e))? {
             files.push(file);
         }
     }
     Ok(files)
+}
+
+fn zsh_and_bash_files(home: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    std::iter::once(zsh_file(home)).chain(bash_files(home))
 }
 
 fn zsh_file(home: &Path) -> PathBuf {
@@ -129,19 +148,25 @@ fn read_if_present(file: &Path) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-fn write_behind_links(file: &Path, content: Vec<u8>) -> Result<ShellFileChange, String> {
-    let file = match fs::canonicalize(file) {
-        Ok(target) => target,
-        Err(e) if e.kind() == ErrorKind::NotFound && !file.is_symlink() => file.to_path_buf(),
-        Err(e) => {
-            return Err(format!(
-                "Failed to find the file that {} links to: {}",
-                file.display(),
-                e
-            ))
-        }
-    };
-    Ok(ShellFileChange::Write { file, content })
+fn distinct_files_behind_links(
+    files: impl IntoIterator<Item = PathBuf>,
+) -> Result<BTreeSet<PathBuf>, String> {
+    files
+        .into_iter()
+        .map(|file| file_behind_links(&file))
+        .collect()
+}
+
+fn file_behind_links(file: &Path) -> Result<PathBuf, String> {
+    match fs::canonicalize(file) {
+        Ok(target) => Ok(target),
+        Err(e) if e.kind() == ErrorKind::NotFound && !file.is_symlink() => Ok(file.to_path_buf()),
+        Err(e) => Err(format!(
+            "Failed to find the file that {} links to: {}",
+            file.display(),
+            e
+        )),
+    }
 }
 
 fn replace_atomically(file: &Path, content: &[u8]) -> std::io::Result<()> {
