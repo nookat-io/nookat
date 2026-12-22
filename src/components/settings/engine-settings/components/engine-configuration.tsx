@@ -69,7 +69,9 @@ interface EngineConfigurationProps {
   changes: ColimaVmSettingsChanges;
   onChangeSetting: ChangeColimaVmSetting;
   onStartEngine: () => void;
+  onRestartEngine: () => void;
   isInstalling: boolean;
+  isRestarting: boolean;
   isEngineRunning: boolean;
   installationOperation: InstallationOperation;
   installationStep: InstallationStep;
@@ -107,7 +109,9 @@ export function EngineConfiguration({
   changes,
   onChangeSetting,
   onStartEngine,
+  onRestartEngine,
   isInstalling,
+  isRestarting,
   isEngineRunning,
   installationOperation,
   installationStep,
@@ -227,8 +231,10 @@ export function EngineConfiguration({
                 isEngineRunning={isEngineRunning}
                 isBusy={isInstalling || isStopping}
                 isStopping={isStopping}
+                isRestarting={isRestarting}
                 onStartEngine={onStartEngine}
                 onStopEngine={onStopEngine}
+                onRestartEngine={onRestartEngine}
               />
             </SettingsRow>
           </SettingsGroup>
@@ -249,6 +255,7 @@ export function EngineConfiguration({
         onChangeSetting={onChangeSetting}
         isEngineRunning={isEngineRunning}
         isBusy={isInstalling || isStopping}
+        onRestartEngine={onRestartEngine}
       />
       {isEngineRunning && colimaVm.docker_context && (
         <SettingsSection title="Terminal">

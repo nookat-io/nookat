@@ -34,6 +34,7 @@ const ENGINE_STATUS_TONES: Record<EngineTone, StatusTone> = {
 const OPERATION_LABELS: Record<InstallationOperation, string> = {
   install: 'Installing',
   start: 'Starting',
+  restart: 'Restarting',
 };
 
 function engineName(
@@ -146,8 +147,11 @@ export function EngineSettings() {
   const isInstalling =
     state.installationStep === 'installing' ||
     state.installationStep === 'starting-vm' ||
+    state.installationStep === 'restarting' ||
     state.installationStep === 'validating';
   const isStopping = state.stopStep === 'stopping-vm';
+  const isRestarting =
+    state.installationOperation === 'restart' && isInstalling;
 
   const { engineConnection } = state;
   const isColimaSupportKnown =
@@ -199,7 +203,9 @@ export function EngineSettings() {
       changes={state.changes}
       onChangeSetting={actions.changeSetting}
       onStartEngine={actions.handleStartEngine}
+      onRestartEngine={actions.handleRestartEngine}
       isInstalling={isInstalling}
+      isRestarting={isRestarting}
       isEngineRunning={isEngineRunning}
       installationOperation={state.installationOperation}
       installationStep={state.installationStep}
@@ -245,8 +251,10 @@ export function EngineSettings() {
                 isEngineRunning={isEngineRunning}
                 isBusy={isInstalling || isStopping}
                 isStopping={isStopping}
+                isRestarting={isRestarting}
                 onStartEngine={actions.handleStartEngine}
                 onStopEngine={actions.handleStopEngine}
+                onRestartEngine={actions.handleRestartEngine}
               />
             )
           }

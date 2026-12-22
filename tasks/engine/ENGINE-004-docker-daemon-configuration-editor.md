@@ -1,7 +1,7 @@
 # [ENGINE-004] Edit the Docker daemon config of the Colima VM
 
 - **Status:** Not started
-- **Related:** ENGINE-005, ENGINE-008
+- **Related:** ENGINE-005
 
 ## Problem
 
@@ -22,7 +22,7 @@ Colima takes the daemon config from the `docker:` section of the profile's `coli
 - Offer form fields for the common keys (registry mirrors, insecure registries, default log driver and its options, default address pools) plus a raw JSON editor for the rest.
 - Validate the result as JSON before saving.
 - Write the change back to `colima.yaml` without dropping the user's other keys or comments, and keep a backup of the previous file.
-- Tell the user that the change applies on the next VM start, and offer to restart the engine (ENGINE-008).
+- Tell the user that the change applies when the engine restarts, and offer Restart Engine next to it, as the VM resources section does while the engine runs.
 
 ## Notes
 

@@ -1,9 +1,15 @@
 export type InstallationMethod = 'homebrew' | 'binary';
 
 export type InstallationStep =
-  'idle' | 'installing' | 'starting-vm' | 'validating' | 'complete' | 'error';
+  | 'idle'
+  | 'installing'
+  | 'starting-vm'
+  | 'restarting'
+  | 'validating'
+  | 'complete'
+  | 'error';
 
-export type InstallationOperation = 'install' | 'start';
+export type InstallationOperation = 'install' | 'start' | 'restart';
 
 export type EngineOperation = InstallationOperation | 'stop';
 

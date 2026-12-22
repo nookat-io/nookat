@@ -43,22 +43,26 @@ function renderResources({
   vm = colimaVm('Stopped'),
   changes = {},
   isEngineRunning = false,
+  isBusy = false,
 }: {
   vm?: ColimaVm;
   changes?: ColimaVmSettingsChanges;
   isEngineRunning?: boolean;
+  isBusy?: boolean;
 } = {}) {
   const onChangeSetting = vi.fn();
+  const onRestartEngine = vi.fn();
   render(
     <VmResources
       vm={vm}
       changes={changes}
       onChangeSetting={onChangeSetting}
       isEngineRunning={isEngineRunning}
-      isBusy={false}
+      isBusy={isBusy}
+      onRestartEngine={onRestartEngine}
     />
   );
-  return { onChangeSetting };
+  return { onChangeSetting, onRestartEngine };
 }
 
 describe('VmResources', () => {
@@ -160,8 +164,73 @@ describe('VmResources', () => {
     expect(screen.getByLabelText('Disk (GB)')).toHaveAttribute('min', '60');
   });
 
-  it('locks the form while the VM runs and says how to change it', () => {
+  it('lets the resources of a running VM change and says they apply on a restart', async () => {
+    const user = userEvent.setup();
+    const { onChangeSetting } = renderResources({
+      vm: colimaVm('Running'),
+      isEngineRunning: true,
+    });
+
+    expect(screen.getByLabelText('CPU cores')).toBeEnabled();
+    expect(
+      screen.getByText(/Changes apply when the engine restarts/)
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('switch', {
+        name: 'Propagate file changes (hot reload)',
+      })
+    );
+
+    expect(onChangeSetting).toHaveBeenCalledWith('mount_inotify', true);
+  });
+
+  it('offers no restart while a running VM has no pending change', () => {
     renderResources({ vm: colimaVm('Running'), isEngineRunning: true });
+
+    expect(
+      screen.queryByRole('button', { name: 'Restart Engine' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('restarts a running VM to apply a pending change', async () => {
+    const user = userEvent.setup();
+    const { onRestartEngine } = renderResources({
+      vm: colimaVm('Running'),
+      changes: { cpus: 4 },
+      isEngineRunning: true,
+    });
+
+    expect(
+      screen.getByText('Restart the engine to apply these changes')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Restarting stops every running container/)
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Restart Engine' }));
+
+    expect(onRestartEngine).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies the pending change of a stopped VM on start, not with a restart', () => {
+    renderResources({ changes: { cpus: 4 } });
+
+    expect(
+      screen.queryByRole('button', { name: 'Restart Engine' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Changes apply when the engine starts/)
+    ).toBeInTheDocument();
+  });
+
+  it('locks the form while an engine operation runs', () => {
+    renderResources({
+      vm: colimaVm('Running'),
+      changes: { cpus: 4 },
+      isEngineRunning: true,
+      isBusy: true,
+    });
 
     expect(screen.getByLabelText('CPU cores')).toBeDisabled();
     expect(
@@ -170,8 +239,8 @@ describe('VmResources', () => {
       })
     ).toBeDisabled();
     expect(
-      screen.getByText(/Stop the engine to change its resources/)
-    ).toBeInTheDocument();
+      screen.getByRole('button', { name: 'Restart Engine' })
+    ).toBeDisabled();
   });
 
   it('warns about a slow VM the backend reports', () => {

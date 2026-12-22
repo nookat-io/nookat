@@ -8,6 +8,7 @@ import {
   ColimaEngineStopProgressType,
   ColimaVm,
   ConnectedEngine,
+  InstallationProgress,
 } from '../types';
 import { useEngineSettingsState } from './use-engine-settings-state';
 
@@ -59,6 +60,11 @@ const stoppedProfile = (cpus = 8): ColimaVm => ({
   docker_context: null,
 });
 
+const runningProfile = (cpus = 8): ColimaVm => {
+  const vm = stoppedProfile(cpus);
+  return { ...vm, profile: { ...vm.profile, status: 'Running' } };
+};
+
 const PLAN: BinaryInstallPlan = {
   install_dir: '/Users/me/.nookat/engine',
   bin_dir: '/Users/me/.nookat/engine/bin',
@@ -74,6 +80,7 @@ interface Backend {
   colimaVm?: () => Promise<ColimaVm>;
   installColima?: () => Promise<null>;
   startEngine?: () => Promise<null>;
+  restartEngine?: () => Promise<null>;
   dockerInfo?: () => Promise<unknown>;
   connectedEngine?: () => Promise<ConnectedEngine | null>;
   switchDockerContext?: () => Promise<null>;
@@ -86,12 +93,14 @@ function mockBackend({
   colimaVm = async () => stoppedProfile(),
   installColima = async () => null,
   startEngine = async () => null,
+  restartEngine = async () => null,
   dockerInfo = async () => ({ server_version: '28.0.0' }),
   connectedEngine = async () => null,
   switchDockerContext = async () => null,
 }: Backend = {}) {
   const calls: string[] = [];
   const startRequests: unknown[] = [];
+  const restartRequests: unknown[] = [];
   const installRequests: unknown[] = [];
   mockIPC(
     (cmd, args) => {
@@ -123,6 +132,9 @@ function mockBackend({
           return startEngine();
         case 'stop_colima_vm_command':
           return null;
+        case 'restart_colima_vm_command':
+          restartRequests.push(args);
+          return restartEngine();
         default:
           throw new Error(`Unexpected command ${cmd}`);
       }
@@ -132,6 +144,7 @@ function mockBackend({
   return {
     count: (cmd: string) => calls.filter(call => call === cmd).length,
     startRequests,
+    restartRequests,
     installRequests,
   };
 }
@@ -589,6 +602,190 @@ describe('useEngineSettingsState', () => {
       dockerInfo: loadsWhileValidating.dockerInfo + 1,
       colimaVm: loadsWhileValidating.colimaVm + 1,
     });
+  });
+
+  it('restarts the engine with the settings the user changed while it ran', async () => {
+    const backend = mockBackend({ colimaVm: async () => runningProfile() });
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+
+    act(() => actions().changeSetting('memory_gib', 16));
+    await act(() => actions().handleRestartEngine());
+
+    expect(backend.restartRequests).toEqual([{ changes: { memory_gib: 16 } }]);
+    expect(backend.count('start_colima_vm_command')).toBe(0);
+    expect(backend.count('stop_colima_vm_command')).toBe(0);
+  });
+
+  it('shows the stop and the start of a restart as one progress with both logs', async () => {
+    const restart = later<null>();
+    mockBackend({
+      colimaVm: async () => runningProfile(),
+      restartEngine: () => restart.promise,
+    });
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+
+    act(() => {
+      actions().handleRestartEngine();
+    });
+    await act(flushPromises);
+    const stopping: ColimaEngineStopProgressType = {
+      step: 'Stopping VM...',
+      message: 'Stopping Colima virtual machine',
+      percentage: 40,
+      logs: ['[INFO] Stopping Colima VM'],
+    };
+    await act(() => emit('vm-stop-progress', stopping));
+
+    expect(state().installationOperation).toBe('restart');
+    expect(state().installationStep).toBe('restarting');
+    expect(state().installationProgress).toEqual({
+      ...stopping,
+      percentage: null,
+    });
+
+    const starting: InstallationProgress = {
+      step: 'Starting VM...',
+      message: 'colima start default',
+      percentage: null,
+      logs: ['Running: colima start default'],
+    };
+    await act(() => emit('vm-startup-progress', starting));
+
+    expect(state().installationProgress).toEqual({
+      ...starting,
+      logs: ['[INFO] Stopping Colima VM', 'Running: colima start default'],
+    });
+    expect(state().stopStep).toBe('idle');
+  });
+
+  it('reports a finished restart in a toast and reads the profile again', async () => {
+    const answers = [runningProfile(8), runningProfile(4)];
+    const backend = mockBackend({ colimaVm: async () => answers.shift()! });
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+    toast.success.mockClear();
+    act(() => actions().changeSetting('cpus', 4));
+
+    vi.useFakeTimers();
+    await act(() => actions().handleRestartEngine());
+
+    expect(state().installationStep).toBe('validating');
+    expect(toast.success).not.toHaveBeenCalled();
+
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    vi.useRealTimers();
+
+    expect(state().installationStep).toBe('complete');
+    expect(state().installationProgress.logs).toContain(
+      '[INFO] Engine restarted successfully'
+    );
+    expect(toast.success).toHaveBeenCalledWith('Engine restarted');
+    await waitFor(() =>
+      expect(state().colimaVm?.profile.settings.cpus).toBe(4)
+    );
+    expect(state().changes).toEqual({});
+    expect(backend.count('get_colima_vm')).toBe(2);
+  });
+
+  it('does not report a start in a toast, since only a restart replaces a running engine', async () => {
+    mockBackend();
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+    toast.success.mockClear();
+    await act(() => actions().handleStartEngine());
+    await act(flushPromises);
+
+    vi.useFakeTimers();
+    await act(() => emit('vm-startup-complete'));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+
+    expect(state().installationStep).toBe('complete');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('keeps showing the engine it restarts while Nookat reaches another engine, and looks again once it is back', async () => {
+    const restart = later<null>();
+    let connected: ConnectedEngine = NOOKAT_COLIMA;
+    mockBackend({
+      colimaVm: async () => runningProfile(),
+      connectedEngine: async () => connected,
+      restartEngine: () => restart.promise,
+    });
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() =>
+      expect(state().engineConnection).toEqual({
+        kind: 'connected',
+        engine: NOOKAT_COLIMA,
+      })
+    );
+
+    act(() => {
+      actions().handleRestartEngine();
+    });
+    connected = ORBSTACK;
+    await act(() => emit('engine-connected'));
+    await act(flushPromises);
+
+    expect(state().engineConnection).toEqual({
+      kind: 'connected',
+      engine: NOOKAT_COLIMA,
+    });
+
+    vi.useFakeTimers();
+    await act(async () => restart.answer(null));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    vi.useRealTimers();
+
+    await waitFor(() =>
+      expect(state().engineConnection).toEqual({
+        kind: 'connected',
+        engine: ORBSTACK,
+      })
+    );
+  });
+
+  it('looks at the connected engine again after a failed restart', async () => {
+    let connected: ConnectedEngine | null = NOOKAT_COLIMA;
+    mockBackend({
+      colimaVm: async () => runningProfile(),
+      connectedEngine: async () => connected,
+      restartEngine: async () => {
+        connected = null;
+        throw 'Failed to start Colima VM: exit status 1';
+      },
+    });
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() =>
+      expect(state().engineConnection.kind).toBe('connected')
+    );
+
+    await act(() => actions().handleRestartEngine());
+
+    await waitFor(() =>
+      expect(state().engineConnection).toEqual({ kind: 'disconnected' })
+    );
+  });
+
+  it('reports the reason when the engine fails to restart, and keeps the changes', async () => {
+    mockBackend({
+      colimaVm: async () => runningProfile(),
+      restartEngine: () =>
+        Promise.reject('Failed to start Colima VM: exit status 1'),
+    });
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+    toast.success.mockClear();
+    act(() => actions().changeSetting('cpus', 4));
+
+    await act(() => actions().handleRestartEngine());
+
+    expect(state().installationStep).toBe('error');
+    expect(state().installationOperation).toBe('restart');
+    expect(state().error).toBe('Failed to start Colima VM: exit status 1');
+    expect(state().changes).toEqual({ cpus: 4 });
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('goes back to idle two seconds after a stop, with fresh engine info', async () => {

@@ -511,3 +511,13 @@ pub async fn stop_colima_vm(app_handle: &AppHandle) -> Result<(), String> {
 
     result.map(|_| ())
 }
+
+#[instrument(skip_all, err)]
+pub async fn restart_colima_vm(
+    app_handle: &AppHandle,
+    changes: ColimaVmSettingsChanges,
+) -> Result<(), String> {
+    debug!("Restarting Colima VM with changes: {:?}", changes);
+    stop_colima_vm(app_handle).await?;
+    start_colima_vm(app_handle, changes).await
+}
