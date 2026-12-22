@@ -176,10 +176,16 @@ export function NetworksTable({
           <TableCell className="text-muted-foreground">
             {createdDate ? <RelativeTime date={createdDate} /> : '-'}
           </TableCell>
-          <TableCell className="text-muted-foreground text-xs font-mono">
+          <TableCell
+            className="text-muted-foreground text-xs font-mono truncate"
+            title={network.subnet}
+          >
             {network.subnet || '-'}
           </TableCell>
-          <TableCell className="text-muted-foreground text-xs font-mono">
+          <TableCell
+            className="text-muted-foreground text-xs font-mono truncate"
+            title={network.gateway}
+          >
             {network.gateway || '-'}
           </TableCell>
           <TableCell>

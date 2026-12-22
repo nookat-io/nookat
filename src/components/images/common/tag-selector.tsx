@@ -183,7 +183,7 @@ export function TagSelector({
                 role="option"
                 aria-selected={index === focusedIndex}
                 className={cn(
-                  'px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground',
+                  'px-3 py-2 text-sm wrap-anywhere cursor-pointer hover:bg-accent hover:text-accent-foreground',
                   index === focusedIndex && 'bg-accent text-accent-foreground'
                 )}
                 onClick={() => selectTag(suggestion)}

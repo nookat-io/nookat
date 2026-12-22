@@ -241,7 +241,7 @@ function endpointFailure(
         ...unreachable,
         label: 'No access',
         tone: 'error',
-        title: `Nookat may not connect to ${engine}`,
+        title: `Nookat has no access to ${engine}`,
         detail: 'The system denied Nookat access to this address.',
         nextStep: operatingSystem
           ? GET_SOCKET_ACCESS[operatingSystem]

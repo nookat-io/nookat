@@ -194,7 +194,7 @@ describe('diagnoseEngine', () => {
     [
       { kind: 'PermissionDenied' },
       'No access',
-      'Nookat may not connect to Docker Desktop',
+      'Nookat has no access to Docker Desktop',
       'Give your user access to this socket, then retry.',
     ],
     [

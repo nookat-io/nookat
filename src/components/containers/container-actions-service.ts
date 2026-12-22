@@ -11,6 +11,7 @@ import {
   canStartContainer,
   canStopContainer,
   formatContainerName,
+  shortContainerId,
 } from './container-utils';
 import { describeStates } from './container-status';
 import { toastFailures } from '../common/failure-toast';
@@ -51,8 +52,6 @@ async function runContainerAction(
   }
 }
 
-const shortId = (id: string) => id.slice(0, 12);
-
 const describeSkipped = (skipped: Container[]) =>
   `Skipped ${describeStates(skipped)}`;
 
@@ -60,7 +59,7 @@ const containerLabeler = (containers: Container[]) => {
   const names = new Map(
     containers.map(container => [container.id, formatContainerName(container)])
   );
-  return (id: string) => names.get(id) || shortId(id);
+  return (id: string) => names.get(id) ?? shortContainerId(id);
 };
 
 async function runBulkContainerAction(

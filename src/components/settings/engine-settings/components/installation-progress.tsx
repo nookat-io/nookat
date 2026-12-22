@@ -119,7 +119,7 @@ export function InstallationProgress({
                 {logs.map((log, index) => (
                   <div
                     key={index}
-                    className="text-xs font-mono text-muted-foreground"
+                    className="text-xs font-mono text-muted-foreground wrap-anywhere"
                   >
                     {log}
                   </div>
