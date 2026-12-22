@@ -1,25 +1,19 @@
 name: '[Factory] Reviewer'
 
 on:
-  workflow_run:
-    workflows: ['\[CI\] Checks']
-    types: [completed]
-  schedule:
-    - cron: '47 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: >-
-    ${{ github.actor == 'dependabot[bot]' && format('factory-reviewer-side-{0}', github.run_id) || 'factory-reviewer' }}
+  group: factory-reviewer
   cancel-in-progress: false
 
 jobs:
   dispatch:
     name: Dispatch
-    if: vars.FACTORY_ENABLED == 'true' && github.actor != 'dependabot[bot]'
+    if: vars.FACTORY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -236,17 +230,18 @@ jobs:
           --result "$RUNNER_TEMP/reviewer-result"
           --work-outcome "$WORK_OUTCOME"
 
-  wake-engineer:
-    name: Wake the engineer
-    needs: [dispatch, publish]
-    if: always() && needs.publish.result == 'success'
+  wake-dispatcher:
+    name: Wake the dispatcher
+    needs: [work, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: write
 
     steps:
-      - name: Start the engineer on main
+      - name: Start the dispatcher on main
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run factory-engineer.yml --repo "$GITHUB_REPOSITORY" --ref main
+        run: >-
+          gh workflow run factory-dispatcher.yml --repo "$GITHUB_REPOSITORY" --ref main
+          -f finished_run="$GITHUB_RUN_ID"
