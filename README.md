@@ -176,8 +176,9 @@ Here's how to get started:
 1. Look at [`tasks/README.md`](tasks/README.md) and [`tasks/ROADMAP.md`](tasks/ROADMAP.md) for planned work, or open an issue first for anything larger
 2. Fork the repository and create a branch
 3. Run `just install` so the pre-commit hooks check every commit
-4. Use [conventional commit](https://www.conventionalcommits.org/en/v1.0.0/) messages, such as `feat: add volume export` or `fix: keep the selection after a refresh`
-5. Make sure the [checks](#checks) pass, then open a pull request
+4. Avoid new direct dependencies; when one is needed, say in the pull request why the standard library and the packages we already use are not enough
+5. Use [conventional commit](https://www.conventionalcommits.org/en/v1.0.0/) messages, such as `feat: add volume export` or `fix: keep the selection after a refresh`
+6. Make sure the [checks](#checks) pass, then open a pull request
 
 ## Recommended IDE Setup
 
