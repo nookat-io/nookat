@@ -12,6 +12,8 @@ const COLIMA_DEFAULT_PROFILE: &str = "default";
 const COLIMA_DEFAULT_HOST_NAME: &str = "colima";
 const COLIMA_HOST_NAME_PREFIX: &str = "colima-";
 const COLIMA_HOME_SEGMENT: &str = "/.colima/";
+const NOOKAT_ENGINE: &str = "Nookat Engine";
+const NOOKAT_ENGINE_HOME_SEGMENT: &str = "/.nookat/vm/";
 const REMOTE_SCHEMES: [&str; 2] = ["tcp://", "ssh://"];
 const LOCAL_SOCKET_SCHEME: &str = "unix://";
 
@@ -51,6 +53,9 @@ fn engine_name(endpoint: &str, operating_system: &str, host_name: &str) -> Strin
     }
     if operating_system == DOCKER_DESKTOP || endpoint.contains("/.docker/run/") {
         return DOCKER_DESKTOP.to_string();
+    }
+    if endpoint.contains(NOOKAT_ENGINE_HOME_SEGMENT) {
+        return NOOKAT_ENGINE.to_string();
     }
     if let Some(profile) = colima_profile(endpoint, host_name) {
         return match profile {
@@ -148,6 +153,26 @@ mod tests {
         assert_eq!(
             name_of("unix:///Users/me/.colima/work/docker.sock", "", ""),
             "Colima (work)"
+        );
+    }
+
+    #[test]
+    fn the_nookat_engine_is_named_by_its_own_folder_and_not_by_a_profile_of_the_same_name() {
+        assert_eq!(
+            name_of(
+                "unix:///Users/me/.nookat/vm/nookat/docker.sock",
+                "Ubuntu 24.04.3 LTS",
+                "colima-nookat"
+            ),
+            "Nookat Engine"
+        );
+        assert_eq!(
+            name_of(
+                "unix:///Users/me/.colima/nookat/docker.sock",
+                "Ubuntu 24.04.3 LTS",
+                "colima-nookat"
+            ),
+            "Colima (nookat)"
         );
     }
 
