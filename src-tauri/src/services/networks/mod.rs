@@ -16,7 +16,7 @@ const SYSTEM_NETWORKS: [&str; 3] = ["bridge", "host", "none"];
 pub struct NetworksService {}
 
 impl NetworksService {
-    #[instrument(skip_all, err)]
+    #[instrument(skip_all)]
     pub async fn get_networks(docker: &Docker) -> Result<Vec<Network>, String> {
         let not_dangling = ListNetworksOptions {
             filters: Some(HashMap::from([(
