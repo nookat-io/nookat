@@ -17,6 +17,13 @@ pub async fn connect_to(
     }
 }
 
+pub async fn answers(docker: &Docker, answer_timeout: Duration) -> bool {
+    matches!(
+        tokio::time::timeout(answer_timeout, docker.ping()).await,
+        Ok(Ok(_))
+    )
+}
+
 fn failure_of(error: &bollard::errors::Error) -> EndpointFailure {
     match error {
         bollard::errors::Error::SocketNotFoundError(_) => EndpointFailure::NothingThere,

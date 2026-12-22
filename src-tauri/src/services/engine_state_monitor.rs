@@ -1,5 +1,5 @@
 use crate::entities::{Container, Engine, EngineState, EngineTimeline, Image};
-use crate::services::{ContainersService, ImagesService, NetworksService, VolumesService};
+use crate::services::{engine, ContainersService, ImagesService, NetworksService, VolumesService};
 use crate::state::SharedEngineState;
 use bollard::models::ContainerSummary;
 use bollard::query_parameters::EventsOptions;
@@ -7,6 +7,7 @@ use bollard::Docker;
 use chrono::Utc;
 use futures_util::{Stream, StreamExt};
 use std::collections::HashMap;
+use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +16,52 @@ use tokio::sync::{Mutex, MutexGuard};
 use tokio::task::{JoinError, JoinHandle, JoinSet};
 use tracing::{debug, error, warn};
 
-type MonitorResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+type MonitorResult<T> = Result<T, MonitorError>;
+
+#[derive(Debug)]
+pub enum MonitorError {
+    EngineStoppedAnswering(String),
+    Failed(Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl MonitorError {
+    fn of_failed_read(cause: String, engine_still_answers: bool) -> Self {
+        if engine_still_answers {
+            Self::Failed(cause.into())
+        } else {
+            Self::EngineStoppedAnswering(cause)
+        }
+    }
+}
+
+impl<E> From<E> for MonitorError
+where
+    E: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    fn from(error: E) -> Self {
+        Self::Failed(error.into())
+    }
+}
+
+impl fmt::Display for MonitorError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EngineStoppedAnswering(cause) => {
+                write!(f, "The engine stopped answering: {cause}")
+            }
+            Self::Failed(cause) => cause.fmt(f),
+        }
+    }
+}
+
+fn report_unpublished_state(error: &MonitorError) {
+    match error {
+        MonitorError::EngineStoppedAnswering(_) => {
+            debug!("Engine state not published: {}", error)
+        }
+        MonitorError::Failed(_) => error!("Failed to publish the engine state: {}", error),
+    }
+}
 
 struct BrokenStream {
     cause: Box<dyn std::error::Error + Send + Sync>,
@@ -194,7 +240,7 @@ impl EngineStateMonitor {
         docker_events.spawn(follow_docker_events());
 
         if let Err(e) = Self::publish_if_changed(&state, &last_published, &app_handle).await {
-            warn!("Initial baseline snapshot error: {}", e);
+            report_unpublished_state(&e);
         }
 
         let mut poll_interval = tokio::time::interval(POLL_INTERVAL);
@@ -208,7 +254,7 @@ impl EngineStateMonitor {
             }
 
             if let Err(e) = Self::publish_if_changed(&state, &last_published, &app_handle).await {
-                warn!("State change check error: {}", e);
+                report_unpublished_state(&e);
             }
         }
     }
@@ -247,7 +293,7 @@ impl EngineStateMonitor {
         let follow_events = follow_events_until_the_stream_breaks(events, move || async move {
             debug!("Docker event received, broadcasting state update");
             if let Err(e) = Self::publish_if_changed(state, last_published, app_handle).await {
-                error!("Failed to broadcast updated state: {}", e);
+                report_unpublished_state(&e);
             }
         });
 
@@ -260,7 +306,7 @@ impl EngineStateMonitor {
         };
 
         warn!("Docker events monitoring error: {}", broken.cause);
-        if docker.ping().await.is_err() {
+        if !engine::still_answers(docker).await {
             warn!("The engine stopped answering, Nookat will connect again");
             state.forget_connection().await;
         }
@@ -338,11 +384,18 @@ impl EngineStateMonitor {
             return Ok(Self::status_only_state(engine, engine_timeline));
         };
 
-        let ((containers, images), volumes, networks) = tokio::try_join!(
+        let lists = tokio::try_join!(
             Self::read_containers_then_images(docker),
             VolumesService::get_volumes(docker),
             NetworksService::get_networks(docker)
-        )?;
+        );
+        let ((containers, images), volumes, networks) = match lists {
+            Ok(lists) => lists,
+            Err(cause) => {
+                let engine_still_answers = engine::still_answers(docker).await;
+                return Err(MonitorError::of_failed_read(cause, engine_still_answers));
+            }
+        };
 
         Ok(EngineState {
             containers: containers_by_id(containers),
@@ -413,7 +466,8 @@ fn keyed_by<T>(items: Vec<T>, key_of: impl Fn(&T) -> String) -> HashMap<String, 
 mod tests {
     use super::{
         containers_by_id, follow_events_until_the_stream_breaks, keep_following_events, keyed_by,
-        EngineStateMonitor, EventsWatchOutcome, MonitorTask,
+        report_unpublished_state, EngineStateMonitor, EventsWatchOutcome, MonitorError,
+        MonitorTask,
     };
     use crate::entities::{
         Container, EngineInfo, EngineState, EngineStatus, EngineTimeline, Image, Network, Volume,
@@ -423,7 +477,64 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::collections::VecDeque;
+    use std::future::Future;
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
+    use tracing::instrument::WithSubscriber;
+    use tracing::{Event, Level, Subscriber};
+    use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+
+    #[derive(Clone, Default)]
+    struct LoggedLevels(Arc<Mutex<Vec<Level>>>);
+
+    impl<S: Subscriber> Layer<S> for LoggedLevels {
+        fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+            self.0.lock().unwrap().push(*event.metadata().level());
+        }
+    }
+
+    async fn levels_logged_by<T>(work: impl Future<Output = T>) -> (T, Vec<Level>) {
+        let logged = LoggedLevels::default();
+        let output = work
+            .with_subscriber(tracing_subscriber::registry().with(logged.clone()))
+            .await;
+        let levels = logged.0.lock().unwrap().clone();
+        (output, levels)
+    }
+
+    async fn levels_logged_reporting(error: MonitorError) -> Vec<Level> {
+        let ((), levels) = levels_logged_by(async { report_unpublished_state(&error) }).await;
+        levels
+    }
+
+    #[tokio::test]
+    async fn a_read_that_failed_because_the_engine_stopped_answering_is_logged_at_debug() {
+        let error = MonitorError::of_failed_read(
+            "Failed to list containers: client error (Connect)".to_string(),
+            false,
+        );
+
+        assert!(matches!(error, MonitorError::EngineStoppedAnswering(_)));
+        assert_eq!(levels_logged_reporting(error).await, [Level::DEBUG]);
+    }
+
+    #[tokio::test]
+    async fn a_read_that_failed_while_the_engine_still_answers_is_logged_as_an_error() {
+        let error = MonitorError::of_failed_read(
+            "Failed to list volumes: the volume store is locked".to_string(),
+            true,
+        );
+
+        assert!(matches!(error, MonitorError::Failed(_)));
+        assert_eq!(levels_logged_reporting(error).await, [Level::ERROR]);
+    }
+
+    #[tokio::test]
+    async fn a_state_that_could_not_be_sent_to_the_app_is_logged_as_an_error() {
+        let error = MonitorError::from("the webview is gone");
+
+        assert_eq!(levels_logged_reporting(error).await, [Level::ERROR]);
+    }
 
     #[tokio::test]
     async fn a_failing_events_stream_ends_the_watch_instead_of_spinning() {
@@ -801,11 +912,14 @@ mod tests {
 
     #[cfg(unix)]
     mod against_a_fake_daemon {
-        use super::super::EngineStateMonitor;
+        use super::super::{report_unpublished_state, EngineStateMonitor, MonitorError};
+        use super::levels_logged_by;
         use crate::entities::{Engine, EngineInfo, EngineStatus, EngineTimeline};
         use crate::services::fake_docker_daemon::{
             connect, http_response, request_lines, serve_daemon,
         };
+        use std::path::Path;
+        use tracing::Level;
 
         const CONTAINERS: &str = r#"[{"Id":"web-1","ImageID":"sha256:web","Names":["/web"]}]"#;
         const IMAGES: &str = r#"[{"Id":"sha256:web","ParentId":"","RepoTags":["web:latest"],"RepoDigests":[],"Created":0,"Size":0,"SharedSize":-1,"Labels":{},"Containers":-1}]"#;
@@ -824,17 +938,94 @@ mod tests {
             http_response("200 OK", "application/json", body)
         }
 
+        fn engine_at(socket: &Path) -> Engine {
+            Engine {
+                engine_status: EngineStatus::Running(EngineInfo::Docker),
+                docker: Some(connect(socket)),
+                endpoint: None,
+            }
+        }
+
+        async fn failed_publication(engine: &Engine) -> (MonitorError, Vec<Level>) {
+            levels_logged_by(async {
+                let error =
+                    EngineStateMonitor::read_engine_state(engine, EngineTimeline::default())
+                        .await
+                        .expect_err("the engine cannot be read");
+                report_unpublished_state(&error);
+                error
+            })
+            .await
+        }
+
+        #[tokio::test]
+        async fn an_engine_that_went_away_before_a_read_logs_nothing_at_error() {
+            let dir = tempfile::tempdir().unwrap();
+            let socket = dir.path().join("docker.sock");
+            let daemon = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+            let engine = engine_at(&socket);
+            drop(daemon);
+
+            let (error, levels) = failed_publication(&engine).await;
+
+            assert!(
+                matches!(error, MonitorError::EngineStoppedAnswering(_)),
+                "{error:?}"
+            );
+            assert!(!levels.contains(&Level::ERROR), "{levels:?}");
+        }
+
+        #[tokio::test]
+        async fn an_engine_that_hangs_up_in_the_middle_of_a_read_logs_nothing_at_error() {
+            let dir = tempfile::tempdir().unwrap();
+            let socket = dir.path().join("docker.sock");
+            let daemon = tokio::net::UnixListener::bind(&socket).unwrap();
+            tokio::spawn(async move {
+                while let Ok((connection, _)) = daemon.accept().await {
+                    drop(connection);
+                }
+            });
+
+            let (error, levels) = failed_publication(&engine_at(&socket)).await;
+
+            assert!(
+                matches!(error, MonitorError::EngineStoppedAnswering(_)),
+                "{error:?}"
+            );
+            assert!(!levels.contains(&Level::ERROR), "{levels:?}");
+        }
+
+        #[tokio::test]
+        async fn a_list_that_fails_while_the_engine_answers_the_ping_is_logged_as_an_error() {
+            let dir = tempfile::tempdir().unwrap();
+            let socket = dir.path().join("docker.sock");
+            serve_daemon(&socket, |request| {
+                if request.contains("/_ping") {
+                    http_response("200 OK", "text/plain", "OK")
+                } else {
+                    http_response(
+                        "500 Internal Server Error",
+                        "application/json",
+                        r#"{"message":"the daemon store is locked"}"#,
+                    )
+                }
+            });
+
+            let (error, levels) = failed_publication(&engine_at(&socket)).await;
+
+            assert!(
+                matches!(&error, MonitorError::Failed(cause) if cause.to_string().contains("the daemon store is locked")),
+                "{error:?}"
+            );
+            assert!(levels.contains(&Level::ERROR), "{levels:?}");
+        }
+
         #[tokio::test]
         async fn a_snapshot_never_asks_the_daemon_for_container_sizes() {
             let dir = tempfile::tempdir().unwrap();
             let socket = dir.path().join("docker.sock");
             let requests = serve_daemon(&socket, answer);
-            let docker = connect(&socket);
-            let engine = Engine {
-                engine_status: EngineStatus::Running(EngineInfo::Docker),
-                docker: Some(docker),
-                endpoint: None,
-            };
+            let engine = engine_at(&socket);
 
             let state = EngineStateMonitor::read_engine_state(&engine, EngineTimeline::default())
                 .await
