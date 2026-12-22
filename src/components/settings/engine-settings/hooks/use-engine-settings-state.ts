@@ -143,6 +143,7 @@ export function useEngineSettingsState(): [
     kind: 'checking',
   });
   const latestEngineDetailsRequest = useRef(0);
+  const holdsEngineDetailsWhileRestarting = useRef(false);
   const [showEngineConfig, setShowEngineConfig] = useState(false);
   const { status: engineStatus } = useEngineStatus();
   const engineAnswers =
@@ -183,7 +184,10 @@ export function useEngineSettingsState(): [
     const unlessSuperseded =
       <T>(apply: (value: T) => void) =>
       (value: T) => {
-        if (request === latestEngineDetailsRequest.current) {
+        if (
+          request === latestEngineDetailsRequest.current &&
+          !holdsEngineDetailsWhileRestarting.current
+        ) {
           apply(value);
         }
       };
@@ -367,6 +371,7 @@ export function useEngineSettingsState(): [
     const restarted = installationOperation === 'restart';
     const engineReady = setTimeout(() => {
       setInstallationStep('complete');
+      holdsEngineDetailsWhileRestarting.current = false;
       fetchEngineDetails().catch(() => {});
       refreshColimaVmAfterStart();
       setInstallationProgress(prev => ({
@@ -525,6 +530,7 @@ export function useEngineSettingsState(): [
   };
 
   const handleRestartEngine = async () => {
+    holdsEngineDetailsWhileRestarting.current = true;
     setInstallationOperation('restart');
     setInstallationStep('restarting');
     setError(null);
@@ -545,6 +551,8 @@ export function useEngineSettingsState(): [
       console.error('Engine restart failed:', error);
       setError(errorMessage(error));
       setInstallationStep('error');
+      holdsEngineDetailsWhileRestarting.current = false;
+      fetchEngineDetails().catch(() => {});
     }
   };
 

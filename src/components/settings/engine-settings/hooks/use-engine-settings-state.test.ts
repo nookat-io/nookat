@@ -705,6 +705,69 @@ describe('useEngineSettingsState', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('keeps showing the engine it restarts while Nookat reaches another engine, and looks again once it is back', async () => {
+    const restart = later<null>();
+    let connected: ConnectedEngine = NOOKAT_COLIMA;
+    mockBackend({
+      colimaVm: async () => runningProfile(),
+      connectedEngine: async () => connected,
+      restartEngine: () => restart.promise,
+    });
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() =>
+      expect(state().engineConnection).toEqual({
+        kind: 'connected',
+        engine: NOOKAT_COLIMA,
+      })
+    );
+
+    act(() => {
+      actions().handleRestartEngine();
+    });
+    connected = ORBSTACK;
+    await act(() => emit('engine-connected'));
+    await act(flushPromises);
+
+    expect(state().engineConnection).toEqual({
+      kind: 'connected',
+      engine: NOOKAT_COLIMA,
+    });
+
+    vi.useFakeTimers();
+    await act(async () => restart.answer(null));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    vi.useRealTimers();
+
+    await waitFor(() =>
+      expect(state().engineConnection).toEqual({
+        kind: 'connected',
+        engine: ORBSTACK,
+      })
+    );
+  });
+
+  it('looks at the connected engine again after a failed restart', async () => {
+    let connected: ConnectedEngine | null = NOOKAT_COLIMA;
+    mockBackend({
+      colimaVm: async () => runningProfile(),
+      connectedEngine: async () => connected,
+      restartEngine: async () => {
+        connected = null;
+        throw 'Failed to start Colima VM: exit status 1';
+      },
+    });
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() =>
+      expect(state().engineConnection.kind).toBe('connected')
+    );
+
+    await act(() => actions().handleRestartEngine());
+
+    await waitFor(() =>
+      expect(state().engineConnection).toEqual({ kind: 'disconnected' })
+    );
+  });
+
   it('reports the reason when the engine fails to restart, and keeps the changes', async () => {
     mockBackend({
       colimaVm: async () => runningProfile(),
