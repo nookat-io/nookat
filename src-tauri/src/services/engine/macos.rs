@@ -333,11 +333,7 @@ async fn start_vm_of(
         .await;
 
         if let Err(e) = started {
-            progress.fail(
-                "VM startup failed",
-                &format!("Failed to start Colima VM: {}", e),
-                &e,
-            );
+            progress.fail("VM startup failed", &e, &e);
             report(&progress);
             return Err(e);
         }

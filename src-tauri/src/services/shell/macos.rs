@@ -4,9 +4,10 @@ use super::{
 };
 use crate::entities::{ColimaHost, ColimaProfileStatus};
 use crate::services::colima::{
-    parse_colima_list, parse_host_sysctl, ColimaInstance, ManagedColima, NookatEngine,
-    HOST_SYSCTL_KEYS,
+    parse_colima_list, parse_host_sysctl, start_failure_message, ColimaInstance, ManagedColima,
+    NookatEngine, HOST_SYSCTL_KEYS,
 };
+use crate::services::engine::KEPT_LOG_LINES;
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -389,13 +390,23 @@ pub async fn start_colima(
     app: &AppHandle,
     colima: &ManagedColima,
     args: &[String],
-    on_line: impl FnMut(&str),
+    mut on_line: impl FnMut(&str),
 ) -> Result<(), String> {
     debug!("Executing: colima {:?}", args);
 
-    stream(colima_command(app, colima, args)?, "colima", on_line)
-        .await
-        .map_err(|stderr| format!("Failed to start Colima: {}", stderr))?;
+    let mut output = Vec::new();
+    stream(colima_command(app, colima, args)?, "colima", |line| {
+        output.push(line.to_string());
+        if output.len() > KEPT_LOG_LINES {
+            output.remove(0);
+        }
+        on_line(line);
+    })
+    .await
+    .map_err(|command_error| {
+        debug!("colima start failed: {}", command_error);
+        start_failure_message(&output, command_error)
+    })?;
 
     debug!("Colima started successfully");
     Ok(())
