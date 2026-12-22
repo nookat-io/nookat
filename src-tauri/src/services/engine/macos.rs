@@ -1,6 +1,6 @@
 use crate::entities::{
     BinaryInstallPlan, ColimaEngineStopProgress, ColimaProfileStatus, ColimaVm,
-    ColimaVmSettingsChanges, DockerCliContext, EngineChoice, InstallationMethod,
+    ColimaVmSettingsChanges, DockerCliContext, EngineChoice, InstallationMethod, TerminalSetup,
 };
 use crate::services::binary_install::{
     install_plan, install_releases, pinned_releases, Downloader, InstallProgress,
@@ -16,7 +16,7 @@ use crate::services::shell::{
     installed_colima_profile_status, is_colima_available, list_colima_instances, read_colima_host,
     start_colima, stop_colima, use_docker_context,
 };
-use crate::services::ConfigService;
+use crate::services::{terminal_setup, ConfigService};
 use serde::Serialize;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -147,6 +147,21 @@ pub async fn use_colima_docker_context(app_handle: &AppHandle) -> Result<(), Str
             Err("Nookat Engine cannot be used for docker commands in the terminal yet".to_string())
         }
     }
+}
+
+#[instrument(skip_all, err)]
+pub fn read_terminal_setup() -> Result<TerminalSetup, String> {
+    terminal_setup::read(&home_dir()?)
+}
+
+#[instrument(skip_all, err)]
+pub fn connect_terminal_to_docker_tools() -> Result<TerminalSetup, String> {
+    terminal_setup::connect(&home_dir()?)
+}
+
+#[instrument(skip_all, err)]
+pub fn disconnect_terminal_from_docker_tools() -> Result<TerminalSetup, String> {
+    terminal_setup::disconnect(&home_dir()?)
 }
 
 #[instrument(skip_all, err)]

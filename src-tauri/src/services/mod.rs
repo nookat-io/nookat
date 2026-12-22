@@ -15,6 +15,8 @@ mod image_pull;
 mod images;
 mod networks;
 pub(crate) mod shell;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+pub(crate) mod terminal_setup;
 mod updater;
 mod volumes;
 

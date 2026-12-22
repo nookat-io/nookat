@@ -59,6 +59,10 @@ impl NookatEngine {
         bin_dir(&self.programs_prefix())
     }
 
+    pub fn terminal_programs(&self) -> PathBuf {
+        bin_dir(&self.folder)
+    }
+
     pub fn colima(&self) -> PathBuf {
         self.programs().join("colima")
     }
