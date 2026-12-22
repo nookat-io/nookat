@@ -17,7 +17,7 @@ const INTERACTIVE_SHELLS: [&str; 2] = ["bash", "sh"];
 pub struct ContainersService {}
 
 impl ContainersService {
-    #[instrument(skip_all, err)]
+    #[instrument(skip_all)]
     pub async fn get_containers(docker: &Docker) -> Result<Vec<ContainerSummary>, String> {
         let options = ListContainersOptions {
             all: true,

@@ -12,7 +12,7 @@ use tracing::{debug, instrument};
 pub struct VolumesService {}
 
 impl VolumesService {
-    #[instrument(skip_all, err)]
+    #[instrument(skip_all)]
     pub async fn get_volumes(docker: &Docker) -> Result<Vec<Volume>, String> {
         let (all_volumes, referenced_volumes) = tokio::try_join!(
             list_volumes_matching(docker, HashMap::new()),

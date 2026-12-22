@@ -31,7 +31,7 @@ const DOCKER_HUB_USER_AGENT: &str = "Nookat/1.0";
 pub struct ImagesService {}
 
 impl ImagesService {
-    #[instrument(skip_all, err)]
+    #[instrument(skip_all)]
     pub async fn get_images(
         docker: &Docker,
         containers: &[ContainerSummary],
