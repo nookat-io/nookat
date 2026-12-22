@@ -1,11 +1,11 @@
+use super::journal::Journal;
 use super::marked_block::{
     has_block, has_block_with_path_line, with_block, without_blocks, UnterminatedBlock, END_MARKER,
     START_MARKER,
 };
 use std::collections::BTreeSet;
-use std::fs::{self, Permissions};
-use std::io::{ErrorKind, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 const ZSH_FILE: &str = ".zprofile";
@@ -15,7 +15,6 @@ const FISH_FOLDER: &str = ".config/fish";
 const FISH_FILE_IN_FISH_FOLDER: &str = "conf.d/nookat.fish";
 const FISH_FILE_CONTENT: &[u8] =
     b"contains -- \"$HOME/.nookat/bin\" $PATH; or set -gx PATH $PATH \"$HOME/.nookat/bin\"\n";
-const NEW_FILE_MODE_BEFORE_UMASK: u32 = 0o666;
 
 #[derive(Debug)]
 pub enum ShellFileChange {
@@ -24,12 +23,10 @@ pub enum ShellFileChange {
 }
 
 impl ShellFileChange {
-    pub fn apply(&self) -> Result<(), String> {
+    pub fn apply(&self, journal: &mut Journal) -> Result<(), String> {
         match self {
-            Self::Write { file, content } => replace_atomically(file, content)
-                .map_err(|e| format!("Failed to write {}: {}", file.display(), e)),
-            Self::Delete { file } => fs::remove_file(file)
-                .map_err(|e| format!("Failed to delete {}: {}", file.display(), e)),
+            Self::Write { file, content } => journal.write_file(file, content),
+            Self::Delete { file } => journal.remove(file),
         }
     }
 }
@@ -79,12 +76,36 @@ pub fn changes_to_disconnect(home: &Path) -> Result<Vec<ShellFileChange>, String
         }
     }
 
-    let fish_file = fish_file(home);
-    if fish_file.is_symlink() || fish_file.exists() {
-        changes.push(ShellFileChange::Delete { file: fish_file });
-    }
+    changes.extend(fish_change_to_disconnect(home)?);
 
     Ok(changes)
+}
+
+fn fish_change_to_disconnect(home: &Path) -> Result<Option<ShellFileChange>, String> {
+    let file = fish_file(home);
+    let Some(content) = read_if_present(&file)? else {
+        return Ok(None);
+    };
+    if !file.is_symlink() {
+        return Ok(Some(ShellFileChange::Delete { file }));
+    }
+
+    let disconnected = without_our_fish_line(&content);
+    if disconnected == content {
+        return Ok(None);
+    }
+    Ok(Some(ShellFileChange::Write {
+        file: file_behind_links(&file)?,
+        content: disconnected,
+    }))
+}
+
+fn without_our_fish_line(content: &[u8]) -> Vec<u8> {
+    content
+        .split_inclusive(|byte| *byte == b'\n')
+        .filter(|line| line.trim_ascii_end() != FISH_FILE_CONTENT.trim_ascii_end())
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 pub fn connected_files(home: &Path) -> Result<Vec<PathBuf>, String> {
@@ -167,23 +188,4 @@ fn file_behind_links(file: &Path) -> Result<PathBuf, String> {
             e
         )),
     }
-}
-
-fn replace_atomically(file: &Path, content: &[u8]) -> std::io::Result<()> {
-    let folder = file.parent().ok_or(ErrorKind::InvalidInput)?;
-    fs::create_dir_all(folder)?;
-
-    let mut staged = tempfile::Builder::new()
-        .prefix(".nookat-")
-        .permissions(Permissions::from_mode(NEW_FILE_MODE_BEFORE_UMASK))
-        .tempfile_in(folder)?;
-    match fs::metadata(file) {
-        Ok(existing) => staged.as_file().set_permissions(existing.permissions())?,
-        Err(e) if e.kind() == ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
-    }
-    staged.write_all(content)?;
-    staged.as_file().sync_all()?;
-    staged.persist(file)?;
-    Ok(())
 }

@@ -1,9 +1,11 @@
+mod journal;
 mod links;
 mod marked_block;
 mod shell_files;
 
 use crate::entities::{CliPlugin, CliPluginState, TerminalSetup};
 use crate::services::colima::NookatEngine;
+use journal::all_or_nothing;
 use links::{link_unless_occupied, occupant, remove_our_link, Occupant};
 use shell_files::{changes_to_connect, changes_to_disconnect, connected_files};
 use std::path::{Path, PathBuf};
@@ -100,16 +102,25 @@ pub fn connect(home: &Path) -> Result<TerminalSetup, String> {
     check_everything_can_be_read(home)?;
     let shell_file_changes = changes_to_connect(home)?;
 
-    link_unless_occupied(&tools.docker_link, &tools.installed_docker, &tools.engine)?;
-    for name in PLUGINS {
-        let installed = tools.installed_plugins.join(name);
-        if installed.is_file() {
-            link_unless_occupied(&tools.plugin_links.join(name), &installed, &tools.engine)?;
+    all_or_nothing(|journal| {
+        link_unless_occupied(
+            journal,
+            &tools.docker_link,
+            &tools.installed_docker,
+            &tools.engine,
+        )?;
+        for name in PLUGINS {
+            let installed = tools.installed_plugins.join(name);
+            if installed.is_file() {
+                let link = tools.plugin_links.join(name);
+                link_unless_occupied(journal, &link, &installed, &tools.engine)?;
+            }
         }
-    }
-    for change in shell_file_changes {
-        change.apply()?;
-    }
+        for change in shell_file_changes {
+            change.apply(journal)?;
+        }
+        Ok(())
+    })?;
 
     read(home)
 }
@@ -118,14 +129,17 @@ pub fn connect(home: &Path) -> Result<TerminalSetup, String> {
 pub fn disconnect(home: &Path) -> Result<TerminalSetup, String> {
     let tools = DockerTools::in_home(home);
     check_everything_can_be_read(home)?;
+    let shell_file_changes = changes_to_disconnect(home)?;
 
-    for change in changes_to_disconnect(home)? {
-        change.apply()?;
-    }
-    for name in PLUGINS {
-        remove_our_link(&tools.plugin_links.join(name), &tools.engine)?;
-    }
-    remove_our_link(&tools.docker_link, &tools.engine)?;
+    all_or_nothing(|journal| {
+        for change in shell_file_changes {
+            change.apply(journal)?;
+        }
+        for name in PLUGINS {
+            remove_our_link(journal, &tools.plugin_links.join(name), &tools.engine)?;
+        }
+        remove_our_link(journal, &tools.docker_link, &tools.engine)
+    })?;
 
     read(home)
 }
@@ -200,6 +214,49 @@ mod tests {
             names.sort();
             names
         }
+
+        fn everything(&self) -> Vec<Entry> {
+            let mut entries = Vec::new();
+            let mut folders = vec![self.path().to_path_buf()];
+            while let Some(folder) = folders.pop() {
+                for entry in fs::read_dir(folder).unwrap() {
+                    let path = entry.unwrap().path();
+                    let metadata = fs::symlink_metadata(&path).unwrap();
+                    let content = if metadata.is_symlink() {
+                        let target = fs::read_link(&path).unwrap();
+                        target.into_os_string().into_encoded_bytes()
+                    } else if metadata.is_dir() {
+                        folders.push(path.clone());
+                        Vec::new()
+                    } else {
+                        fs::read(&path).unwrap()
+                    };
+                    entries.push(Entry {
+                        path,
+                        mode: metadata.permissions().mode(),
+                        content,
+                    });
+                }
+            }
+            entries.sort();
+            entries
+        }
+
+        fn while_read_only<T>(&self, folder: &str, action: impl FnOnce() -> T) -> T {
+            let folder = self.at(folder);
+            let original = fs::metadata(&folder).unwrap().permissions();
+            fs::set_permissions(&folder, Permissions::from_mode(0o555)).unwrap();
+            let result = action();
+            fs::set_permissions(&folder, original).unwrap();
+            result
+        }
+    }
+
+    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+    struct Entry {
+        path: PathBuf,
+        mode: u32,
+        content: Vec<u8>,
     }
 
     fn plugin_states(setup: &TerminalSetup) -> Vec<(&str, CliPluginState)> {
@@ -613,6 +670,116 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_shell_file_that_cannot_be_written_leaves_the_home_as_it_was() {
+        let home = Home::with_docker();
+        home.install("cli-plugins/docker-compose");
+        home.write(".bash_profile", "a=1\n");
+        home.write("read-only/zprofile", "z=1\n");
+        home.link(".zprofile", "read-only/zprofile");
+
+        for change in [connect, disconnect] {
+            let before = home.everything();
+
+            let error = home
+                .while_read_only("read-only", || change(home.path()))
+                .expect_err("must fail");
+
+            assert!(error.contains("read-only/zprofile"), "{error}");
+            assert_eq!(home.everything(), before);
+            connect(home.path()).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_plugin_folder_that_cannot_be_written_leaves_the_home_as_it_was() {
+        let home = Home::with_docker();
+        home.install("cli-plugins/docker-compose");
+        fs::create_dir_all(home.at(".docker/cli-plugins")).unwrap();
+        home.write(".config/fish/config.fish", "");
+
+        for change in [connect, disconnect] {
+            let before = home.everything();
+
+            let error = home
+                .while_read_only(".docker/cli-plugins", || change(home.path()))
+                .expect_err("must fail");
+
+            assert!(error.contains("docker-compose"), "{error}");
+            assert_eq!(home.everything(), before);
+            connect(home.path()).unwrap();
+            fs::set_permissions(home.at(".zprofile"), Permissions::from_mode(0o600)).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_failed_connect_puts_back_our_link_to_an_older_place() {
+        let home = Home::with_docker();
+        home.link(".nookat/bin/docker", home.at(".nookat/engine/old/docker"));
+        home.write("read-only/zprofile", "");
+        home.link(".zprofile", "read-only/zprofile");
+        let before = home.everything();
+
+        home.while_read_only("read-only", || connect(home.path()))
+            .expect_err("must fail");
+
+        assert_eq!(home.everything(), before);
+    }
+
+    #[test]
+    fn a_linked_fish_file_stays_a_link_and_only_our_line_leaves_its_target() {
+        let fish_file = ".config/fish/conf.d/nookat.fish";
+        for lines_of_the_user in ["", "set a 1\n"] {
+            let home = Home::with_docker();
+            home.write(".config/fish/config.fish", "");
+            connect(home.path()).unwrap();
+            let our_line = String::from_utf8(home.read(fish_file)).unwrap();
+            home.write(
+                "dotfiles/nookat.fish",
+                format!("{lines_of_the_user}{our_line}"),
+            );
+            fs::remove_file(home.at(fish_file)).unwrap();
+            home.link(fish_file, home.at("dotfiles/nookat.fish"));
+
+            for _ in 0..2 {
+                disconnect(home.path()).unwrap();
+
+                assert!(home.at(fish_file).is_symlink());
+                assert_eq!(
+                    home.read("dotfiles/nookat.fish"),
+                    lines_of_the_user.as_bytes()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn connecting_writes_through_a_linked_fish_file() {
+        let fish_file = ".config/fish/conf.d/nookat.fish";
+        let home = Home::with_docker();
+        home.write("dotfiles/nookat.fish", "");
+        home.link(fish_file, home.at("dotfiles/nookat.fish"));
+
+        let setup = connect(home.path()).unwrap();
+
+        assert!(home.at(fish_file).is_symlink());
+        assert!(!home.read("dotfiles/nookat.fish").is_empty());
+        assert!(setup
+            .shell_files
+            .contains(&home.at(fish_file).display().to_string()));
+    }
+
+    #[test]
+    fn disconnecting_keeps_a_fish_file_that_links_to_nothing() {
+        let fish_file = ".config/fish/conf.d/nookat.fish";
+        let home = Home::with_docker();
+        home.link(fish_file, "/gone/nookat.fish");
+
+        disconnect(home.path()).unwrap();
+
+        assert!(home.at(fish_file).is_symlink());
     }
 
     #[test]

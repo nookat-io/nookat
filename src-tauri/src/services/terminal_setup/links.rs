@@ -1,6 +1,6 @@
+use super::journal::Journal;
 use std::fs;
 use std::io::ErrorKind;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, PartialEq)]
@@ -27,28 +27,24 @@ pub fn occupant(path: &Path, engine: &Path) -> Result<Occupant, String> {
     }
 }
 
-pub fn link_unless_occupied(path: &Path, target: &Path, engine: &Path) -> Result<(), String> {
+pub fn link_unless_occupied(
+    journal: &mut Journal,
+    path: &Path,
+    target: &Path,
+    engine: &Path,
+) -> Result<(), String> {
     match occupant(path, engine)? {
         Occupant::SomethingElse => return Ok(()),
         Occupant::OurLink { target: current } if current == target => return Ok(()),
-        Occupant::OurLink { .. } => remove(path)?,
+        Occupant::OurLink { .. } => journal.remove(path)?,
         Occupant::Nothing => {}
     }
-
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)
-            .map_err(|e| format!("Failed to create {}: {}", folder.display(), e))?;
-    }
-    symlink(target, path).map_err(|e| format!("Failed to link {}: {}", path.display(), e))
+    journal.create_link(path, target)
 }
 
-pub fn remove_our_link(path: &Path, engine: &Path) -> Result<(), String> {
+pub fn remove_our_link(journal: &mut Journal, path: &Path, engine: &Path) -> Result<(), String> {
     match occupant(path, engine)? {
-        Occupant::OurLink { .. } => remove(path),
+        Occupant::OurLink { .. } => journal.remove(path),
         Occupant::Nothing | Occupant::SomethingElse => Ok(()),
     }
-}
-
-fn remove(path: &Path) -> Result<(), String> {
-    fs::remove_file(path).map_err(|e| format!("Failed to remove {}: {}", path.display(), e))
 }
