@@ -25,7 +25,7 @@ use crate::sentry::flush_sentry;
 use crate::services::ConfigService;
 use crate::state::{RunningPulls, SharedEngineState};
 use tauri::{
-    image::Image,
+    include_image,
     menu::{MenuBuilder, MenuItem},
     tray::TrayIconBuilder,
     App, AppHandle, Emitter, Manager, RunEvent, Window, WindowEvent,
@@ -105,14 +105,8 @@ fn build_tray(app: &mut App) -> Result<(), String> {
         .build()
         .map_err(|e| format!("Failed to build tray menu: {}", e))?;
 
-    let icon_bytes = include_bytes!("../icons/icon_512x512.png");
-    let icon_image =
-        image::load_from_memory(icon_bytes).map_err(|e| format!("Failed to load icon: {}", e))?;
-    let rgba = icon_image.to_rgba8();
-    let (width, height) = rgba.dimensions();
-
     let _tray_icon = TrayIconBuilder::with_id("tray")
-        .icon(Image::new(rgba.as_raw(), width, height))
+        .icon(include_image!("icons/tray.png"))
         .menu(&menu)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => {
