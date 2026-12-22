@@ -82,7 +82,6 @@ export function GeneralSettings() {
         start_on_system_startup: 'Start on system boot',
         minimize_to_tray: 'Close to tray',
         check_for_updates: 'Check for updates',
-        auto_update_settings: 'Automatic updates',
       };
 
       const settingName = settingNames[key] || key;
@@ -232,21 +231,6 @@ export function GeneralSettings() {
               checked={config.startup.check_for_updates}
               onCheckedChange={checked =>
                 handleStartupChange('check_for_updates', checked)
-              }
-              disabled={saving}
-            />
-          </SettingsRow>
-          <SettingsRow
-            label="Automatic updates"
-            description="Automatically download and install updates"
-            controlId="auto-update"
-          >
-            <Switch
-              id="auto-update"
-              aria-describedby={settingDescriptionId('auto-update')}
-              checked={config.startup.auto_update_settings}
-              onCheckedChange={checked =>
-                handleStartupChange('auto_update_settings', checked)
               }
               disabled={saving}
             />

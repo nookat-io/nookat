@@ -1,6 +1,6 @@
 [package]
 name = "nookat"
-version = "0.1.11"
+version = "0.1.12"
 description = "Nookat is a tool for managing Docker containers"
 authors = ["Nookat.io Developers"]
 edition = "2021"
@@ -29,7 +29,6 @@ serde_yaml_ng = "0.10"
 bollard = { version = "0.22", features = ["pipe"] }
 ipnet = "2"
 dirs = "7"
-image = "0.25"
 futures-util = "0.3"
 chrono = { version = "0.4", features = ["serde"] }
 

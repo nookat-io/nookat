@@ -48,7 +48,9 @@ install:
     npm install
 
     echo "🔧 Installing pre-commit hooks..."
-    pip install pre-commit
+    if ! command -v pre-commit > /dev/null; then
+        pip install pre-commit
+    fi
     pre-commit install
 
     echo "🦀 Installing Rust components..."
@@ -66,7 +68,7 @@ install:
     fi
 
     echo ""
-    echo "📝 Please edit .env file and add your Aptabase app key:"
+    echo "📝 The Aptabase and Sentry keys in .env are optional, leave them empty for local development"
     echo "✅ Development environment setup complete!"
     echo "💡 Run 'just p' to run pre-commit checks"
 

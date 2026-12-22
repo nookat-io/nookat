@@ -39,12 +39,12 @@ Built with <strong>Tauri</strong>, <strong>React</strong>, and <strong>TypeScrip
 ## Key Features
 
 - **🚀 Lightweight & Fast**: Built with Rust and Tauri
-- **📦 Containers**: Start, stop, restart, pause, remove and prune containers, and more
+- **📦 Containers**: Create, start, stop, restart, pause, remove and prune containers, read their logs, and open a terminal in them
 - **🧩 Compose Projects**: Manage grouped containers easily
 - **🖼️ Images**: Pull images with live progress, remove images and tags, and prune unused ones
 - **🌐 Networks**: Create and remove networks
 - **💾 Volumes**: Browse volumes with their sizes, and remove or prune them
-- **🔧 Managed Colima Engine (macOS only)**: Install [Colima](https://github.com/abiosoft/colima) from the app settings, and start or stop its VM from Nookat
+- **🔧 Managed Colima Engine (macOS only)**: Install [Colima](https://github.com/abiosoft/colima) from Nookat, and start, stop or restart its VM
 - **🎨 Themes**: Light, dark or system theme from the toggle in the header
 - **⚙️ Settings**: Start on system boot, close to tray, and update checks
 - **🆓 Completely Free**: No premium features, no subscriptions
@@ -129,6 +129,7 @@ just tauri_dev
 ```
 
 `just install` installs the npm dependencies, the pre-commit hooks and the `rustfmt` and `clippy` components, and creates `.env` from `env.example`.
+The Aptabase and Sentry keys in `.env` are optional: with them empty, your build sends no usage data and no crash reports.
 `just tauri_dev` starts the app in development mode.
 `just tauri_build` builds the release bundles, and it needs the updater signing key in `TAURI_SIGNING_PRIVATE_KEY`, which only the release workflows have.
 Run `just --list` to see every recipe.
@@ -153,9 +154,9 @@ CI runs these, so run them before you open a pull request:
   - `handlers/` - thin `#[tauri::command]` wrappers that delegate to the services
 - **State push model**: `services/engine_state_monitor.rs` follows the Docker events stream, polls every 5 seconds, and emits the whole engine state to the frontend as the `engine_state_update` event.
   The frontend does not poll for lists: `src/lib/engine-provider.tsx` listens for that event and is the single source of truth.
-- **Engine detection**: Nookat needs the `docker` CLI on `PATH`, and reports the engine as unknown without it.
-  With the CLI present, it tries `DOCKER_HOST` first, then the endpoints of the Docker contexts, then the platform default socket.
-  On macOS, when none of them answers, **Settings > Engine** can install and start a managed Colima.
+- **Engine detection**: Nookat tries `DOCKER_HOST` first, then the endpoints of the Docker contexts, then the platform default socket.
+  It reads the contexts with the `docker` CLI, so without the CLI it tries only the other two.
+  When none of them answers, the engine screen says why and what to do next, and on macOS it can install and start a managed Colima.
 
 ## Contributing
 
@@ -165,8 +166,9 @@ Here's how to get started:
 1. Look at [`tasks/README.md`](tasks/README.md) and [`tasks/ROADMAP.md`](tasks/ROADMAP.md) for planned work, or open an issue first for anything larger
 2. Fork the repository and create a branch
 3. Run `just install` so the pre-commit hooks check every commit
-4. Use [conventional commit](https://www.conventionalcommits.org/en/v1.0.0/) messages, such as `feat: add volume export` or `fix: keep the selection after a refresh`
-5. Make sure the [checks](#checks) pass, then open a pull request
+4. Avoid new direct dependencies; when one is needed, say in the pull request why the standard library and the packages we already use are not enough
+5. Use [conventional commit](https://www.conventionalcommits.org/en/v1.0.0/) messages, such as `feat: add volume export` or `fix: keep the selection after a refresh`
+6. Make sure the [checks](#checks) pass, then open a pull request
 
 ## Recommended IDE Setup
 

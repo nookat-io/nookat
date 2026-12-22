@@ -56,28 +56,16 @@ jobs:
 
   platform-builds:
     name: Platform Builds
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-26' && github.event_name == 'pull_request' && 'macos-26-intel' || matrix.os }}
     needs: [check-pr-status, changes]
     if: ${{ !cancelled() && needs.check-pr-status.outputs.should_build == 'true' && needs.changes.outputs.tasks_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-26, windows-2022]
-        include:
-          - os: ubuntu-22.04
-            deps: |
-              sudo apt-get update
-              sudo apt-get install -y \
-                libwebkit2gtk-4.1-dev \
-                libappindicator3-dev \
-                librsvg2-dev \
-                patchelf
-          - os: macos-26
-            deps: |
-              brew install pkg-config openssl
-          - os: windows-2022
-            deps: |
-              echo "Windows dependencies handled by Tauri"
+        os: >-
+          ${{ fromJSON(github.event_name == 'pull_request' &&
+          '["ubuntu-22.04", "macos-26", "windows-2022"]' ||
+          '["ubuntu-22.04", "macos-26", "macos-26-intel", "windows-2022"]') }}
 
     steps:
     - name: Checkout code
@@ -89,13 +77,22 @@ jobs:
       uses: ./.github/actions/install-frontend
 
     - name: Setup Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      with:
+        toolchain: stable
 
-    - name: Install system dependencies
-      run: ${{ matrix.deps }}
+    - name: Install Linux packages
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          libwebkit2gtk-4.1-dev \
+          libappindicator3-dev \
+          librsvg2-dev \
+          patchelf
 
     - name: Restore the Rust build cache
-      uses: Swatinem/rust-cache@v2
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         workspaces: src-tauri -> target
         save-if: ${{ github.event_name != 'pull_request' }}
