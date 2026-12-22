@@ -21,7 +21,7 @@ Before the launch, the first install has to work without friction, and Nookat ne
 - Then breadth: images, Linux, networks, data and security.
 - Translations, policy and compliance features, and the blocked Windows work come last.
 - No task ships before a task it depends on.
-- Each release has one theme and one to four tasks, and a release that carries one of the largest tasks carries little else.
+- Each release has one theme and one to five tasks, and a release that carries one of the largest tasks carries little else.
 
 ## How to use it
 
@@ -45,7 +45,7 @@ Before the launch, the first install has to work without friction, and Nookat ne
 | v0.2.1 | The Compose loop | DIST-007, ORCHESTRATION-001, MONITOR-004, DIST-017 |
 | v0.2.2 | Proxies and private registries | ENGINE-006, ENGINE-004, ENGINE-005 |
 | v0.2.3 | Inside a container | MONITOR-001, MONITOR-003, DEBUG-001 |
-| v0.2.4 | At a glance | MONITOR-002, VOLUME-003, TRAY-005, TRAY-002 |
+| v0.2.4 | At a glance | MONITOR-002, VOLUME-003, TRAY-005, TRAY-002, CLI-001 |
 | v0.2.5 | Change containers after creation | CONTAINER-007, CONTAINER-008, VOLUME-004, NETWORK-004 |
 | v0.2.6 | Reliable at scale | PERF-008, PERF-003, TECH-001 |
 | v0.2.7 | Build and publish images | IMAGE-005, IMAGE-006 |
@@ -214,6 +214,9 @@ A visitor installs Nookat with one command, and the app feels finished to someon
   Consider listing the serving model next to the engine status, since a model server is mostly used from the menu bar.
 - **[TRAY-002](tray/TRAY-002-system-tray-notifications-alerts.md)** Send desktop notifications.
   The health and resource alerts need MONITOR-003 and MONITOR-001 from v0.2.3.
+- **[CLI-001](cli/CLI-001-nookat-command-and-local-api.md)** Make Nookat usable from a CLI and a local API.
+  This release carries only the research and the design, and the implementation gets its own tasks after it.
+  The command uses the `~/.nookat/bin` directory that DIST-013 puts on the PATH.
 
 ## v0.2.5 - Change containers after creation
 
