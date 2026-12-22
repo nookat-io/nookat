@@ -233,11 +233,7 @@ export function ContainersTable({
       {logsFormOpen && selectedContainerForLogs && (
         <ContainerLogsForm
           containerId={selectedContainerForLogs.id}
-          containerName={
-            formatContainerName(selectedContainerForLogs) ||
-            selectedContainerForLogs.id ||
-            'Unknown Container'
-          }
+          containerName={formatContainerName(selectedContainerForLogs)}
           containerState={selectedContainerForLogs.state}
           isOpen={logsFormOpen}
           onClose={() => {

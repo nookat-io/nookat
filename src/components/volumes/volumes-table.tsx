@@ -143,7 +143,7 @@ export function VolumesTable({
         <TableCell className="text-muted-foreground">
           {formatScope(volume.scope)}
         </TableCell>
-        <TableCell className="text-muted-foreground">
+        <TableCell className="text-muted-foreground whitespace-nowrap">
           {formatSize(volume.size)}
         </TableCell>
         <TableCell
@@ -179,7 +179,7 @@ export function VolumesTable({
               <SortableTableHeader
                 sortKey="name"
                 onSort={handleSort}
-                className="w-[35%]"
+                className="w-[33%]"
               >
                 Name
               </SortableTableHeader>
@@ -200,7 +200,7 @@ export function VolumesTable({
               <SortableTableHeader
                 sortKey="size"
                 onSort={handleSort}
-                className="w-[10%]"
+                className="w-[12%]"
               >
                 Size
               </SortableTableHeader>

@@ -94,10 +94,18 @@ describe('container utils', () => {
     expect(
       formatContainerName(aContainer('web', Running, { names: ['plain'] }))
     ).toBe('plain');
-    expect(formatContainerName(aContainer('web', Running, { names: [] }))).toBe(
-      ''
-    );
     expect(formatContainerImage('nginx:1.27@sha256:abc123')).toBe('nginx:1.27');
     expect(formatContainerImage('nginx:1.27')).toBe('nginx:1.27');
+  });
+
+  it('names a container without a name by its short id', () => {
+    const id = '0123456789abcdef'.repeat(4);
+
+    expect(formatContainerName(aContainer(id, Dead, { names: [] }))).toBe(
+      '0123456789ab'
+    );
+    expect(formatContainerName(aContainer(id, Dead, { names: ['/'] }))).toBe(
+      '0123456789ab'
+    );
   });
 });

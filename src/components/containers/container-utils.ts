@@ -84,15 +84,11 @@ export const canDeleteContainer = (container: Container) =>
 export const asksBeforeDeleting = (containers: Container[]) =>
   containers.length > 1 || containers.some(needsForceToDelete);
 
+export const shortContainerId = (id: string) => id.slice(0, 12);
+
 export const formatContainerName = (container: Container): string => {
-  if (container.names && container.names.length > 0) {
-    let first_name = container.names[0];
-    if (first_name.startsWith('/')) {
-      first_name = first_name.slice(1);
-    }
-    return first_name;
-  }
-  return '';
+  const firstName = container.names?.[0]?.replace(/^\//, '');
+  return firstName || shortContainerId(container.id);
 };
 
 export const formatContainerImage = (image: string): string => {
