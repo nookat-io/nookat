@@ -2,7 +2,7 @@
 
 This roadmap puts every task in `tasks/` into a release.
 A release ships every two weeks, and the timing of each one is set separately, so this file names only the release and its scope.
-Release numbers continue from v0.1.11, which ships without the notarized app, and the public launch takes v0.2.0.
+Release numbers continue from v0.1.11, which shipped without the notarized app, and the public launch takes v0.2.0.
 
 ## Direction
 
@@ -36,11 +36,11 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | Release | Theme | Tasks |
 | --- | --- | --- |
-| v0.1.12 | Trust on first install | DIST-008 |
-| v0.1.13 | Nookat Engine | DIST-013, ENGINE-008, DIST-004 |
+| v0.1.12 | Trust | DIST-008, UX-011, ENGINE-008 |
+| v0.1.13 | Nookat Engine | DIST-013, DIST-004 |
 | v0.1.14 | Models | MODEL-001, PERF-004 |
 | v0.1.15 | The wedge | the wedge (new task), TECH-002 |
-| v0.1.16 | Feels finished | UX-011, UX-013 |
+| v0.1.16 | Feels finished | UX-013 |
 | v0.2.0 | Launch | TECH-003, UX-002, UX-003, UX-015 |
 | v0.2.1 | The Compose loop | DIST-007, ORCHESTRATION-001, MONITOR-004, DIST-017 |
 | v0.2.2 | Proxies and private registries | ENGINE-006, ENGINE-004, ENGINE-005 |
@@ -83,12 +83,20 @@ Write a task for each before its release starts.
 | The wedge, whose leading hypothesis is that every model call from the app is visible. | v0.1.15 |
 | Models pinned per project, so a team runs the same model. | v0.2.1 |
 
-## v0.1.12 - Trust on first install
+## v0.1.12 - Trust
 
-**Outcome:** A new Mac user installs Nookat from a notarized DMG or with one `brew` command without allowing it in Privacy & Security.
+**Outcome:** A new Mac user installs Nookat from a notarized DMG or with one `brew` command without allowing it in Privacy & Security, Nookat asks before it destroys data, and an engine that misbehaves restarts with one click.
 
 - **[DIST-008](distribution/DIST-008-macos-code-signing-notarization.md)** Sign and notarize the macOS build.
   It is blocked only by the Apple Developer Program membership, so buy it before the release starts.
+  If the membership is not there in time, it moves to the next release and the rest of this one ships without it.
+- **[UX-011](ux/UX-011-confirm-destructive-actions.md)** Confirm every action that destroys data or a running container.
+  Its one-click deletes of volumes and running containers were fixed on their own; the confirmation for several stopped containers, the shared confirm component and the menu order land here.
+  It moved up from v0.1.16 because it needs nothing else, and the delete of several stopped containers still loses their data in one click.
+- **[ENGINE-008](engine/ENGINE-008-docker-engine-restart-functionality.md)** Restart the engine.
+  It is small, and the engine settings in v0.2.2 offer it after every change.
+  It moved up from v0.1.13 so that DIST-013 has that release almost to itself.
+  It follows the UX-011 rule: a restart loses no data, so like Stop Engine it runs without a dialog and reports with a toast.
 
 **Runs alongside:** the #214 measurement, which is the first step of MODEL-001, and the ten conversations.
 Both feed later releases and need no code.
@@ -103,8 +111,6 @@ It installs without network access apart from the VM image, leaves `~/.colima`, 
   With DIST-008 done, every bundled Mach-O needs the Developer ID signature and the hardened runtime, and `limactl` keeps its virtualization entitlements.
   The #214 measurement decides whether `krunkit` is bundled with the engine.
   The cask in `nookat-io/homebrew-tap` already zaps all of `~/.nookat`, so make its `zap` stop the engine VM first, and give it a `sha256` per architecture if the DMG splits.
-- **[ENGINE-008](engine/ENGINE-008-docker-engine-restart-functionality.md)** Restart the engine.
-  It is small, and the engine settings in v0.2.2 offer it after every change.
 - **[DIST-004](distribution/DIST-004-app-store-packaging-submission-macos.md)** Package and submit to the Mac App Store.
   Answer its viability question and nothing more: a bundled VM engine rules out the App Store sandbox, so the expected outcome is to close the task with that reason.
 
@@ -141,11 +147,9 @@ It installs without network access apart from the VM image, leaves `~/.colima`, 
 
 ## v0.1.16 - Feels finished
 
-**Outcome:** Nookat asks before it destroys data, and a list page shows a working session's worth of rows.
-The design review in #341 found these gaps and chose to keep the current layout.
+**Outcome:** A list page shows a working session's worth of rows.
+The design review in #341 found this gap and chose to keep the current layout.
 
-- **[UX-011](ux/UX-011-confirm-destructive-actions.md)** Confirm every action that destroys data or a running container.
-  Its one-click deletes of volumes and running containers were fixed on their own; the confirmation for several stopped containers, the shared confirm component and the menu order land here.
 - **[UX-013](ux/UX-013-dense-list-pages.md)** Make the list pages dense enough for a working session.
 
 ## v0.2.0 - Launch
