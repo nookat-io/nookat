@@ -803,8 +803,9 @@ mod tests {
     mod against_a_fake_daemon {
         use super::super::EngineStateMonitor;
         use crate::entities::{Engine, EngineInfo, EngineStatus, EngineTimeline};
-        use crate::services::fake_docker_daemon::{http_response, request_lines, serve_daemon};
-        use bollard::Docker;
+        use crate::services::fake_docker_daemon::{
+            connect, http_response, request_lines, serve_daemon,
+        };
 
         const CONTAINERS: &str = r#"[{"Id":"web-1","ImageID":"sha256:web","Names":["/web"]}]"#;
         const IMAGES: &str = r#"[{"Id":"sha256:web","ParentId":"","RepoTags":["web:latest"],"RepoDigests":[],"Created":0,"Size":0,"SharedSize":-1,"Labels":{},"Containers":-1}]"#;
@@ -828,12 +829,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let socket = dir.path().join("docker.sock");
             let requests = serve_daemon(&socket, answer);
-            let docker = Docker::connect_with_unix(
-                socket.to_str().unwrap(),
-                5,
-                bollard::API_DEFAULT_VERSION,
-            )
-            .unwrap();
+            let docker = connect(&socket);
             let engine = Engine {
                 engine_status: EngineStatus::Running(EngineInfo::Docker),
                 docker: Some(docker),
