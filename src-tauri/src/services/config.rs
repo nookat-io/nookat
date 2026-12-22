@@ -512,15 +512,15 @@ mod tests {
                 "theme": "dark",
                 "language": "ru",
                 "telemetry": {
-                    "send_anonymous_usage_data": false,
-                    "error_reporting": false
+                    "send_anonymous_usage_data": true,
+                    "error_reporting": true
                 },
                 "startup": {
                     "start_on_system_startup": true,
                     "minimize_to_tray": false,
-                    "check_for_updates": false,
+                    "check_for_updates": true,
                     "last_update_check": "2023-11-14T22:13:20Z",
-                    "auto_update_settings": false
+                    "auto_update_settings": true
                 },
                 "sidebar_collapsed": true
             }"#,
@@ -534,15 +534,15 @@ mod tests {
                 theme: Theme::Dark,
                 language: Language::Russian,
                 telemetry: TelemetrySettings {
-                    send_anonymous_usage_data: false,
-                    error_reporting: false,
+                    send_anonymous_usage_data: true,
+                    error_reporting: true,
                 },
                 startup: StartupSettings {
                     start_on_system_startup: true,
                     minimize_to_tray: false,
-                    check_for_updates: false,
+                    check_for_updates: true,
                     last_update_check: DateTime::from_timestamp(1_700_000_000, 0),
-                    auto_update_settings: false,
+                    auto_update_settings: true,
                 },
                 sidebar_collapsed: true,
                 engine: EngineSettings { choice: None },
@@ -591,7 +591,7 @@ mod tests {
         .unwrap();
 
         change_config(&path, |config| {
-            config.engine.choice = Some(EngineChoice::DetectedEngine);
+            config.choose_engine(EngineChoice::DetectedEngine)
         })
         .unwrap();
 

@@ -30,6 +30,12 @@ pub struct AppConfigV3 {
     pub engine: EngineSettings,
 }
 
+impl AppConfigV3 {
+    pub fn choose_engine(&mut self, choice: EngineChoice) {
+        self.engine.choice = Some(choice);
+    }
+}
+
 impl From<AppConfigV2> for AppConfigV3 {
     fn from(v2: AppConfigV2) -> Self {
         Self {
@@ -59,15 +65,15 @@ mod tests {
             theme: Theme::Dark,
             language: Language::Russian,
             telemetry: TelemetrySettings {
-                send_anonymous_usage_data: false,
-                error_reporting: false,
+                send_anonymous_usage_data: true,
+                error_reporting: true,
             },
             startup: StartupSettings {
                 start_on_system_startup: true,
                 minimize_to_tray: false,
-                check_for_updates: false,
+                check_for_updates: true,
                 last_update_check: DateTime::from_timestamp(1_700_000_000, 0),
-                auto_update_settings: false,
+                auto_update_settings: true,
             },
             sidebar_collapsed: true,
         }
@@ -88,6 +94,62 @@ mod tests {
                 startup: v2.startup,
                 sidebar_collapsed: v2.sidebar_collapsed,
                 engine: EngineSettings { choice: None },
+            }
+        );
+    }
+
+    #[test]
+    fn test_migration_fixture_differs_from_the_defaults_in_every_field() {
+        let changed = v2_with_every_value_changed();
+        let default = AppConfigV2::default();
+
+        assert_ne!(changed.theme, default.theme);
+        assert_ne!(changed.language, default.language);
+        assert_ne!(
+            changed.telemetry.send_anonymous_usage_data,
+            default.telemetry.send_anonymous_usage_data
+        );
+        assert_ne!(
+            changed.telemetry.error_reporting,
+            default.telemetry.error_reporting
+        );
+        assert_ne!(
+            changed.startup.start_on_system_startup,
+            default.startup.start_on_system_startup
+        );
+        assert_ne!(
+            changed.startup.minimize_to_tray,
+            default.startup.minimize_to_tray
+        );
+        assert_ne!(
+            changed.startup.check_for_updates,
+            default.startup.check_for_updates
+        );
+        assert_ne!(
+            changed.startup.last_update_check,
+            default.startup.last_update_check
+        );
+        assert_ne!(
+            changed.startup.auto_update_settings,
+            default.startup.auto_update_settings
+        );
+        assert_ne!(changed.sidebar_collapsed, default.sidebar_collapsed);
+    }
+
+    #[test]
+    fn test_choosing_an_engine_changes_only_the_engine_choice() {
+        let before = AppConfigV3::from(v2_with_every_value_changed());
+        let mut after = before.clone();
+
+        after.choose_engine(EngineChoice::NookatEngine);
+
+        assert_eq!(
+            after,
+            AppConfigV3 {
+                engine: EngineSettings {
+                    choice: Some(EngineChoice::NookatEngine),
+                },
+                ..before
             }
         );
     }
