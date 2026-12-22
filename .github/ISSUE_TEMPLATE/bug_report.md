@@ -25,8 +25,9 @@ If applicable, add screenshots to help explain your problem.
 
 **Desktop (please complete the following information):**
 
-- OS: [e.g. iOS]
-- Nookat Version [e.g. 22]
+- OS: [e.g. macOS 26.1 on Apple Silicon]
+- Nookat version: [e.g. 0.1.12, shown in Settings > General]
+- Container engine: [e.g. Colima, OrbStack or Docker Desktop, with its version]
 
 **Additional context**
 Add any other context about the problem here.
