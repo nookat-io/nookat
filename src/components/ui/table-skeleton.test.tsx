@@ -44,6 +44,7 @@ const loadingTables: [string, ReactElement][] = [
       onSelectionChange={() => {}}
       volumes={[]}
       sizes={{}}
+      users={{}}
       isLoading
       emptyState="No containers yet"
     />,

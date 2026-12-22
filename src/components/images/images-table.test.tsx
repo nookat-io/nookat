@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { ImagesTable } from './images-table';
 import { Image } from './image-types';
+import { recordCommands } from '../../tests/containers';
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const webImage: Image = {
   id: 'bbb',
@@ -37,9 +40,9 @@ it('spans the error row across every header column', () => {
   expect(onlyCellSpan()).toBe(7);
 });
 
-it('describes deleting an image in use with valid HTML', async () => {
+it('does not offer to delete an image a container uses', async () => {
   const user = userEvent.setup();
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const sent = recordCommands({});
   render(
     <ImagesTable
       selectedImages={[]}
@@ -51,42 +54,33 @@ it('describes deleting an image in use with valid HTML', async () => {
 
   const row = screen.getByRole('row', { name: /web/ });
   await user.click(within(row).getByRole('button', { name: 'Image actions' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
 
-  const dialog = screen.getByRole('dialog', { name: 'Confirm Delete Image' });
-  expect(dialog).toHaveAccessibleDescription(
-    expect.stringContaining(
-      'Are you sure you want to delete the image web:latest?'
-    )
-  );
-  expect(dialog).toHaveAccessibleDescription(
-    expect.stringContaining(
-      'Warning: This image is currently in use by containers.'
-    )
-  );
-  expect(dialog.querySelectorAll('p div, p p')).toHaveLength(0);
-  expect(consoleError).not.toHaveBeenCalled();
+  const remove = await screen.findByRole('menuitem', { name: 'Delete' });
+  expect(remove).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByText('Used by a container')).toBeInTheDocument();
+  await user.click(remove);
+  expect(sent).toEqual([]);
 });
 
-it('gives the focus back to the row menu when the delete dialog closes', async () => {
+it('deletes an unused image from the row menu without asking', async () => {
   const user = userEvent.setup();
+  const sent = recordCommands({ delete_image: () => null });
+  const onImagesDeleted = vi.fn();
   render(
     <ImagesTable
       selectedImages={[]}
       onSelectionChange={() => {}}
-      images={[webImage]}
+      images={[{ ...webImage, in_use: false }]}
+      onImagesDeleted={onImagesDeleted}
       emptyState={null}
     />
   );
 
-  const menu = within(screen.getByRole('row', { name: /web/ })).getByRole(
-    'button',
-    { name: 'Image actions' }
-  );
-  await user.click(menu);
+  const row = screen.getByRole('row', { name: /web/ });
+  await user.click(within(row).getByRole('button', { name: 'Image actions' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-  await user.keyboard('{Escape}');
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  expect(menu).toHaveFocus();
+  expect(sent).toEqual([{ cmd: 'delete_image', args: { imageId: 'bbb' } }]);
+  expect(onImagesDeleted).toHaveBeenCalledWith(['bbb']);
 });

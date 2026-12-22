@@ -15,8 +15,8 @@ use crate::handlers::{
     inspect_volume, install_colima_command, is_colima_supported, list_containers, list_images,
     list_networks, list_volumes, open_terminal, operating_system, pause_container,
     prune_containers, prune_images, prune_volumes, pull_image, remove_container, remove_network,
-    remove_volume, restart_app, restart_container, save_container_logs, search_docker_hub,
-    start_colima_vm_command, start_container, start_engine_state_monitoring,
+    remove_volume, restart_app, restart_colima_vm_command, restart_container, save_container_logs,
+    search_docker_hub, start_colima_vm_command, start_container, start_engine_state_monitoring,
     stop_colima_vm_command, stop_container, unpause_container, update_language,
     update_last_update_check, update_sidebar_collapsed, update_startup_settings,
     update_telemetry_settings, update_theme, use_colima_docker_context_command,
@@ -201,6 +201,7 @@ pub fn run() {
             get_binary_install_plan,
             start_colima_vm_command,
             stop_colima_vm_command,
+            restart_colima_vm_command,
             use_colima_docker_context_command,
         ])
         .setup(|app| {

@@ -1,7 +1,7 @@
 # [DIST-013] Ship Colima inside Nookat as the built-in Nookat Engine on macOS
 
 - **Status:** Not started
-- **Related:** DIST-004, DIST-008, DIST-015, DIST-017, ENGINE-008, ENGINE-009, MODEL-001, TRAY-005, #74
+- **Related:** DIST-004, DIST-008, DIST-015, DIST-017, ENGINE-009, MODEL-001, TRAY-005, #74
 
 ## Problem
 

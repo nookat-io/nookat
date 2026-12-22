@@ -16,6 +16,7 @@ import { Callout } from '../../../ui/callout';
 const FAILURE_TITLES: Record<EngineOperation, string> = {
   install: 'Installation failed',
   start: 'Engine start failed',
+  restart: 'Engine restart failed',
   stop: 'Engine stop failed',
 };
 
@@ -49,6 +50,7 @@ export function InstallationProgress({
   const isActive =
     step === 'installing' ||
     step === 'starting-vm' ||
+    step === 'restarting' ||
     step === 'validating' ||
     step === 'stopping-vm';
   const isComplete = step === 'complete';

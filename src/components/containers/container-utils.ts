@@ -81,6 +81,9 @@ export const needsForceToDelete = (container: Container) =>
 export const canDeleteContainer = (container: Container) =>
   deletesWithoutForce(container) || needsForceToDelete(container);
 
+export const asksBeforeDeleting = (containers: Container[]) =>
+  containers.length > 1 || containers.some(needsForceToDelete);
+
 export const formatContainerName = (container: Container): string => {
   if (container.names && container.names.length > 0) {
     let first_name = container.names[0];

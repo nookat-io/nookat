@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { EngineActions, EngineProgress } from './engine-actions';
@@ -11,19 +11,25 @@ const progressAt = (step: string): ColimaEngineStopProgressType => ({
   logs: [],
 });
 
-function renderActions(isEngineRunning: boolean, isStopping = false) {
+function renderActions(
+  isEngineRunning: boolean,
+  { isStopping = false, isRestarting = false } = {}
+) {
   const onStartEngine = vi.fn();
   const onStopEngine = vi.fn();
+  const onRestartEngine = vi.fn();
   render(
     <EngineActions
       isEngineRunning={isEngineRunning}
-      isBusy={isStopping}
+      isBusy={isStopping || isRestarting}
       isStopping={isStopping}
+      isRestarting={isRestarting}
       onStartEngine={onStartEngine}
       onStopEngine={onStopEngine}
+      onRestartEngine={onRestartEngine}
     />
   );
-  return { onStartEngine, onStopEngine };
+  return { onStartEngine, onStopEngine, onRestartEngine };
 }
 
 describe('EngineActions', () => {
@@ -37,39 +43,48 @@ describe('EngineActions', () => {
     expect(
       screen.queryByRole('button', { name: 'Stop Engine' })
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Restart Engine' })
+    ).not.toBeInTheDocument();
   });
 
-  it('asks before it stops a running engine', async () => {
+  it('stops a running engine without asking, since it starts again', async () => {
     const user = userEvent.setup();
     const { onStopEngine } = renderActions(true);
 
     await user.click(screen.getByRole('button', { name: 'Stop Engine' }));
-    expect(onStopEngine).not.toHaveBeenCalled();
-
-    const dialog = screen.getByRole('dialog');
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Stop Engine' })
-    );
 
     expect(onStopEngine).toHaveBeenCalledTimes(1);
-    expect(dialog).not.toBeInTheDocument();
-  });
-
-  it('keeps the engine running when the user cancels', async () => {
-    const user = userEvent.setup();
-    const { onStopEngine } = renderActions(true);
-
-    await user.click(screen.getByRole('button', { name: 'Stop Engine' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    expect(onStopEngine).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('shows that the engine is stopping and cannot be stopped twice', () => {
-    renderActions(true, true);
+    renderActions(true, { isStopping: true });
 
     expect(screen.getByRole('button', { name: 'Stopping...' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Restart Engine' })
+    ).toBeDisabled();
+  });
+
+  it('restarts a running engine without asking, since a restart loses no data', async () => {
+    const user = userEvent.setup();
+    const { onRestartEngine, onStopEngine } = renderActions(true);
+
+    await user.click(screen.getByRole('button', { name: 'Restart Engine' }));
+
+    expect(onRestartEngine).toHaveBeenCalledTimes(1);
+    expect(onStopEngine).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows that the engine is restarting and offers neither restart nor stop', () => {
+    renderActions(true, { isRestarting: true });
+
+    expect(
+      screen.getByRole('button', { name: 'Restarting...' })
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop Engine' })).toBeDisabled();
   });
 });
 

@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { BrushCleaning } from 'lucide-react';
+import { Button } from '../ui/button';
 import { PullImage } from './pull/pull-image-modal';
 import { Image, ImagePruneScope, PruneResult } from './image-types';
 import { ImageActionService } from './image-actions-service';
-import { PruneConfirmDialog } from './dialogs/PruneConfirmDialog';
-import { DeleteConfirmDialog } from './dialogs/DeleteConfirmDialog';
+import { PruneDialog } from './dialogs/PruneDialog';
 import { PruneResultsDialog } from './dialogs/PruneResultsDialog';
+import { DeleteSelectedButton } from '../common/delete-selected-button';
 
 interface ImageActionsProps {
   selectedImages: string[];
@@ -22,59 +24,65 @@ export function ImageActions({
   const [isPruning, setIsPruning] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [pruneDialogOpen, setPruneDialogOpen] = useState(false);
-  const [confirmPruneDialogOpen, setConfirmPruneDialogOpen] = useState(false);
-  const [confirmDeleteDialogOpen, setConfirmDeleteDialogOpen] = useState(false);
+  const [resultsDialogOpen, setResultsDialogOpen] = useState(false);
   const [pruneResult, setPruneResult] = useState<PruneResult | null>(null);
 
   const handlePrune = async (scope: ImagePruneScope) => {
     setIsPruning(true);
     const result = await ImageActionService.pruneImages(scope);
     setIsPruning(false);
-    setConfirmPruneDialogOpen(false);
+    setPruneDialogOpen(false);
     if (result) {
       setPruneResult(result);
-      setPruneDialogOpen(true);
+      setResultsDialogOpen(true);
     }
   };
 
   const handleDeleteSelected = async () => {
     setIsDeleting(true);
-    setConfirmDeleteDialogOpen(false);
-
-    const deletedIds = await ImageActionService.deleteImages(selectedImages);
-    onImagesDeleted?.(deletedIds);
-    onSelectionChange?.(
-      selectedImages.filter(imageId => !deletedIds.includes(imageId))
-    );
-    setIsDeleting(false);
+    try {
+      const deletedIds = await ImageActionService.deleteImages(selectedImages);
+      onImagesDeleted?.(deletedIds);
+      onSelectionChange?.(
+        selectedImages.filter(imageId => !deletedIds.includes(imageId))
+      );
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
     <div className="flex items-center gap-2">
       <PullImage />
 
-      <PruneConfirmDialog
-        open={confirmPruneDialogOpen}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setPruneDialogOpen(true)}
+        disabled={isPruning}
+      >
+        <BrushCleaning className="mr-2 h-4 w-4" />
+        {isPruning ? 'Pruning...' : 'Prune Unused'}
+      </Button>
+      <PruneDialog
+        open={pruneDialogOpen}
         isPruning={isPruning}
         images={images}
-        onOpenChange={setConfirmPruneDialogOpen}
+        onOpenChange={setPruneDialogOpen}
         onConfirm={handlePrune}
       />
 
       {selectedImages.length > 0 && (
-        <DeleteConfirmDialog
-          open={confirmDeleteDialogOpen}
+        <DeleteSelectedButton
           isDeleting={isDeleting}
-          selectedCount={selectedImages.length}
-          onOpenChange={setConfirmDeleteDialogOpen}
-          onConfirm={handleDeleteSelected}
+          onClick={handleDeleteSelected}
         />
       )}
 
       <PruneResultsDialog
-        open={pruneDialogOpen}
+        open={resultsDialogOpen}
         result={pruneResult}
-        onOpenChange={setPruneDialogOpen}
+        onOpenChange={setResultsDialogOpen}
       />
     </div>
   );

@@ -2,7 +2,8 @@ use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, Inst
 use crate::entities::{ConnectedEngine, EngineStatus};
 use crate::services::engine::{
     binary_install_plan, describe_connected_engine, install_colima, managed_colima_endpoint,
-    read_colima_vm, start_colima_vm, stop_colima_vm, use_colima_docker_context, COLIMA_MANAGED,
+    read_colima_vm, restart_colima_vm, start_colima_vm, stop_colima_vm, use_colima_docker_context,
+    COLIMA_MANAGED,
 };
 use crate::services::shell::{is_colima_available, is_homebrew_available};
 use crate::state::SharedEngineState;
@@ -109,6 +110,19 @@ pub async fn stop_colima_vm_command(
     let stopped = stop_colima_vm(&app).await;
     state.forget_connection().await;
     stopped
+}
+
+#[tauri::command]
+#[instrument(skip_all, err)]
+pub async fn restart_colima_vm_command(
+    app: tauri::AppHandle,
+    state: State<'_, SharedEngineState>,
+    changes: ColimaVmSettingsChanges,
+) -> Result<(), String> {
+    info!("Restarting Colima VM with changes: {:?}", changes);
+    let restarted = restart_colima_vm(&app, changes).await;
+    state.forget_connection().await;
+    restarted
 }
 
 #[tauri::command]

@@ -126,7 +126,7 @@ describe('network deletion errors', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'Delete Selected' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(onSelectionChange).toHaveBeenCalledWith(['backend']);
     expect(toast.error).toHaveBeenCalledWith(
@@ -153,7 +153,7 @@ describe('network deletion errors', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'Delete Selected' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(toast.success).toHaveBeenCalledWith('Deleted 2 networks');
     expect(onSelectionChange).toHaveBeenCalledWith([]);
@@ -169,7 +169,7 @@ describe('network deletion errors', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'Delete Selected' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(toast.error).toHaveBeenCalledWith(
       'Failed to delete 2 networks: Docker not found'

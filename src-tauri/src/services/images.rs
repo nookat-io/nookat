@@ -31,7 +31,7 @@ const DOCKER_HUB_USER_AGENT: &str = "Nookat/1.0";
 pub struct ImagesService {}
 
 impl ImagesService {
-    #[instrument(skip_all, err)]
+    #[instrument(skip_all)]
     pub async fn get_images(
         docker: &Docker,
         containers: &[ContainerSummary],
@@ -807,9 +807,10 @@ mod tests {
     mod against_a_fake_daemon {
         use super::super::ImagesService;
         use crate::entities::{ImagePruneScope, ImagePullOutcome, PrunedImage};
-        use crate::services::fake_docker_daemon::{http_response, request_lines, serve_daemon};
+        use crate::services::fake_docker_daemon::{
+            connect, http_response, request_lines, serve_daemon,
+        };
         use bollard::models::ContainerSummary;
-        use bollard::Docker;
         use reqwest::Url;
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Arc;
@@ -826,12 +827,7 @@ mod tests {
             let requests = serve_daemon(&socket, |_| {
                 http_response("200 OK", "application/json", WEB_AND_IDLE_IMAGES)
             });
-            let docker = Docker::connect_with_unix(
-                socket.to_str().unwrap(),
-                5,
-                bollard::API_DEFAULT_VERSION,
-            )
-            .unwrap();
+            let docker = connect(&socket);
             let containers = [ContainerSummary {
                 image_id: Some("sha256:web".to_string()),
                 ..Default::default()
@@ -867,12 +863,7 @@ mod tests {
                     "{\"status\":\"Pulling from library/alpine\",\"id\":\"3.20\"}\n{\"status\":\"Status: Downloaded newer image for alpine:3.20\"}\n",
                 )
             });
-            let docker = Docker::connect_with_unix(
-                socket.to_str().unwrap(),
-                5,
-                bollard::API_DEFAULT_VERSION,
-            )
-            .unwrap();
+            let docker = connect(&socket);
 
             let outcome = ImagesService::pull_image(
                 &docker,
@@ -924,12 +915,7 @@ mod tests {
                 };
                 http_response("200 OK", "application/json", images)
             });
-            let docker = Docker::connect_with_unix(
-                socket.to_str().unwrap(),
-                5,
-                bollard::API_DEFAULT_VERSION,
-            )
-            .unwrap();
+            let docker = connect(&socket);
 
             let result = ImagesService::perform_prune(&docker, ImagePruneScope::Dangling)
                 .await
@@ -975,12 +961,7 @@ mod tests {
                     r#"{"message":"No such image: localhost:5000/alpine:3.20"}"#,
                 )
             });
-            let docker = Docker::connect_with_unix(
-                socket.to_str().unwrap(),
-                5,
-                bollard::API_DEFAULT_VERSION,
-            )
-            .unwrap();
+            let docker = connect(&socket);
 
             let result = ImagesService::delete_image(&docker, "localhost:5000/alpine:3.20").await;
 

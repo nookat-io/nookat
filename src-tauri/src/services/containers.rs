@@ -17,7 +17,7 @@ const INTERACTIVE_SHELLS: [&str; 2] = ["bash", "sh"];
 pub struct ContainersService {}
 
 impl ContainersService {
-    #[instrument(skip_all, err)]
+    #[instrument(skip_all)]
     pub async fn get_containers(docker: &Docker) -> Result<Vec<ContainerSummary>, String> {
         let options = ListContainersOptions {
             all: true,
@@ -130,24 +130,21 @@ impl ContainersService {
         };
 
         let mut log_stream = docker.logs(id, Some(options));
-        let mut logs = Vec::new();
+        let mut output = Vec::new();
 
         while let Some(log_output) = log_stream.next().await {
             match log_output.map_err(|e| format!("Error reading log stream: {}", e))? {
                 LogOutput::StdOut { message }
                 | LogOutput::StdErr { message }
-                | LogOutput::Console { message } => {
-                    logs.push(
-                        String::from_utf8_lossy(&message)
-                            .trim_end_matches(['\r', '\n'])
-                            .to_string(),
-                    );
-                }
+                | LogOutput::Console { message } => output.extend_from_slice(&message),
                 LogOutput::StdIn { .. } => {}
             }
         }
 
-        Ok(logs)
+        Ok(String::from_utf8_lossy(&output)
+            .lines()
+            .map(str::to_string)
+            .collect())
     }
 
     #[instrument(skip_all, err)]
@@ -332,7 +329,8 @@ mod tests {
     mod against_a_fake_daemon {
         use super::*;
         use crate::services::fake_docker_daemon::{
-            http_response, request_lines, serve_daemon, RecordedRequests,
+            chunked_http_response, connect, http_response, request_lines, serve_daemon,
+            RecordedRequests,
         };
         use tempfile::TempDir;
 
@@ -343,12 +341,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let socket = dir.path().join("docker.sock");
             let requests = serve_daemon(&socket, move |_| response.clone());
-            let docker = Docker::connect_with_unix(
-                socket.to_str().unwrap(),
-                5,
-                bollard::API_DEFAULT_VERSION,
-            )
-            .unwrap();
+            let docker = connect(&socket);
             (dir, docker, requests)
         }
 
@@ -361,6 +354,13 @@ mod tests {
             body: &str,
         ) -> (TempDir, Docker, RecordedRequests) {
             daemon_answering(http_response("200 OK", content_type, body))
+        }
+
+        fn daemon_answering_logs_in_pieces(
+            content_type: &str,
+            pieces: &[&str],
+        ) -> (TempDir, Docker, RecordedRequests) {
+            daemon_answering(chunked_http_response(content_type, pieces))
         }
 
         fn lines_of_the_web_log() -> Result<Vec<String>, String> {
@@ -397,6 +397,40 @@ mod tests {
         async fn logs_of_a_tty_container_return_each_line_without_its_line_break() {
             let (_dir, docker, _requests) =
                 daemon_answering_logs(RAW_STREAM, "booting\r\nlistening on :80\r\n");
+
+            let logs = ContainersService::get_container_logs(&docker, "web", 1000).await;
+
+            assert_eq!(logs, lines_of_the_web_log());
+        }
+
+        #[tokio::test]
+        async fn logs_of_a_tty_container_join_a_line_the_daemon_sent_in_two_pieces() {
+            let (_dir, docker, _requests) = daemon_answering_logs_in_pieces(
+                RAW_STREAM,
+                &["booting\r\nlisten", "ing on :80\r\n"],
+            );
+
+            let logs = ContainersService::get_container_logs(&docker, "web", 1000).await;
+
+            assert_eq!(logs, lines_of_the_web_log());
+        }
+
+        #[tokio::test]
+        async fn logs_join_a_long_line_the_daemon_split_into_two_frames() {
+            let (_dir, docker, _requests) = daemon_answering_logs(
+                MULTIPLEXED_STREAM,
+                "\u{1}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{8}booting\n\u{1}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{d}listening on \u{1}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{4}:80\n",
+            );
+
+            let logs = ContainersService::get_container_logs(&docker, "web", 1000).await;
+
+            assert_eq!(logs, lines_of_the_web_log());
+        }
+
+        #[tokio::test]
+        async fn logs_keep_a_last_line_that_has_no_line_break() {
+            let (_dir, docker, _requests) =
+                daemon_answering_logs(RAW_STREAM, "booting\r\nlistening on :80");
 
             let logs = ContainersService::get_container_logs(&docker, "web", 1000).await;
 

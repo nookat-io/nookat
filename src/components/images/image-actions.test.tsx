@@ -98,10 +98,7 @@ describe('image actions', () => {
       />
     );
 
-    await user.click(
-      screen.getByRole('button', { name: 'Delete Selected (2)' })
-    );
-    await user.click(screen.getByRole('button', { name: 'Delete Images' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(toast.error).toHaveBeenCalledWith('Failed to delete 1 of 2 images', {
       description: <FailureReasons reasons={[IN_USE]} />,
@@ -111,16 +108,14 @@ describe('image actions', () => {
     expect(onSelectionChange).toHaveBeenCalledWith(['bbb']);
   });
 
-  it('confirms deleting the selected images in a toast, like the other pages', async () => {
+  it('deletes the selected images without asking, since they can be pulled or built again', async () => {
     const user = userEvent.setup();
     mockImageCommands({ delete_image: () => null });
     render(<ImageActions selectedImages={['aaa', 'bbb']} images={[]} />);
 
-    await user.click(
-      screen.getByRole('button', { name: 'Delete Selected (2)' })
-    );
-    await user.click(screen.getByRole('button', { name: 'Delete Images' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(toast.success).toHaveBeenCalledWith('Deleted 2 images');
     expect(toast.error).not.toHaveBeenCalled();
   });
@@ -297,22 +292,23 @@ describe('image actions', () => {
 
   it('reports a failed delete from the row menu in a toast with the reason from the backend and keeps the image listed', async () => {
     const user = userEvent.setup();
-    mockImageCommands({ delete_image: deleteFailingFor('bbb', IN_USE) });
+    mockImageCommands({
+      delete_image: deleteFailingFor(alpineImage.id, IN_USE),
+    });
     const onImagesDeleted = vi.fn();
     render(
       <ImagesTable
         selectedImages={[]}
         onSelectionChange={() => {}}
-        images={[webImage]}
+        images={[alpineImage]}
         onImagesDeleted={onImagesDeleted}
         emptyState={null}
       />
     );
 
-    const row = screen.getByRole('row', { name: /web/ });
+    const row = screen.getByRole('row', { name: /alpine/ });
     await user.click(within(row).getByRole('button'));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-    await user.click(screen.getByRole('button', { name: 'Delete Image' }));
 
     expect(toast.error).toHaveBeenCalledWith('Failed to delete image', {
       description: <FailureReasons reasons={[IN_USE]} />,
@@ -359,21 +355,14 @@ describe('image actions', () => {
 
     const row = screen.getByRole('row', { name: /localhost:5000\/alpine/ });
     await user.click(within(row).getByRole('button'));
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-
-    const dialog = screen.getByRole('dialog');
     expect(
-      within(dialog).getByText('localhost:5000/alpine:3.20')
-    ).toBeInTheDocument();
-    expect(within(dialog).getByText('alpine:3.20')).toBeInTheDocument();
-    expect(within(dialog).queryByText(/in use/)).not.toBeInTheDocument();
-    expect(
-      within(dialog).queryByRole('button', { name: 'Delete Image' })
+      screen.queryByRole('menuitem', { name: 'Delete' })
     ).not.toBeInTheDocument();
-
     await user.click(
-      within(dialog).getByRole('button', { name: 'Remove Tag' })
+      await screen.findByRole('menuitem', { name: 'Remove Tag' })
     );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     expect(deleted).toEqual(['localhost:5000/alpine:3.20']);
     expect(onImagesDeleted).toHaveBeenCalledWith([
@@ -418,8 +407,9 @@ describe('image actions', () => {
 
     const row = screen.getByRole('row', { name: /localhost:5000\/alpine/ });
     await user.click(within(row).getByRole('button'));
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-    await user.click(screen.getByRole('button', { name: 'Remove Tag' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Remove Tag' })
+    );
 
     expect(toast.error).toHaveBeenCalledWith(
       `Failed to remove tag localhost:5000/alpine:3.20: ${reason}`

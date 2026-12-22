@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEngineStatus } from '../../../../hooks/use-engine-status';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { toast } from 'sonner';
 import { DockerInfo } from '../../../../types/docker-info';
 import { errorMessage } from '../../../../utils/error-message';
 import {
@@ -37,6 +38,16 @@ function withSettingChange<K extends EditableColimaVmSetting>(
   }
   return next;
 }
+
+const validatingEngine =
+  (completedLog: string) =>
+  (previous: InstallationProgress): InstallationProgress => ({
+    ...previous,
+    step: 'Validating engine...',
+    message: 'Testing Docker connectivity and engine status',
+    percentage: 95,
+    logs: [...previous.logs, completedLog],
+  });
 
 const withoutHomebrew = (method: InstallationMethod): InstallationMethod =>
   method === 'homebrew' ? 'binary' : method;
@@ -83,6 +94,7 @@ export interface EngineSettingsActions {
   fetchEngineDetails: () => Promise<void>;
   fetchColimaVm: () => Promise<void>;
   handleStopEngine: () => Promise<void>;
+  handleRestartEngine: () => Promise<void>;
   checkColimaSupport: () => Promise<void>;
   dismissStartPrompt: () => void;
   startEngineFromPrompt: () => Promise<void>;
@@ -131,6 +143,7 @@ export function useEngineSettingsState(): [
     kind: 'checking',
   });
   const latestEngineDetailsRequest = useRef(0);
+  const holdsEngineDetailsWhileRestarting = useRef(false);
   const [showEngineConfig, setShowEngineConfig] = useState(false);
   const { status: engineStatus } = useEngineStatus();
   const engineAnswers =
@@ -171,7 +184,10 @@ export function useEngineSettingsState(): [
     const unlessSuperseded =
       <T>(apply: (value: T) => void) =>
       (value: T) => {
-        if (request === latestEngineDetailsRequest.current) {
+        if (
+          request === latestEngineDetailsRequest.current &&
+          !holdsEngineDetailsWhileRestarting.current
+        ) {
           apply(value);
         }
       };
@@ -325,16 +341,9 @@ export function useEngineSettingsState(): [
 
         const unlistenVMComplete = listen('vm-startup-complete', () => {
           setInstallationStep('validating');
-          setInstallationProgress(prev => ({
-            ...prev,
-            step: 'Validating engine...',
-            message: 'Testing Docker connectivity and engine status',
-            percentage: 95,
-            logs: [
-              ...prev.logs,
-              '[INFO] Engine startup completed successfully',
-            ],
-          }));
+          setInstallationProgress(
+            validatingEngine('[INFO] Engine startup completed successfully')
+          );
         });
         unlistenPromises.push(unlistenVMComplete);
 
@@ -359,8 +368,10 @@ export function useEngineSettingsState(): [
       return;
     }
 
+    const restarted = installationOperation === 'restart';
     const engineReady = setTimeout(() => {
       setInstallationStep('complete');
+      holdsEngineDetailsWhileRestarting.current = false;
       fetchEngineDetails().catch(() => {});
       refreshColimaVmAfterStart();
       setInstallationProgress(prev => ({
@@ -368,12 +379,51 @@ export function useEngineSettingsState(): [
         step: 'Engine Ready!',
         message: 'Colima engine is ready to use',
         percentage: 100,
-        logs: [...prev.logs, '[INFO] Engine started successfully'],
+        logs: [
+          ...prev.logs,
+          restarted
+            ? '[INFO] Engine restarted successfully'
+            : '[INFO] Engine started successfully',
+        ],
       }));
+      if (restarted) {
+        toast.success('Engine restarted');
+      }
     }, ENGINE_VALIDATION_MS);
 
     return () => clearTimeout(engineReady);
-  }, [installationStep, fetchEngineDetails, refreshColimaVmAfterStart]);
+  }, [
+    installationStep,
+    installationOperation,
+    fetchEngineDetails,
+    refreshColimaVmAfterStart,
+  ]);
+
+  useEffect(() => {
+    if (installationStep !== 'restarting') {
+      return;
+    }
+
+    let stopLogs: string[] = [];
+    const unlistenPromises = [
+      listen<ColimaEngineStopProgressType>('vm-stop-progress', event => {
+        stopLogs = event.payload.logs;
+        setInstallationProgress({ ...event.payload, percentage: null });
+      }),
+      listen<InstallationProgress>('vm-startup-progress', event =>
+        setInstallationProgress({
+          ...event.payload,
+          logs: [...stopLogs, ...event.payload.logs],
+        })
+      ),
+    ];
+
+    return () => {
+      unlistenPromises.forEach(unlisten => {
+        unlisten.then(cleanup => cleanup());
+      });
+    };
+  }, [installationStep]);
 
   useEffect(() => {
     if (stopStep !== 'stopping-vm') {
@@ -386,6 +436,7 @@ export function useEngineSettingsState(): [
       ),
       listen<ColimaEngineStopProgressType | null>('vm-stop-complete', event => {
         setStopStep('complete');
+        toast.success('Engine stopped');
         const progressReportedByBackend = event.payload;
         setStopProgress(
           prev => progressReportedByBackend ?? { ...prev, percentage: 100 }
@@ -478,6 +529,33 @@ export function useEngineSettingsState(): [
     }
   };
 
+  const handleRestartEngine = async () => {
+    holdsEngineDetailsWhileRestarting.current = true;
+    setInstallationOperation('restart');
+    setInstallationStep('restarting');
+    setError(null);
+    setInstallationProgress({
+      step: 'Restarting Engine...',
+      message: 'Stopping the Colima virtual machine to start it again',
+      percentage: null,
+      logs: ['[INFO] Restarting Colima engine...'],
+    });
+
+    try {
+      await invoke('restart_colima_vm_command', { changes });
+      setInstallationStep('validating');
+      setInstallationProgress(
+        validatingEngine('[INFO] Engine restart completed successfully')
+      );
+    } catch (error) {
+      console.error('Engine restart failed:', error);
+      setError(errorMessage(error));
+      setInstallationStep('error');
+      holdsEngineDetailsWhileRestarting.current = false;
+      fetchEngineDetails().catch(() => {});
+    }
+  };
+
   const dismissStartPrompt = () => setStartPromptOpen(false);
 
   const startEngineFromPrompt = () => {
@@ -563,6 +641,7 @@ export function useEngineSettingsState(): [
     fetchEngineDetails,
     fetchColimaVm,
     handleStopEngine,
+    handleRestartEngine,
     checkColimaSupport,
     dismissStartPrompt,
     startEngineFromPrompt,

@@ -16,7 +16,7 @@ const SYSTEM_NETWORKS: [&str; 3] = ["bridge", "host", "none"];
 pub struct NetworksService {}
 
 impl NetworksService {
-    #[instrument(skip_all, err)]
+    #[instrument(skip_all)]
     pub async fn get_networks(docker: &Docker) -> Result<Vec<Network>, String> {
         let not_dangling = ListNetworksOptions {
             filters: Some(HashMap::from([(
@@ -157,14 +157,9 @@ mod tests {
     #[cfg(unix)]
     mod against_a_fake_daemon {
         use super::super::NetworksService;
-        use crate::services::fake_docker_daemon::{http_response, request_lines, serve_daemon};
-        use bollard::Docker;
-        use std::path::Path;
-
-        fn connect(socket: &Path) -> Docker {
-            Docker::connect_with_unix(socket.to_str().unwrap(), 5, bollard::API_DEFAULT_VERSION)
-                .unwrap()
-        }
+        use crate::services::fake_docker_daemon::{
+            connect, http_response, request_lines, serve_daemon,
+        };
 
         fn first_line(request: &str) -> &str {
             request.lines().next().unwrap_or_default()

@@ -51,23 +51,6 @@ pub enum ContainerState {
     Stopping,
 }
 
-impl From<String> for ContainerState {
-    fn from(state: String) -> Self {
-        match state.to_lowercase().as_str() {
-            "empty" => ContainerState::Empty,
-            "created" => ContainerState::Created,
-            "running" => ContainerState::Running,
-            "paused" => ContainerState::Paused,
-            "restarting" => ContainerState::Restarting,
-            "exited" => ContainerState::Exited,
-            "removing" => ContainerState::Removing,
-            "dead" => ContainerState::Dead,
-            "stopping" => ContainerState::Stopping,
-            _ => ContainerState::Empty,
-        }
-    }
-}
-
 impl From<bollard::models::ContainerSummaryStateEnum> for ContainerState {
     fn from(state: bollard::models::ContainerSummaryStateEnum) -> Self {
         use bollard::models::ContainerSummaryStateEnum as Bollard;
@@ -78,7 +61,7 @@ impl From<bollard::models::ContainerSummaryStateEnum> for ContainerState {
             Bollard::RUNNING => ContainerState::Running,
             Bollard::PAUSED => ContainerState::Paused,
             Bollard::RESTARTING => ContainerState::Restarting,
-            Bollard::EXITED => ContainerState::Exited,
+            Bollard::EXITED | Bollard::STOPPED => ContainerState::Exited,
             Bollard::REMOVING => ContainerState::Removing,
             Bollard::DEAD => ContainerState::Dead,
             Bollard::STOPPING => ContainerState::Stopping,
@@ -150,6 +133,49 @@ impl From<ContainerSummary> for Container {
             mounts: container
                 .mounts
                 .map(|mounts| mounts.into_iter().map(|mount| mount.into()).collect()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    fn listed_in_state(state: &str) -> Container {
+        let summary: ContainerSummary =
+            serde_json::from_value(json!({ "Id": "web-1", "State": state })).unwrap();
+        summary.into()
+    }
+
+    fn state_sent_to_the_frontend(container: &Container) -> Value {
+        serde_json::to_value(container).unwrap()["state"].clone()
+    }
+
+    #[test]
+    fn a_podman_container_that_stopped_and_awaits_cleanup_is_exited() {
+        let container = listed_in_state("stopped");
+
+        assert_eq!(container.state, Some(ContainerState::Exited));
+        assert_eq!(state_sent_to_the_frontend(&container), "exited");
+    }
+
+    #[test]
+    fn every_other_engine_state_reaches_the_frontend_under_its_own_name() {
+        for state in [
+            "",
+            "created",
+            "running",
+            "paused",
+            "restarting",
+            "exited",
+            "removing",
+            "dead",
+            "stopping",
+        ] {
+            let container = listed_in_state(state);
+
+            assert_eq!(state_sent_to_the_frontend(&container), state, "{state}");
         }
     }
 }
