@@ -18,7 +18,8 @@ Today they have to stop the engine, wait, and start it again.
 
 ## Scope
 
-- A Restart Engine action next to Start and Stop, with a confirm dialog that says running containers will stop.
+- A Restart Engine action next to Start and Stop.
+  It follows the UX-011 rule: a restart loses no data, so it runs without a dialog and reports the result with a toast.
 - A backend restart that stops the Colima VM and starts it again with the profile's current settings, reusing the existing progress events so the UI shows one continuous progress view.
 - Offer the restart wherever a setting needs a VM restart to apply (ENGINE-004, ENGINE-005, VM resource changes).
 - Disable the action while a start or stop is already running.
