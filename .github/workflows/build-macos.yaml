@@ -17,6 +17,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+    env:
+      APPLE_TEAM_ID: TNA675K6P9
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,11 +49,41 @@ jobs:
             exit 1
           fi
 
-      - name: Build without uploading
+      - name: Prepare the signing credentials
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+
+          missing=()
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_API_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::The release environment is missing these secrets: ${missing[*]}"
+            exit 1
+          fi
+
+          umask 077
+          key_path="$RUNNER_TEMP/notarization/AuthKey.p8"
+          mkdir -p "$(dirname "$key_path")"
+          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key_path"
+          echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      - name: Build, sign and notarize the app
         id: build
         uses: tauri-apps/tauri-action@v0
         env:
-          APPLE_SIGNING_IDENTITY: '-'
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           VITE_APTABASE_APP_KEY: ${{ secrets.VITE_APTABASE_APP_KEY }}
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
@@ -61,44 +93,131 @@ jobs:
         with:
           args: --target universal-apple-darwin
 
-      - name: Verify ad-hoc signature
+      - name: Find the bundles
+        id: bundles
         env:
           ARTIFACT_PATHS: ${{ steps.build.outputs.artifactPaths }}
         run: |
           set -euo pipefail
 
-          APPS=$(printf '%s' "$ARTIFACT_PATHS" | jq -r '.[] | select(endswith(".app"))')
-          if [ -z "$APPS" ]; then
-            echo "No .app bundle found in the build artifacts:"
-            printf '%s\n' "$ARTIFACT_PATHS"
+          only_one() {
+            printf '%s' "$ARTIFACT_PATHS" | jq -er --arg suffix "$1" \
+              '[.[] | select(endswith($suffix))] | if length == 1 then .[0] else error("expected one *\($suffix) bundle, found \(length)") end'
+          }
+
+          app=$(only_one .app)
+          dmg=$(only_one .dmg)
+          updater=$(only_one .app.tar.gz)
+          updater_signature=$(only_one .app.tar.gz.sig)
+
+          {
+            echo "app=$app"
+            echo "dmg=$dmg"
+            echo "updater=$updater"
+            echo "updater-signature=$updater_signature"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Notarize and staple the disk image
+        env:
+          DMG: ${{ steps.bundles.outputs.dmg }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          credentials=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
+
+          submission=$(xcrun notarytool submit "$DMG" "${credentials[@]}" --wait --output-format json) || true
+          echo "$submission"
+
+          status=$(jq -r '.status // empty' <<< "$submission" 2>/dev/null || true)
+          if [ "$status" != "Accepted" ]; then
+            submission_id=$(jq -r '.id // empty' <<< "$submission" 2>/dev/null || true)
+            if [ -n "$submission_id" ]; then
+              xcrun notarytool log "$submission_id" "${credentials[@]}"
+            fi
+            echo "::error::Apple did not accept the disk image for notarization (status: ${status:-unknown})."
             exit 1
           fi
 
-          while IFS= read -r app; do
-            echo "Verifying $app"
-            codesign --verify --deep --strict --verbose=2 "$app"
-            codesign --display --verbose=2 "$app"
-          done <<< "$APPS"
+          xcrun stapler staple "$DMG"
 
-          echo "Ad-hoc signature verified. The app is intentionally not notarized."
-
-      - name: Publish the verified bundle to the draft release
-        uses: tauri-apps/tauri-action@v0
+      - name: Verify the signatures and notarization
         env:
-          APPLE_SIGNING_IDENTITY: '-'
-          VITE_APTABASE_APP_KEY: ${{ secrets.VITE_APTABASE_APP_KEY }}
-          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-          TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ inputs.version-tag }}
-          releaseName: 'Nookat ${{ inputs.version-tag }}'
-          releaseDraft: true
-          includeUpdaterJson: false
-          args: --target universal-apple-darwin
+          APP: ${{ steps.bundles.outputs.app }}
+          DMG: ${{ steps.bundles.outputs.dmg }}
+          UPDATER: ${{ steps.bundles.outputs.updater }}
+        run: |
+          set -euo pipefail
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          check_signer() {
+            local details
+            details=$(codesign --display --verbose=2 "$1" 2>&1) || fail "codesign cannot read the signature of $1: $details"
+            echo "$details"
+            grep -qx "Authority=Developer ID Application: .* ($APPLE_TEAM_ID)" <<< "$details" \
+              || fail "$1 is not signed with a Developer ID Application certificate of team $APPLE_TEAM_ID."
+            grep -qx "TeamIdentifier=$APPLE_TEAM_ID" <<< "$details" \
+              || fail "$1 is not signed by team $APPLE_TEAM_ID."
+          }
+
+          check_gatekeeper() {
+            local path=$1
+            shift
+            local assessment
+            assessment=$(spctl --assess --verbose=2 "$@" "$path" 2>&1) || fail "Gatekeeper rejects $path: $assessment"
+            echo "$assessment"
+            grep -qx "source=Notarized Developer ID" <<< "$assessment" \
+              || fail "Gatekeeper does not see $path as notarized."
+          }
+
+          check_app() {
+            codesign --verify --deep --strict --verbose=2 "$1"
+            check_signer "$1"
+            check_gatekeeper "$1" --type execute
+            xcrun stapler validate "$1"
+          }
+
+          echo "Checking the app bundle"
+          check_app "$APP"
+
+          echo "Checking the disk image"
+          codesign --verify --strict --verbose=2 "$DMG"
+          check_signer "$DMG"
+          check_gatekeeper "$DMG" --type open --context context:primary-signature
+          xcrun stapler validate "$DMG"
+
+          echo "Checking the app inside the updater archive"
+          unpacked="$RUNNER_TEMP/updater-archive"
+          mkdir -p "$unpacked"
+          tar -xzf "$UPDATER" -C "$unpacked"
+          check_app "$unpacked/$(basename "$APP")"
+
+      - name: Upload the verified bundles to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.version-tag }}
+          DMG: ${{ steps.bundles.outputs.dmg }}
+          UPDATER: ${{ steps.bundles.outputs.updater }}
+          UPDATER_SIGNATURE: ${{ steps.bundles.outputs.updater-signature }}
+        run: |
+          set -euo pipefail
+
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Nookat $TAG" --target "$GITHUB_SHA"
+          fi
+
+          app_name=$(basename "$UPDATER" .app.tar.gz)
+          upload="$RUNNER_TEMP/upload"
+          mkdir -p "$upload"
+          cp "$DMG" "$upload/"
+          cp "$UPDATER" "$upload/${app_name}_universal.app.tar.gz"
+          cp "$UPDATER_SIGNATURE" "$upload/${app_name}_universal.app.tar.gz.sig"
+
+          gh release upload "$TAG" "$upload"/* --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Build Summary
         run: |
@@ -106,4 +225,4 @@ jobs:
           echo "Version: ${{ inputs.version }}"
           echo "Version Tag: ${{ inputs.version-tag }}"
           echo "Target: universal-apple-darwin (aarch64 + x86_64)"
-          echo "Signing: ad-hoc, no Developer ID, not notarized - users must allow the app in Privacy & Security"
+          echo "Signing: Developer ID of team $APPLE_TEAM_ID, app and disk image notarized and stapled"
