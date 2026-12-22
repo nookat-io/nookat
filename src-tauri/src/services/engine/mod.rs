@@ -30,6 +30,7 @@ pub const COLIMA_MANAGED: bool = cfg!(target_os = "macos");
 
 const DOCKER_HOST_ENV_VAR: &str = "DOCKER_HOST";
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
+const ENDPOINT_THE_DOCKER_CLI_USES: usize = 1;
 
 #[cfg(unix)]
 const DEFAULT_DOCKER_HOST: &str = "unix:///var/run/docker.sock";
@@ -116,8 +117,14 @@ fn unreachable_reason(
     failures: Vec<(String, EndpointFailure)>,
     stopped_colima: Option<StoppedColima>,
 ) -> EngineUnreachable {
+    let endpoints_to_blame = if stopped_colima.is_some() {
+        ENDPOINT_THE_DOCKER_CLI_USES
+    } else {
+        failures.len()
+    };
     let reported = failures
         .into_iter()
+        .take(endpoints_to_blame)
         .find(|(endpoint, failure)| {
             endpoint != DEFAULT_DOCKER_HOST || *failure != EndpointFailure::NothingThere
         })
@@ -269,7 +276,21 @@ mod tests {
     }
 
     #[test]
-    fn a_context_pointing_at_another_engine_wins_over_a_stopped_colima() {
+    fn a_stopped_colima_wins_over_a_context_that_is_not_the_current_one() {
+        let reason = unreachable_reason(
+            true,
+            failures(&[
+                (DEFAULT_DOCKER_HOST, EndpointFailure::NothingThere),
+                (DOCKER_DESKTOP, EndpointFailure::NothingThere),
+            ]),
+            stopped_colima(),
+        );
+
+        assert_eq!(reason, colima_not_running());
+    }
+
+    #[test]
+    fn the_current_context_pointing_at_another_engine_wins_over_a_stopped_colima() {
         let reason = unreachable_reason(
             true,
             failures(&[
