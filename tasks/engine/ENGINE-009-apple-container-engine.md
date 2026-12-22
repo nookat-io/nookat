@@ -1,7 +1,7 @@
 # [ENGINE-009] Support Apple container as an additional engine on macOS
 
 - **Status:** Not started
-- **Related:** DIST-013, CONTAINER-008, TRAY-005, ENGINE-008, MODEL-001, #30
+- **Related:** DIST-013, CONTAINER-008, TRAY-005, MODEL-001, #30
 
 ## Problem
 

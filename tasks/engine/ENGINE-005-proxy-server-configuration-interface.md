@@ -1,7 +1,7 @@
 # [ENGINE-005] Configure a proxy for the engine
 
 - **Status:** Not started
-- **Related:** ENGINE-004, ENGINE-008
+- **Related:** ENGINE-004
 
 ## Problem
 
@@ -20,7 +20,7 @@ Today they have to configure it by hand inside the Colima VM or in Docker's daem
 - Apply them to the managed Colima engine:
   - the Docker daemon's `proxies` setting (`http-proxy`, `https-proxy`, `no-proxy`) in the `docker:` section of the profile's `colima.yaml`;
   - the VM environment (`env:` in `colima.yaml`), so pulls made inside the VM also use the proxy.
-- Tell the user the change applies on the next VM start and offer a restart (ENGINE-008).
+- Tell the user the change applies when the engine restarts and offer Restart Engine next to it, as the VM resources section does while the engine runs.
 - Keep the password out of `~/.nookat/config.json` in plain text (see the credential storage question in ENGINE-006).
 - Add a Proxy tab to Settings (`src/pages/SettingsPage.tsx`) once the settings above are stored and applied.
 

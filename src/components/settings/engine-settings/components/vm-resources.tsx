@@ -5,6 +5,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../ui/select';
+import { RotateCw } from 'lucide-react';
+import { Button } from '../../../ui/button';
+import { Callout } from '../../../ui/callout';
 import { Switch } from '../../../ui/switch';
 import {
   SettingsGroup,
@@ -39,12 +42,13 @@ interface VmResourcesProps {
   onChangeSetting: ChangeColimaVmSetting;
   isEngineRunning: boolean;
   isBusy: boolean;
+  onRestartEngine: () => void;
 }
 
 function profileDescription(profile: ColimaProfile, isEngineRunning: boolean) {
   const name = `Colima profile "${profile.name}"`;
   if (isEngineRunning) {
-    return `${name} is running. Stop the engine to change its resources.`;
+    return `${name} is running. Changes apply when the engine restarts.`;
   }
   if (profile.status === 'Missing') {
     return `${name} does not exist yet. Start the engine to create it with these resources.`;
@@ -65,11 +69,13 @@ export function VmResources({
   onChangeSetting,
   isEngineRunning,
   isBusy,
+  onRestartEngine,
 }: VmResourcesProps) {
   const { profile, host } = vm;
   const settings = { ...profile.settings, ...changes };
   const profileExists = profile.status !== 'Missing';
-  const isLocked = isEngineRunning || isBusy;
+  const isLocked = isBusy;
+  const waitsForRestart = isEngineRunning && Object.keys(changes).length > 0;
   const hostMemoryGib = Math.floor(host.memory_gib);
 
   return (
@@ -175,6 +181,24 @@ export function VmResources({
           />
         </SettingsRow>
       </SettingsGroup>
+      {waitsForRestart && (
+        <Callout tone="info" title="Restart the engine to apply these changes">
+          <p>
+            Restarting stops every running container. Containers with the always
+            or unless-stopped restart policy start again with the engine.
+          </p>
+          <Button
+            className="mt-3"
+            variant="outline"
+            size="sm"
+            onClick={onRestartEngine}
+            disabled={isBusy}
+          >
+            <RotateCw className="h-4 w-4 mr-2" aria-hidden="true" />
+            Restart Engine
+          </Button>
+        </Callout>
+      )}
     </SettingsSection>
   );
 }

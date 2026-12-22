@@ -142,6 +142,7 @@ function mockBackend({
   operatingSystem,
 }: Backend = {}) {
   const startRequests: unknown[] = [];
+  const restartRequests: unknown[] = [];
   const installRequests: unknown[] = [];
   const contextSwitches: unknown[] = [];
   const calls: string[] = [];
@@ -193,6 +194,9 @@ function mockBackend({
         case 'start_colima_vm_command':
           startRequests.push(args);
           return null;
+        case 'restart_colima_vm_command':
+          restartRequests.push(args);
+          return new Promise(() => {});
         default:
           throw new Error(`Unexpected command ${cmd}`);
       }
@@ -201,6 +205,7 @@ function mockBackend({
   );
   return {
     startRequests,
+    restartRequests,
     installRequests,
     contextSwitches,
     count: (cmd: string) => calls.filter(call => call === cmd).length,
@@ -477,6 +482,38 @@ describe('EngineSettings', () => {
 
     expect(await screen.findByText('Starting')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start Engine' })).toBeDisabled();
+  });
+
+  it('restarts a running Colima with the resources changed in the form and shows it restarting', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const user = userEvent.setup();
+    const { restartRequests } = mockBackend({
+      connectedEngine: { beforeSwitch: NOOKAT_COLIMA_ENGINE },
+      profileStatus: 'Running',
+    });
+    render(<EngineSettings />);
+    const cpuCores = await screen.findByLabelText('CPU cores');
+    await waitFor(() => expect(cpuCores).toHaveValue(8));
+    expect(
+      screen.getAllByRole('button', { name: 'Restart Engine' })
+    ).toHaveLength(1);
+
+    await user.clear(cpuCores);
+    await user.type(cpuCores, '4');
+    const applyChanges = screen
+      .getByText('Restart the engine to apply these changes')
+      .closest('[data-tone]') as HTMLElement;
+    await user.click(
+      within(applyChanges).getByRole('button', { name: 'Restart Engine' })
+    );
+
+    expect(restartRequests).toEqual([{ changes: { cpus: 4 } }]);
+    expect(await screen.findByText('Restarting')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Restarting...' })
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop Engine' })).toBeDisabled();
+    expect(screen.getByLabelText('CPU cores')).toBeDisabled();
   });
 
   it('sends only the resource the user changed in the form', async () => {

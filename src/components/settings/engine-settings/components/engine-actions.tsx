@@ -1,4 +1,4 @@
-import { Play, Square } from 'lucide-react';
+import { Play, RotateCw, Square } from 'lucide-react';
 import { Button } from '../../../ui/button';
 import {
   ColimaEngineStopProgressType,
@@ -13,16 +13,20 @@ interface EngineActionsProps {
   isEngineRunning: boolean;
   isBusy: boolean;
   isStopping: boolean;
+  isRestarting: boolean;
   onStartEngine: () => void;
   onStopEngine: () => void;
+  onRestartEngine: () => void;
 }
 
 export function EngineActions({
   isEngineRunning,
   isBusy,
   isStopping,
+  isRestarting,
   onStartEngine,
   onStopEngine,
+  onRestartEngine,
 }: EngineActionsProps) {
   if (!isEngineRunning) {
     return (
@@ -34,10 +38,16 @@ export function EngineActions({
   }
 
   return (
-    <Button variant="outline" onClick={onStopEngine} disabled={isBusy}>
-      <Square className="h-4 w-4 mr-2" aria-hidden="true" />
-      {isStopping ? 'Stopping...' : 'Stop Engine'}
-    </Button>
+    <div className="flex items-center gap-2">
+      <Button variant="outline" onClick={onRestartEngine} disabled={isBusy}>
+        <RotateCw className="h-4 w-4 mr-2" aria-hidden="true" />
+        {isRestarting ? 'Restarting...' : 'Restart Engine'}
+      </Button>
+      <Button variant="outline" onClick={onStopEngine} disabled={isBusy}>
+        <Square className="h-4 w-4 mr-2" aria-hidden="true" />
+        {isStopping ? 'Stopping...' : 'Stop Engine'}
+      </Button>
+    </div>
   );
 }
 
