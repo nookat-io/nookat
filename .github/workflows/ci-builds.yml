@@ -89,10 +89,6 @@ jobs:
           librsvg2-dev \
           patchelf
 
-    - name: Install macOS packages
-      if: runner.os == 'macOS'
-      run: brew install pkg-config openssl
-
     - name: Restore the Rust build cache
       uses: Swatinem/rust-cache@v2
       with:
