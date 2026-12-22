@@ -8,7 +8,6 @@ import {
 } from '../ui/table';
 import { Checkbox } from '../ui/checkbox';
 import { Badge } from '../ui/badge';
-import { Button } from '../ui/button';
 
 import { RelativeTime } from '../ui/relative-time';
 import { Image } from './image-types';
@@ -18,19 +17,9 @@ import { SkeletonCell, TableSkeletonRows } from '../ui/table-skeleton';
 import { ErrorDisplay } from '../ui/error-display';
 import { SortableTableHeader } from '../ui/sortable-table-header';
 import { useTableSort } from '../../hooks/use-table-sort';
-import { useReturnFocus } from '../../hooks/use-return-focus';
 import { ImageRowActions } from './image-row-actions';
 import { ReactNode, useState } from 'react';
 import { ImageActionService } from './image-actions-service';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '../ui/dialog';
-import { Callout } from '../ui/callout';
 
 const IMAGE_SKELETON: SkeletonCell[] = [
   'checkbox',
@@ -72,20 +61,14 @@ export function ImagesTable({
   );
 
   const [deletingImageId, setDeletingImageId] = useState<string | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [imageToDelete, setImageToDelete] = useState<Image | null>(null);
-  const [setMenuTrigger, returnFocusToMenu] =
-    useReturnFocus<HTMLButtonElement>();
 
-  const otherTagsOfImageToDelete = imageToDelete
-    ? allImages.filter(
-        image =>
-          image.image_id === imageToDelete.image_id &&
-          image.id !== imageToDelete.id &&
-          !image.dangling
-      )
-    : [];
-  const removesOnlyTag = otherTagsOfImageToDelete.length > 0;
+  const hasOtherTags = (image: Image) =>
+    allImages.some(
+      other =>
+        other.image_id === image.image_id &&
+        other.id !== image.id &&
+        !other.dangling
+    );
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -103,15 +86,6 @@ export function ImagesTable({
     }
   };
 
-  const handleDeleteImage = (
-    image: Image,
-    imageMenuTrigger: HTMLButtonElement | null
-  ) => {
-    setMenuTrigger(imageMenuTrigger);
-    setImageToDelete(image);
-    setDeleteDialogOpen(true);
-  };
-
   const removeTagOf = async (image: Image) => {
     const removed = await ImageActionService.removeTag(
       image.id,
@@ -120,23 +94,21 @@ export function ImagesTable({
     return removed ? [image.id] : [];
   };
 
-  const confirmDeleteImage = async () => {
-    if (!imageToDelete) return;
-
-    setDeletingImageId(imageToDelete.id);
-    setDeleteDialogOpen(false);
-
-    const deletedIds = removesOnlyTag
-      ? await removeTagOf(imageToDelete)
-      : await ImageActionService.deleteImages([imageToDelete.id]);
-    if (deletedIds.length > 0) {
-      if (selectedImages.includes(imageToDelete.id)) {
-        onSelectionChange(selectedImages.filter(id => id !== imageToDelete.id));
+  const deleteImage = async (image: Image) => {
+    setDeletingImageId(image.id);
+    try {
+      const deletedIds = hasOtherTags(image)
+        ? await removeTagOf(image)
+        : await ImageActionService.deleteImages([image.id]);
+      if (deletedIds.length > 0) {
+        if (selectedImages.includes(image.id)) {
+          onSelectionChange(selectedImages.filter(id => id !== image.id));
+        }
+        onImagesDeleted?.(deletedIds);
       }
-      onImagesDeleted?.(deletedIds);
+    } finally {
+      setDeletingImageId(null);
     }
-    setDeletingImageId(null);
-    setImageToDelete(null);
   };
 
   const renderTableBody = () => {
@@ -200,7 +172,9 @@ export function ImagesTable({
         <TableCell>
           <ImageRowActions
             isDeleting={deletingImageId === image.id}
-            onDelete={menuTrigger => handleDeleteImage(image, menuTrigger)}
+            removesOnlyTag={hasOtherTags(image)}
+            inUse={image.in_use}
+            onDelete={() => deleteImage(image)}
           />
         </TableCell>
       </TableRow>
@@ -208,128 +182,62 @@ export function ImagesTable({
   };
 
   return (
-    <>
-      <div className="border rounded-lg overflow-hidden h-full flex flex-col">
-        <div className="overflow-x-auto flex-1">
-          <Table className="table-fixed h-full">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-12">
-                  <Checkbox
-                    checked={
-                      selectedImages.length === sortedImages.length &&
-                      sortedImages.length > 0
-                    }
-                    onCheckedChange={value => handleSelectAll(value === true)}
-                    disabled={sortedImages.length === 0}
-                  />
-                </TableHead>
-                <SortableTableHeader
-                  sortKey="repository"
-                  onSort={handleSort}
-                  className="w-[30%]"
-                >
-                  Name
-                </SortableTableHeader>
-                <SortableTableHeader
-                  sortKey="tag"
-                  onSort={handleSort}
-                  className="w-[15%]"
-                >
-                  Tag
-                </SortableTableHeader>
-                <SortableTableHeader
-                  sortKey="created"
-                  onSort={handleSort}
-                  className="w-[15%]"
-                >
-                  Created
-                </SortableTableHeader>
-                <SortableTableHeader
-                  sortKey="size"
-                  onSort={handleSort}
-                  className="w-[10%]"
-                >
-                  Size
-                </SortableTableHeader>
-                <SortableTableHeader
-                  sortKey="in_use"
-                  onSort={handleSort}
-                  className="w-[10%]"
-                >
-                  Status
-                </SortableTableHeader>
-                <TableHead className="w-[10%]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="flex-1">{renderTableBody()}</TableBody>
-          </Table>
-        </div>
+    <div className="border rounded-lg overflow-hidden h-full flex flex-col">
+      <div className="overflow-x-auto flex-1">
+        <Table className="table-fixed h-full">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-12">
+                <Checkbox
+                  checked={
+                    selectedImages.length === sortedImages.length &&
+                    sortedImages.length > 0
+                  }
+                  onCheckedChange={value => handleSelectAll(value === true)}
+                  disabled={sortedImages.length === 0}
+                />
+              </TableHead>
+              <SortableTableHeader
+                sortKey="repository"
+                onSort={handleSort}
+                className="w-[30%]"
+              >
+                Name
+              </SortableTableHeader>
+              <SortableTableHeader
+                sortKey="tag"
+                onSort={handleSort}
+                className="w-[15%]"
+              >
+                Tag
+              </SortableTableHeader>
+              <SortableTableHeader
+                sortKey="created"
+                onSort={handleSort}
+                className="w-[15%]"
+              >
+                Created
+              </SortableTableHeader>
+              <SortableTableHeader
+                sortKey="size"
+                onSort={handleSort}
+                className="w-[10%]"
+              >
+                Size
+              </SortableTableHeader>
+              <SortableTableHeader
+                sortKey="in_use"
+                onSort={handleSort}
+                className="w-[10%]"
+              >
+                Status
+              </SortableTableHeader>
+              <TableHead className="w-[10%]">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="flex-1">{renderTableBody()}</TableBody>
+        </Table>
       </div>
-
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent onCloseAutoFocus={returnFocusToMenu}>
-          <DialogHeader>
-            <DialogTitle>
-              {removesOnlyTag ? 'Confirm Remove Tag' : 'Confirm Delete Image'}
-            </DialogTitle>
-            {removesOnlyTag ? (
-              <DialogDescription>
-                Are you sure you want to remove the tag{' '}
-                <span className="font-mono font-medium break-all">
-                  {imageToDelete && imageName(imageToDelete)}
-                </span>
-                ? The image stays with its other tags:{' '}
-                {otherTagsOfImageToDelete.map((image, index) => (
-                  <span key={image.id}>
-                    {index > 0 && ', '}
-                    <span className="font-mono font-medium break-all">
-                      {imageName(image)}
-                    </span>
-                  </span>
-                ))}
-                .
-              </DialogDescription>
-            ) : (
-              <DialogDescription asChild>
-                <div className="space-y-3">
-                  <p>
-                    Are you sure you want to delete the image{' '}
-                    <span className="font-mono font-medium break-all">
-                      {imageToDelete && imageName(imageToDelete)}
-                    </span>
-                    ? This action cannot be undone.
-                  </p>
-                  {imageToDelete?.in_use && (
-                    <Callout tone="warning">
-                      This image is currently in use by containers.
-                    </Callout>
-                  )}
-                </div>
-              </DialogDescription>
-            )}
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmDeleteImage}
-              disabled={deletingImageId === imageToDelete?.id}
-            >
-              {deletingImageId === imageToDelete?.id
-                ? 'Deleting...'
-                : removesOnlyTag
-                  ? 'Remove Tag'
-                  : 'Delete Image'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    </div>
   );
 }

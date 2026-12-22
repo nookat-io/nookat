@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useEngineStatus } from '../../../../hooks/use-engine-status';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { toast } from 'sonner';
 import { DockerInfo } from '../../../../types/docker-info';
 import { errorMessage } from '../../../../utils/error-message';
 import {
@@ -386,6 +387,7 @@ export function useEngineSettingsState(): [
       ),
       listen<ColimaEngineStopProgressType | null>('vm-stop-complete', event => {
         setStopStep('complete');
+        toast.success('Engine stopped');
         const progressReportedByBackend = event.payload;
         setStopProgress(
           prev => progressReportedByBackend ?? { ...prev, percentage: 100 }

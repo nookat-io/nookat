@@ -329,12 +329,42 @@ describe('ContainersTable', () => {
 
     user = await openGroupMenu();
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog', {
+      name: 'Delete 2 containers?',
+    });
+    expect(
+      within(dialog)
+        .getAllByRole('listitem')
+        .map(item => item.textContent)
+    ).toEqual(['shop-api', 'shop-web']);
+    expect(sent).toHaveLength(1);
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Delete 2 Containers' })
+    );
 
     const ids = ['shop-api-id', 'shop-web-id'];
     expect(sent).toEqual([
       { cmd: 'bulk_start_containers', args: { ids } },
       { cmd: 'bulk_remove_containers', args: { ids } },
     ]);
+  });
+
+  it('sets Delete apart below a separator in the row menu', async () => {
+    recordCommands({});
+    renderTable([aContainer('web', Running)]);
+    const user = userEvent.setup();
+
+    await user.click(
+      within(rowOf('web')).getByRole('button', { name: 'Container actions' })
+    );
+
+    const menu = screen.getByRole('menu');
+    const entries = [...menu.children].map(entry =>
+      entry.getAttribute('role') === 'separator'
+        ? '---'
+        : entry.textContent?.trim()
+    );
+    expect(entries.slice(-2)).toEqual(['---', 'Force Delete']);
   });
 
   it('offers Start, Stop and Force Delete for a mixed group and sends each for the containers it fits', async () => {

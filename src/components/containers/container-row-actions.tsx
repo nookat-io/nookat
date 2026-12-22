@@ -14,6 +14,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import { Container } from './container-types';
@@ -28,7 +29,7 @@ import {
   canStopContainer,
   needsForceToDelete,
 } from './container-utils';
-import { ContainerForceDeleteDialog } from './dialogs/ContainerForceDeleteDialog';
+import { ContainerDeleteDialog } from './container-delete-dialog';
 import { useReturnFocus } from '../../hooks/use-return-focus';
 
 interface ContainerRowActionsProps {
@@ -157,14 +158,17 @@ export function ContainerRowActions({
           </DropdownMenuItem>
 
           {canDeleteContainer(container) && (
-            <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-              <Trash2 className="mr-2 h-4 w-4" />
-              {needsForce ? 'Force Delete' : 'Delete'}
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={handleDelete}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                {needsForce ? 'Force Delete' : 'Delete'}
+              </DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ContainerForceDeleteDialog
+      <ContainerDeleteDialog
         containers={[container]}
         open={forceDeleteDialogOpen}
         isDeleting={isForceDeleting}

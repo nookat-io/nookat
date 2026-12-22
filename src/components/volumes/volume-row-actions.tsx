@@ -5,13 +5,34 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import { useReturnFocus } from '../../hooks/use-return-focus';
 import { VolumeActionService } from './volume-actions-service';
 import { VolumeDeleteDialog } from './volume-delete-dialog';
+import { Volume } from './volume-types';
 
-export function VolumeRowActions({ name }: { name: string }) {
+interface VolumeRowActionsProps {
+  volume: Volume;
+  size?: number;
+  users: string[];
+}
+
+const usedByLabel = (users: string[]) => {
+  if (users.length === 0) {
+    return 'Used by a container';
+  }
+  return users.length === 1
+    ? 'Used by 1 container'
+    : `Used by ${users.length} containers`;
+};
+
+export function VolumeRowActions({
+  volume,
+  size,
+  users,
+}: VolumeRowActionsProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [setMenuTrigger, returnFocusToMenu] =
@@ -20,7 +41,7 @@ export function VolumeRowActions({ name }: { name: string }) {
   const deleteVolume = async () => {
     setIsDeleting(true);
     try {
-      await VolumeActionService.removeVolume(name);
+      await VolumeActionService.removeVolume(volume.name);
     } finally {
       setIsDeleting(false);
       setDeleteDialogOpen(false);
@@ -43,15 +64,26 @@ export function VolumeRowActions({ name }: { name: string }) {
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             variant="destructive"
+            disabled={volume.in_use}
             onClick={() => setDeleteDialogOpen(true)}
           >
             <Trash2 className="mr-2 h-4 w-4" />
             Delete
           </DropdownMenuItem>
+          {volume.in_use && (
+            <DropdownMenuLabel
+              inset
+              className="pt-0 text-xs font-normal text-muted-foreground"
+            >
+              {usedByLabel(users)}
+            </DropdownMenuLabel>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <VolumeDeleteDialog
-        names={[name]}
+        volumes={[volume]}
+        sizes={size === undefined ? {} : { [volume.name]: size }}
+        users={{ [volume.name]: users }}
         open={deleteDialogOpen}
         isDeleting={isDeleting}
         onOpenChange={setDeleteDialogOpen}

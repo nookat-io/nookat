@@ -5,17 +5,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import { ContainerActionService } from './container-actions-service';
 import { Container } from './container-types';
 import {
+  asksBeforeDeleting,
   canDeleteContainer,
   canStartContainer,
   canStopContainer,
   needsForceToDelete,
 } from './container-utils';
-import { ContainerForceDeleteDialog } from './dialogs/ContainerForceDeleteDialog';
+import { ContainerDeleteDialog } from './container-delete-dialog';
 import { useReturnFocus } from '../../hooks/use-return-focus';
 
 interface ContainerGroupActionsProps {
@@ -25,8 +27,8 @@ interface ContainerGroupActionsProps {
 export function ContainerGroupActions({
   containers,
 }: ContainerGroupActionsProps) {
-  const [forceDeleteDialogOpen, setForceDeleteDialogOpen] = useState(false);
-  const [isForceDeleting, setIsForceDeleting] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [setMenuTrigger, returnFocusToMenu] =
     useReturnFocus<HTMLButtonElement>();
 
@@ -35,21 +37,25 @@ export function ContainerGroupActions({
   const deletable = containers.filter(canDeleteContainer);
   const needsForce = deletable.some(needsForceToDelete);
 
-  const handleDelete = () => {
-    if (needsForce) {
-      setForceDeleteDialogOpen(true);
-    } else {
-      ContainerActionService.bulkDeleteContainers(containers, false);
+  if (deleteDialogOpen && deletable.length === 0) {
+    setDeleteDialogOpen(false);
+  }
+
+  const deleteContainers = async () => {
+    setIsDeleting(true);
+    try {
+      await ContainerActionService.bulkDeleteContainers(containers, needsForce);
+    } finally {
+      setIsDeleting(false);
+      setDeleteDialogOpen(false);
     }
   };
 
-  const handleForceDelete = async () => {
-    setIsForceDeleting(true);
-    try {
-      await ContainerActionService.bulkDeleteContainers(containers, true);
-    } finally {
-      setIsForceDeleting(false);
-      setForceDeleteDialogOpen(false);
+  const handleDelete = () => {
+    if (asksBeforeDeleting(deletable)) {
+      setDeleteDialogOpen(true);
+    } else {
+      deleteContainers();
     }
   };
 
@@ -90,19 +96,22 @@ export function ContainerGroupActions({
           )}
 
           {deletable.length > 0 && (
-            <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-              <Trash2 className="mr-2 h-4 w-4" />
-              {needsForce ? 'Force Delete' : 'Delete'}
-            </DropdownMenuItem>
+            <>
+              {(canStart || canStop) && <DropdownMenuSeparator />}
+              <DropdownMenuItem variant="destructive" onClick={handleDelete}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                {needsForce ? 'Force Delete' : 'Delete'}
+              </DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ContainerForceDeleteDialog
+      <ContainerDeleteDialog
         containers={deletable}
-        open={forceDeleteDialogOpen}
-        isDeleting={isForceDeleting}
-        onOpenChange={setForceDeleteDialogOpen}
-        onConfirm={handleForceDelete}
+        open={deleteDialogOpen}
+        isDeleting={isDeleting}
+        onOpenChange={setDeleteDialogOpen}
+        onConfirm={deleteContainers}
         onCloseAutoFocus={returnFocusToMenu}
       />
     </>

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordCommands } from '../../tests/containers';
 import { VolumesTable } from './volumes-table';
 import { Volume, VolumeScope, VolumeSizes } from './volume-types';
+import { VolumeUsers } from './volume-utils';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -15,16 +16,21 @@ const volumeNamed = (name: string): Volume => ({
   labels: {},
   scope: VolumeScope.Local,
   options: {},
-  in_use: false,
+  in_use: name.startsWith('used-'),
 });
 
-const renderTable = (names: string[], sizes: VolumeSizes) =>
+const renderTable = (
+  names: string[],
+  sizes: VolumeSizes,
+  users: VolumeUsers = {}
+) =>
   render(
     <VolumesTable
       selectedVolumes={[]}
       onSelectionChange={() => {}}
       volumes={names.map(volumeNamed)}
       sizes={sizes}
+      users={users}
       emptyState={null}
     />
   );
@@ -84,9 +90,9 @@ describe('VolumesTable row delete', () => {
     return user;
   }
 
-  it('asks before deleting a volume and names it', async () => {
+  it('asks before deleting a volume and names it with its size', async () => {
     const sent = recordCommands({});
-    renderTable(['pgdata', 'uploads'], {});
+    renderTable(['pgdata', 'uploads'], { pgdata: 52428800 });
 
     await chooseDelete('pgdata');
 
@@ -98,8 +104,31 @@ describe('VolumesTable row delete', () => {
       within(dialog)
         .getAllByRole('listitem')
         .map(item => item.textContent)
-    ).toEqual(['pgdata']);
+    ).toEqual(['pgdata50 MB']);
     expect(sent).toEqual([]);
+  });
+
+  it('does not offer to delete a volume a container uses, and says how many use it', async () => {
+    recordCommands({});
+    renderTable(['used-db', 'used-cache'], {}, { 'used-db': ['api', 'db'] });
+    const user = userEvent.setup();
+
+    await user.click(
+      within(rowOf('used-db')).getByRole('button', { name: 'Volume actions' })
+    );
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByText('Used by 2 containers')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await user.click(
+      within(rowOf('used-cache')).getByRole('button', {
+        name: 'Volume actions',
+      })
+    );
+    expect(screen.getByText('Used by a container')).toBeInTheDocument();
   });
 
   it('keeps the volume when the delete is cancelled', async () => {
@@ -118,7 +147,13 @@ describe('VolumesTable row delete', () => {
     renderTable(['pgdata', 'uploads'], {});
 
     const user = await chooseDelete('uploads');
-    await user.click(screen.getByRole('button', { name: 'Delete Volume' }));
+    const confirm = screen.getByRole('button', { name: 'Delete Volume' });
+    expect(confirm).toBeDisabled();
+    await user.type(
+      screen.getByLabelText('Type uploads to confirm'),
+      'uploads'
+    );
+    await user.click(confirm);
 
     expect(sent).toEqual([{ cmd: 'remove_volume', args: { name: 'uploads' } }]);
     expect(toast.success).toHaveBeenCalledWith('Deleted volume');

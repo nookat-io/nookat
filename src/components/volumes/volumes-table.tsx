@@ -15,6 +15,7 @@ import { ErrorDisplay } from '../ui/error-display';
 import { SortableTableHeader } from '../ui/sortable-table-header';
 import { useTableSort } from '../../hooks/use-table-sort';
 import { VolumeRowActions } from './volume-row-actions';
+import { VolumeUsers, sizeOf, usersOf } from './volume-utils';
 
 const SCOPE_LABELS: Record<VolumeScope, string> = {
   [VolumeScope.Empty]: '-',
@@ -27,9 +28,6 @@ const formatScope = (scope?: VolumeScope) =>
 
 const formatSize = (size?: number) =>
   size === undefined ? '-' : formatBytes(size);
-
-const sizeOf = (sizes: VolumeSizes, name: string) =>
-  Object.prototype.hasOwnProperty.call(sizes, name) ? sizes[name] : undefined;
 
 const VOLUME_SKELETON: SkeletonCell[] = [
   'checkbox',
@@ -46,6 +44,7 @@ interface VolumesTableProps {
   onSelectionChange: (_selected: string[]) => void;
   volumes: Volume[];
   sizes: VolumeSizes;
+  users: VolumeUsers;
   isLoading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -57,6 +56,7 @@ export function VolumesTable({
   onSelectionChange,
   volumes,
   sizes,
+  users,
   isLoading = false,
   error = null,
   onRetry,
@@ -153,7 +153,11 @@ export function VolumesTable({
           {volume.mountpoint}
         </TableCell>
         <TableCell>
-          <VolumeRowActions name={volume.name} />
+          <VolumeRowActions
+            volume={volume}
+            size={volume.size}
+            users={usersOf(users, volume.name)}
+          />
         </TableCell>
       </TableRow>
     ));

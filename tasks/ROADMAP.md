@@ -36,7 +36,7 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | Release | Theme | Tasks |
 | --- | --- | --- |
-| v0.1.12 | Trust | DIST-008, UX-011, ENGINE-008 |
+| v0.1.12 | Trust | DIST-008, ENGINE-008 |
 | v0.1.13 | Nookat Engine | DIST-013, DIST-004 |
 | v0.1.14 | Models | MODEL-001, PERF-004 |
 | v0.1.15 | The wedge | the wedge (new task), TECH-002 |
@@ -85,18 +85,15 @@ Write a task for each before its release starts.
 
 ## v0.1.12 - Trust
 
-**Outcome:** A new Mac user installs Nookat from a notarized DMG or with one `brew` command without allowing it in Privacy & Security, Nookat asks before it destroys data, and an engine that misbehaves restarts with one click.
+**Outcome:** A new Mac user installs Nookat from a notarized DMG or with one `brew` command without allowing it in Privacy & Security, and an engine that misbehaves restarts with one click.
 
 - **[DIST-008](distribution/DIST-008-macos-code-signing-notarization.md)** Sign and notarize the macOS build.
   It is blocked only by the Apple Developer Program membership, so buy it before the release starts.
   If the membership is not there in time, it moves to the next release and the rest of this one ships without it.
-- **[UX-011](ux/UX-011-confirm-destructive-actions.md)** Confirm every action that destroys data or a running container.
-  Its one-click deletes of volumes and running containers were fixed on their own; the confirmation for several stopped containers, the shared confirm component and the menu order land here.
-  It moved up from v0.1.16 because it needs nothing else, and the delete of several stopped containers still loses their data in one click.
 - **[ENGINE-008](engine/ENGINE-008-docker-engine-restart-functionality.md)** Restart the engine.
   It is small, and the engine settings in v0.2.2 offer it after every change.
   It moved up from v0.1.13 so that DIST-013 has that release almost to itself.
-  It follows the UX-011 rule: a restart loses no data, so like Stop Engine it runs without a dialog and reports with a toast.
+  A restart loses no data, so like Stop Engine it runs without a dialog and reports with a toast.
 
 **Runs alongside:** the #214 measurement, which is the first step of MODEL-001, and the ten conversations.
 Both feed later releases and need no code.

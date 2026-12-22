@@ -1,8 +1,7 @@
-import { Button } from '../ui/button';
-import { Trash2 } from 'lucide-react';
 import { bulkRemoveNetworks } from './network-actions-service';
 import { useState } from 'react';
 import { NetworkCreateDialog } from './network-create-dialog';
+import { DeleteSelectedButton } from '../common/delete-selected-button';
 
 interface NetworkActionsProps {
   selectedNetworks: string[];
@@ -35,15 +34,10 @@ export function NetworkActions({
     <div className="flex items-center gap-2">
       <NetworkCreateDialog existingNetworkNames={networkNames} />
       {selectedNetworks.length > 0 && (
-        <Button
-          variant="outline"
-          size="sm"
+        <DeleteSelectedButton
+          isDeleting={isDeleting}
           onClick={handleDeleteSelected}
-          disabled={isDeleting}
-        >
-          <Trash2 className="mr-2 h-4 w-4" />
-          {isDeleting ? 'Deleting...' : 'Delete Selected'}
-        </Button>
+        />
       )}
     </div>
   );
