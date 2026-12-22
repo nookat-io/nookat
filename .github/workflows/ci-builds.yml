@@ -58,7 +58,7 @@ jobs:
     name: Platform Builds
     runs-on: ${{ matrix.os == 'macos-26' && github.event_name == 'pull_request' && 'macos-26-intel' || matrix.os }}
     needs: [check-pr-status, changes]
-    if: ${{ !cancelled() && needs.check-pr-status.outputs.should_build == 'true' && needs.changes.outputs.tasks_only != 'true' }}
+    if: ${{ !cancelled() && needs.check-pr-status.outputs.should_build == 'true' && needs.changes.outputs.docs_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -121,7 +121,7 @@ jobs:
     name: Platform Builds
     runs-on: ubuntu-22.04
     needs: [changes]
-    if: needs.changes.outputs.tasks_only == 'true'
+    if: needs.changes.outputs.docs_only == 'true'
     strategy:
       matrix:
         os: [ubuntu-22.04, macos-26, windows-2022]
@@ -130,4 +130,4 @@ jobs:
     - name: Skip the build
       env:
         OS: ${{ matrix.os }}
-      run: echo "The pull request changes only tasks/, so $OS needs no platform build"
+      run: echo "The pull request changes only tasks/ and Markdown files, so $OS needs no platform build"
