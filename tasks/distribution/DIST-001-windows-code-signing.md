@@ -2,7 +2,7 @@
 
 - **Status:** Blocked
 - **Blocked by:** a paid Windows code-signing certificate (Authenticode, or an Azure Trusted Signing account)
-- **Related:** DIST-002, DIST-005, DIST-008
+- **Related:** DIST-002, DIST-005
 
 ## Problem
 
@@ -32,7 +32,6 @@ The only signatures on the Windows artifacts are the Tauri updater's minisign `.
   - Third-party signing services could work but add an external dependency and potential security concerns.
   - Self-signed certificates are not suitable for production because they don't give users trust.
   - Not signing is not viable, because it significantly hurts adoption and security compliance.
-- This is part of the code signing work across all platforms: Linux is DIST-002 and macOS is DIST-008.
-- macOS releases are only ad-hoc signed since dfe9427, so no platform has a trusted signature yet.
+- This is part of the code signing work across all platforms: Linux is DIST-002, and the macOS app is signed and notarized since v0.1.12.
 - Windows code signing is critical for enterprise adoption and is a prerequisite for the Microsoft Store (DIST-005).
 - Must comply with Microsoft's code signing requirements and best practices.

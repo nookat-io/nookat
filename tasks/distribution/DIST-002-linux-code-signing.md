@@ -1,7 +1,7 @@
 # [DIST-002] Sign the Linux packages
 
 - **Status:** Not started
-- **Related:** DIST-001, DIST-006, DIST-008
+- **Related:** DIST-001, DIST-006
 
 ## Problem
 
@@ -133,8 +133,7 @@ gpg --verify *.AppImage.asc *.AppImage
   - Third-party signing services could work but add an external dependency.
   - Self-signed keys give limited trust, better than nothing but not ideal.
   - A separate signing process per distribution would be too complex to maintain.
-- This is part of the code signing work across all platforms: Windows is DIST-001 and macOS is DIST-008.
-- macOS releases are only ad-hoc signed since dfe9427, so no platform has a trusted signature yet.
+- This is part of the code signing work across all platforms: Windows is DIST-001, and the macOS app is signed and notarized since v0.1.12.
 - Linux signing matters for enterprise Linux environments and hardened distributions.
 - Coordinate with Snap packaging (DIST-006), since the Snap Store signs snaps itself.
 - Must comply with distribution security requirements, and GPG key management and distribution are crucial for user trust.

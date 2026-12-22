@@ -1,8 +1,8 @@
 # [DIST-017] Move the Homebrew cask into homebrew/cask
 
 - **Status:** Blocked
-- **Blocked by:** the Apple Developer Program membership that DIST-008 needs to notarize the app, and Homebrew's notability threshold
-- **Related:** DIST-008, LPAGE-001
+- **Blocked by:** Homebrew's notability threshold
+- **Related:** LPAGE-001
 
 ## Problem
 
@@ -15,10 +15,7 @@ The cask lives in the `nookat-io/homebrew-tap` repository as `Casks/nookat.rb`.
 `.github/workflows/homebrew-tap.yaml` pushes the version and checksum of every published release there, with the deploy key in the `HOMEBREW_TAP_DEPLOY_KEY` secret of the `homebrew-tap` environment.
 The tap's CI runs `brew test-bot` on every push and pull request.
 
-`brew audit --cask --new --strict --online nookat-io/tap/nookat`, which a submission must pass, fails on two counts:
-
-- Gatekeeper rejects the app, because it is not notarized.
-- The repository is not notable enough: a submission by the project's own team needs 90 forks, 90 watchers or 225 stars, and Nookat had 3, 1 and 20 on 2026-12-07.
+`brew audit --cask --new --strict --online nookat-io/tap/nookat`, which a submission must pass, fails because the repository is not notable enough: a submission by the project's own team needs 90 forks, 90 watchers or 225 stars, and Nookat had 3, 1 and 20 on 2026-12-07.
 
 ## Scope
 
@@ -29,5 +26,4 @@ The tap's CI runs `brew test-bot` on every push and pull request.
 
 ## Notes
 
-- DIST-008 removes the notarization caveat from the tap's cask, so the cask passes Gatekeeper before the submission.
 - Homebrew's rules are in `Acceptable-Casks.md` and `Package-Acceptance-Policy.md` in the Homebrew documentation.

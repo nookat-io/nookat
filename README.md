@@ -84,6 +84,8 @@ Download the file for your platform from the latest [GitHub Release](https://git
 On Linux, pick `.deb` for Ubuntu, `.rpm` for Fedora and openSUSE, and `.AppImage` for Debian and any other distribution.
 The `.deb` depends on `libappindicator3-1`, which Debian 12 does not ship, while the `.AppImage` bundles its own tray library.
 
+The macOS app is signed with an Apple Developer ID and notarized by Apple.
+
 ### Install with Homebrew
 
 On macOS, install Nookat from its [Homebrew tap](https://github.com/nookat-io/homebrew-tap):
@@ -93,7 +95,6 @@ brew install --cask nookat-io/tap/nookat
 ```
 
 Homebrew 6 and later load casks from taps outside Homebrew only after you trust them, and installing by the full name `nookat-io/tap/nookat` trusts this one cask.
-Then allow the app once, as [macOS: first launch](#macos-first-launch) describes.
 
 `brew upgrade --cask nookat` installs new versions, and `brew uninstall --cask nookat` removes the app.
 Add `--zap` to the uninstall to also delete Nookat's settings, logs, caches, its start-at-login agent and the managed engine in `~/.nookat`.
@@ -106,18 +107,6 @@ Nookat gets new versions through the signed Tauri updater.
 With it on, Nookat checks once a day, retries every hour after a failed check, and announces a new version.
 **Check Now** checks once on demand.
 **Install Update** in **Settings > General** downloads and installs the new version, then restarts Nookat.
-
-### macOS: first launch
-
-The macOS builds are not signed with an Apple Developer ID, so Gatekeeper will refuse to open the app on the first launch with a message like "Nookat cannot be opened because Apple cannot check it for malicious software".
-The warning means macOS cannot tell who published the app, which is expected here: releases are built by the public [release workflow](.github/workflows/build-macos.yaml) in this repository, and we do not currently hold the Apple Developer Program membership that signing and notarization require.
-
-To allow it, put Nookat in Applications from the DMG or with Homebrew, open it and let macOS block it, then go to **System Settings -> Privacy & Security**, scroll to the message about Nookat being blocked, and click **Open Anyway**.
-The message and the button only appear after a blocked launch attempt.
-On macOS 14 Sonoma and earlier, right-clicking (or Control-clicking) Nookat in Applications and choosing **Open** works too; macOS 15 Sequoia removed that shortcut.
-
-You only need to do this once.
-Prefer this over stripping the quarantine attribute by hand: it scopes the exception to this one app and leaves macOS to keep checking everything else you download.
 
 ## Development Setup
 

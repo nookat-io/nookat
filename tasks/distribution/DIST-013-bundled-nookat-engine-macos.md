@@ -1,7 +1,7 @@
 # [DIST-013] Ship Colima inside Nookat as the built-in Nookat Engine on macOS
 
 - **Status:** Not started
-- **Related:** DIST-004, DIST-008, DIST-015, DIST-017, ENGINE-009, MODEL-001, TRAY-005, #74
+- **Related:** DIST-004, DIST-015, DIST-017, ENGINE-009, MODEL-001, TRAY-005, #74
 
 ## Problem
 
@@ -22,7 +22,7 @@ The terminal gets nothing from Nookat in return: no `docker`, no Compose and no 
 - `colima_home` in `src-tauri/src/services/colima/profile.rs` resolves `COLIMA_HOME` or `~/.colima`, and the profile defaults to `default` with the `colima` Docker context.
 - `use_colima_docker_context` switches the user's Docker CLI to that context from Settings (`src/components/settings/engine-settings/components/docker-context-notice.tsx`).
 - The user-facing Colima wording lives in `src/components/settings/engine-settings/`, `src/components/layout/header.tsx` and `src/types/engine-status.ts`.
-- `.github/workflows/build-macos.yaml` builds one ad-hoc signed `universal-apple-darwin` app, and the v0.1.8 DMG is 22 MB.
+- `.github/workflows/build-macos.yaml` builds one signed and notarized `universal-apple-darwin` app, and the v0.1.8 DMG is 22 MB.
 - Nothing starts the engine when Nookat starts: `StartupSettings` in `src/types/config.ts` covers only the app itself.
 
 ## Scope
@@ -88,11 +88,10 @@ The terminal gets nothing from Nookat in return: no `docker`, no Compose and no 
 - Colima creates its context with a plain `docker context create` (`setupContext` in `environment/container/docker/context.go`, v0.10.3), which should honour `DOCKER_CONFIG`.
   Verify this before relying on it.
 - Signing:
-  - Today's ad-hoc builds need nothing new: Nookat unpacks the binaries itself, so they carry no quarantine attribute, just like the downloaded ones now.
-  - With DIST-008, every Mach-O in the bundle needs the Developer ID signature and the hardened runtime.
+  - The app is notarized, so every Mach-O in the bundle needs the Developer ID signature and the hardened runtime.
   - `limactl` must keep `com.apple.security.virtualization`, `com.apple.security.network.client` and `com.apple.security.network.server`, or the `vz` driver stops working.
   - Re-signing changes the binaries' digests, so the bundled source must then trust the app's signature instead of the upstream SHA-256 digests.
-  - The `/var/run/docker.sock` helper needs the Developer ID signature too, so it waits for DIST-008.
+  - The `/var/run/docker.sock` helper needs the Developer ID signature too.
 - Sizes:
   - Apple silicon: Colima 15.7 MB, Lima 38.3 MB and the Docker CLI 10.3 MB, so 64.3 MB to bundle and 130.5 MB unpacked.
   - Intel: 53.1 MB to bundle and 103.7 MB unpacked.

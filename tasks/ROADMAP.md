@@ -2,7 +2,7 @@
 
 This roadmap puts every task in `tasks/` into a release.
 A release ships every two weeks, and the timing of each one is set separately, so this file names only the release and its scope.
-Release numbers continue from v0.1.11, which shipped without the notarized app, and the public launch takes v0.2.0.
+Release numbers continue from v0.1.12, which shipped the notarized app, and the public launch takes v0.2.0.
 
 ## Direction
 
@@ -36,7 +36,6 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | Release | Theme | Tasks |
 | --- | --- | --- |
-| v0.1.12 | Trust | DIST-008 |
 | v0.1.13 | Nookat Engine | DIST-013, DIST-004 |
 | v0.1.14 | Models | MODEL-001, PERF-004 |
 | v0.1.15 | The wedge | the wedge (new task), TECH-002 |
@@ -63,7 +62,6 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | What | Needed by |
 | --- | --- |
-| Buy the Apple Developer Program membership ($99 a year). | v0.1.12 (DIST-008) |
 | Fix the pass threshold, then run the #214 measurement: `colima model run` on `krunkit` against native Ollama, same model, same quantization, same Mac. | v0.1.13 and v0.1.14 |
 | Hold ten conversations with developers who build LLM features locally, with the share that confirms the hypothesis set before the first one. | v0.1.15 |
 | Decide whether the Models page comes to Linux. | v0.2.8 |
@@ -83,17 +81,6 @@ Write a task for each before its release starts.
 | The wedge, whose leading hypothesis is that every model call from the app is visible. | v0.1.15 |
 | Models pinned per project, so a team runs the same model. | v0.2.1 |
 
-## v0.1.12 - Trust
-
-**Outcome:** A new Mac user installs Nookat from a notarized DMG or with one `brew` command without allowing it in Privacy & Security.
-
-- **[DIST-008](distribution/DIST-008-macos-code-signing-notarization.md)** Sign and notarize the macOS build.
-  It is blocked only by the Apple Developer Program membership, so buy it before the release starts.
-  If the membership is not there in time, it moves to the next release and the rest of this one ships without it.
-
-**Runs alongside:** the #214 measurement, which is the first step of MODEL-001, and the ten conversations.
-Both feed later releases and need no code.
-
 ## v0.1.13 - Nookat Engine
 
 **Outcome:** On macOS the engine ships inside the DMG as the Nookat Engine.
@@ -101,13 +88,15 @@ It installs without network access apart from the VM image, leaves `~/.colima`, 
 
 - **[DIST-013](distribution/DIST-013-bundled-nookat-engine-macos.md)** Ship Colima inside Nookat as the built-in Nookat Engine on macOS.
   It is the largest task in the roadmap, so the release carries only small tasks next to it.
-  With DIST-008 done, every bundled Mach-O needs the Developer ID signature and the hardened runtime, and `limactl` keeps its virtualization entitlements.
+  The app is notarized, so every bundled Mach-O needs the Developer ID signature and the hardened runtime, and `limactl` keeps its virtualization entitlements.
   The #214 measurement decides whether `krunkit` is bundled with the engine.
   The cask in `nookat-io/homebrew-tap` already zaps all of `~/.nookat`, so make its `zap` stop the engine VM first, and give it a `sha256` per architecture if the DMG splits.
 - **[DIST-004](distribution/DIST-004-app-store-packaging-submission-macos.md)** Package and submit to the Mac App Store.
   Answer its viability question and nothing more: a bundled VM engine rules out the App Store sandbox, so the expected outcome is to close the task with that reason.
 
 **Depends on:** the #214 measurement.
+
+**Runs alongside:** the ten conversations, which feed v0.1.15 and need no code.
 
 ## v0.1.14 - Models
 
@@ -166,7 +155,7 @@ A visitor installs Nookat with one command, and the app feels finished to someon
 - A comparison page on nookat.io with the same table.
 - While the launch is live, merge only fixes.
 
-**Depends on:** v0.1.12 to v0.1.16.
+**Depends on:** v0.1.13 to v0.1.16.
 
 ## v0.2.1 - The Compose loop
 
@@ -179,7 +168,7 @@ A visitor installs Nookat with one command, and the app feels finished to someon
   Answer its open question with the Compose plugin that DIST-013 bundles, so behaviour stays identical to `docker compose`.
 - **[MONITOR-004](monitor/MONITOR-004-log-aggregation-filtering.md)** Follow, tail and combine container logs, including the combined view of a Compose project.
 - **[DIST-017](distribution/DIST-017-homebrew-official-cask.md)** Move the Homebrew cask into `homebrew/cask`, so `brew install --cask nookat` works without the tap.
-  It waits on the notarization from DIST-008 and on Homebrew's notability threshold, which the launch is the likeliest to clear, and it ships on its own as soon as both are met.
+  It waits on Homebrew's notability threshold, which the launch is the likeliest to clear, and it ships on its own as soon as that is met.
 - **New: models pinned per project.**
   Decide the mechanism once the project view exists, for example Compose's top-level `models:` element.
 
