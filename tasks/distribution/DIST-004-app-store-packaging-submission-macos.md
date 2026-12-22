@@ -1,8 +1,7 @@
 # [DIST-004] Package and submit to the Mac App Store
 
-- **Status:** Blocked
-- **Blocked by:** an Apple Developer Program membership, which has expired (see dfe9427)
-- **Related:** DIST-008, LPAGE-001
+- **Status:** Not started
+- **Related:** LPAGE-001
 
 ## Problem
 
@@ -12,7 +11,7 @@ Without it, users face manual installs and reduced trust, and miss the Store's a
 ## Current state
 
 There is no Mac App Store configuration, provisioning profile, entitlements file or submission step.
-Releases are ad-hoc signed and not notarized since dfe9427 (see DIST-008).
+The DMG on GitHub is signed with a Developer ID certificate and notarized since v0.1.12, and the App Store needs its own certificates.
 
 ## Scope
 
@@ -32,7 +31,6 @@ Releases are ad-hoc signed and not notarized since dfe9427 (see DIST-008).
   The App Store requires the sandbox, which likely conflicts with how Nookat works:
   - It runs `docker`, `brew` and `colima` through the shell allowlist in `src-tauri/capabilities/default.json`.
   - It installs Colima, Lima and the Docker CLI into `~/.nookat/engine` (`src-tauri/src/services/binary_install/`).
-- Signing and notarization for direct downloads come first in DIST-008, and share the same membership.
 - Decide on the App Store Connect automation tooling (Fastlane or the API directly).
 - Plan for ongoing metadata updates and localized screenshots in CI.
 - Alternatives considered:
