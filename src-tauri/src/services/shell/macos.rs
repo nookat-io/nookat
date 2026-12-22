@@ -360,7 +360,10 @@ pub async fn start_colima(
         on_line(line);
     })
     .await
-    .map_err(|command_error| start_failure_message(&output, command_error))?;
+    .map_err(|command_error| {
+        debug!("colima start failed: {}", command_error);
+        start_failure_message(&output, command_error)
+    })?;
 
     debug!("Colima started successfully");
     Ok(())
