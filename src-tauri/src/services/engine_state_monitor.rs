@@ -915,8 +915,9 @@ mod tests {
         use super::super::{report_unpublished_state, EngineStateMonitor, MonitorError};
         use super::levels_logged_by;
         use crate::entities::{Engine, EngineInfo, EngineStatus, EngineTimeline};
-        use crate::services::fake_docker_daemon::{http_response, request_lines, serve_daemon};
-        use bollard::Docker;
+        use crate::services::fake_docker_daemon::{
+            connect, http_response, request_lines, serve_daemon,
+        };
         use std::path::Path;
         use tracing::Level;
 
@@ -938,15 +939,9 @@ mod tests {
         }
 
         fn engine_at(socket: &Path) -> Engine {
-            let docker = Docker::connect_with_unix(
-                socket.to_str().unwrap(),
-                5,
-                bollard::API_DEFAULT_VERSION,
-            )
-            .unwrap();
             Engine {
                 engine_status: EngineStatus::Running(EngineInfo::Docker),
-                docker: Some(docker),
+                docker: Some(connect(socket)),
                 endpoint: None,
             }
         }

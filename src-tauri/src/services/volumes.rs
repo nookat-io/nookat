@@ -216,19 +216,14 @@ mod tests {
     mod against_a_fake_daemon {
         use super::super::VolumesService;
         use super::{daemon_volume, daemon_volume_of_size};
-        use crate::services::fake_docker_daemon::{http_response, request_lines, serve_daemon};
-        use bollard::Docker;
+        use crate::services::fake_docker_daemon::{
+            connect, http_response, request_lines, serve_daemon,
+        };
         use serde_json::json;
         use std::collections::HashMap;
-        use std::path::Path;
 
         const NOT_DANGLING_FILTER: &str = "filters=%7B%22dangling%22%3A%5B%22false%22%5D%7D";
         const NOT_DANGLING_CONDITION: &str = "%22dangling%22%3A%5B%22false%22%5D";
-
-        fn connect(socket: &Path) -> Docker {
-            Docker::connect_with_unix(socket.to_str().unwrap(), 5, bollard::API_DEFAULT_VERSION)
-                .unwrap()
-        }
 
         async fn inspect_in_use(name: &str, referenced: Vec<serde_json::Value>) -> bool {
             let dir = tempfile::tempdir().unwrap();
