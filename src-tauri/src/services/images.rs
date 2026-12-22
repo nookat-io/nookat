@@ -4,9 +4,9 @@ use crate::entities::{
     DockerHubTag, Image, ImagePruneScope, ImagePullOutcome, ImagePullProgress, PruneResult,
     PrunedImage,
 };
-use bollard::models::{ContainerSummary, ImageSummary};
+use bollard::models::{ContainerSummary, ImageDeleteResponseItem, ImageSummary};
 use bollard::query_parameters::{
-    CreateImageOptions, ListImagesOptions, PruneImagesOptions, RemoveImageOptions,
+    CreateImageOptions, ListImagesOptions, PruneImagesOptions, RemoveImageOptions, TagImageOptions,
 };
 use bollard::Docker;
 use reqwest::{StatusCode, Url};
@@ -62,6 +62,8 @@ impl ImagesService {
             .await
             .map_err(|e| format!("Failed to prune images: {}", e))?;
         let after = list_image_summaries(docker).await?;
+        let untagged = result.images_deleted.unwrap_or_default();
+        restore_tags(docker, tags_kept_images_lost(&before, &after, &untagged)).await?;
 
         Ok(PruneResult {
             images_deleted: removed_images(&before, &after),
@@ -272,6 +274,70 @@ fn removed_images(before: &[ImageSummary], after: &[ImageSummary]) -> Vec<Pruned
         .collect()
 }
 
+#[derive(Debug, PartialEq)]
+struct LostTag {
+    image_id: String,
+    reference: String,
+}
+
+fn tags_kept_images_lost(
+    before: &[ImageSummary],
+    after: &[ImageSummary],
+    pruned: &[ImageDeleteResponseItem],
+) -> Vec<LostTag> {
+    let kept_ids: HashSet<&str> = after.iter().map(|summary| summary.id.as_str()).collect();
+    let current_tags: HashSet<&String> = after
+        .iter()
+        .flat_map(|summary| &summary.repo_tags)
+        .collect();
+    let untagged: HashSet<&String> = pruned
+        .iter()
+        .filter_map(|item| item.untagged.as_ref())
+        .collect();
+
+    before
+        .iter()
+        .filter(|summary| kept_ids.contains(summary.id.as_str()))
+        .flat_map(|summary| {
+            summary
+                .repo_tags
+                .iter()
+                .filter(|tag| untagged.contains(tag) && !current_tags.contains(tag))
+                .map(|tag| LostTag {
+                    image_id: summary.id.clone(),
+                    reference: tag.clone(),
+                })
+        })
+        .collect()
+}
+
+async fn restore_tags(docker: &Docker, lost_tags: Vec<LostTag>) -> Result<(), String> {
+    let mut failures = Vec::new();
+    for LostTag {
+        image_id,
+        reference,
+    } in lost_tags
+    {
+        let (repo, tag) = split_reference(&reference);
+        let options = TagImageOptions {
+            repo: Some(repo),
+            tag,
+        };
+        if let Err(error) = docker.tag_image(&image_id, Some(options)).await {
+            failures.push(format!("{}: {}", reference, docker_message(&error)));
+        }
+    }
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Unused images were removed, but images in use lost these tags: {}",
+            failures.join(", ")
+        ))
+    }
+}
+
 fn full_image_reference(image_name: &str, tag: &str, registry: &str) -> String {
     if registry == DOCKER_HUB_REGISTRY {
         format!("{}:{}", image_name, tag)
@@ -448,11 +514,11 @@ fn untagged_repository(summary: &ImageSummary) -> String {
 mod tests {
     use super::{
         docker_hub_repository, docker_hub_tags_url, full_image_reference, is_valid_tag,
-        prune_options, removed_images, split_reference, tag_names, to_docker_hub_tag, to_images,
-        to_search_result, DockerHubTag,
+        prune_options, removed_images, split_reference, tag_names, tags_kept_images_lost,
+        to_docker_hub_tag, to_images, to_search_result, DockerHubTag, LostTag,
     };
     use crate::entities::{Image, ImagePruneScope, PrunedImage};
-    use bollard::models::ImageSummary;
+    use bollard::models::{ImageDeleteResponseItem, ImageSummary};
     use serde_json::json;
     use std::collections::HashSet;
 
@@ -673,6 +739,38 @@ mod tests {
         assert_eq!(removed_images(&before, &after), vec![]);
     }
 
+    fn untagged(reference: &str) -> ImageDeleteResponseItem {
+        ImageDeleteResponseItem {
+            untagged: Some(reference.to_string()),
+            deleted: None,
+        }
+    }
+
+    #[test]
+    fn a_kept_image_gets_back_only_the_tags_the_prune_took_from_it() {
+        let before = [
+            summary("sha256:aaa", &["alpine:3.20"]),
+            summary("sha256:ddd", &["web:1", "web:2", "web:3", "web:4"]),
+        ];
+        let after = [
+            summary("sha256:ddd", &["web:2"]),
+            summary("sha256:eee", &["web:4"]),
+        ];
+        let pruned = [
+            untagged("alpine:3.20"),
+            untagged("web:1"),
+            untagged("web:4"),
+        ];
+
+        assert_eq!(
+            tags_kept_images_lost(&before, &after, &pruned),
+            vec![LostTag {
+                image_id: "sha256:ddd".to_string(),
+                reference: "web:1".to_string(),
+            }]
+        );
+    }
+
     #[test]
     fn a_docker_hub_pull_omits_the_registry_and_others_keep_it() {
         assert_eq!(
@@ -806,7 +904,7 @@ mod tests {
     #[cfg(unix)]
     mod against_a_fake_daemon {
         use super::super::ImagesService;
-        use crate::entities::{ImagePruneScope, ImagePullOutcome, PrunedImage};
+        use crate::entities::{ImagePruneScope, ImagePullOutcome, PruneResult, PrunedImage};
         use crate::services::fake_docker_daemon::{
             connect, http_response, request_lines, serve_daemon,
         };
@@ -947,6 +1045,71 @@ mod tests {
             assert_eq!(
                 serde_json::from_str::<serde_json::Value>(&filters).unwrap(),
                 serde_json::json!({"dangling": ["true"]})
+            );
+        }
+
+        async fn prune_that_untags_an_image_in_use(
+            tag_answer: (&'static str, &'static str),
+        ) -> (Result<PruneResult, String>, Vec<String>) {
+            let dir = tempfile::tempdir().unwrap();
+            let socket = dir.path().join("docker.sock");
+            let before = serde_json::to_string(&[super::summary(
+                "sha256:ddd",
+                &["registry.local:5000/web:1", "web:2"],
+            )])
+            .unwrap();
+            let after = serde_json::to_string(&[super::summary("sha256:ddd", &["web:2"])]).unwrap();
+            let image_lists = Arc::new(AtomicUsize::new(0));
+            let requests = serve_daemon(&socket, move |request| {
+                if request.contains("/images/prune") {
+                    return http_response(
+                        "200 OK",
+                        "application/json",
+                        r#"{"ImagesDeleted":[{"Untagged":"registry.local:5000/web:1"}],"SpaceReclaimed":0}"#,
+                    );
+                }
+                if request.contains("/tag?") {
+                    return http_response(tag_answer.0, "application/json", tag_answer.1);
+                }
+                let images = if image_lists.fetch_add(1, Ordering::SeqCst) == 0 {
+                    &before
+                } else {
+                    &after
+                };
+                http_response("200 OK", "application/json", images)
+            });
+
+            let result =
+                ImagesService::perform_prune(&connect(&socket), ImagePruneScope::AllUnused).await;
+            (result, request_lines(&requests))
+        }
+
+        #[tokio::test]
+        async fn a_prune_gives_an_image_in_use_its_tags_back() {
+            let (result, lines) = prune_that_untags_an_image_in_use(("201 Created", "")).await;
+
+            assert_eq!(result.unwrap().images_deleted, vec![]);
+            assert_eq!(lines.len(), 4, "{lines:?}");
+            assert!(lines[3].starts_with("POST"), "{lines:?}");
+            assert!(lines[3].contains("/images/sha256:ddd/tag?"), "{lines:?}");
+            assert!(
+                lines[3].contains("repo=registry.local%3A5000%2Fweb"),
+                "{lines:?}"
+            );
+            assert!(lines[3].contains("tag=1"), "{lines:?}");
+        }
+
+        #[tokio::test]
+        async fn a_prune_names_the_tag_it_could_not_give_back() {
+            let (result, _) = prune_that_untags_an_image_in_use((
+                "500 Internal Server Error",
+                r#"{"message":"disk is full"}"#,
+            ))
+            .await;
+
+            assert_eq!(
+                result.unwrap_err(),
+                "Unused images were removed, but images in use lost these tags: registry.local:5000/web:1: disk is full"
             );
         }
 
