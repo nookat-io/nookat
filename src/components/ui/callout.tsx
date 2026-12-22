@@ -59,7 +59,7 @@ export function Callout({
     <div
       data-tone={tone}
       className={cn(
-        'flex items-start gap-3 rounded-md border p-3 text-sm leading-relaxed text-foreground',
+        'relative flex items-start gap-3 rounded-md border p-3 text-sm leading-relaxed text-foreground',
         SURFACES[tone],
         className
       )}
