@@ -70,7 +70,7 @@ jobs:
           tagName: ${{ inputs.version-tag }}
           releaseName: 'Nookat ${{ inputs.version-tag }}'
           releaseDraft: true
-          includeUpdaterJson: false
+          uploadUpdaterJson: false
 
       - name: Build Summary
         shell: pwsh
