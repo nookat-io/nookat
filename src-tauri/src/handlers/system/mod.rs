@@ -1,4 +1,5 @@
 pub mod engine;
+pub mod terminal;
 
 use crate::entities::DockerInfo;
 use crate::services::engine_state_monitor::EngineStateMonitor;
@@ -6,6 +7,7 @@ use crate::state::SharedEngineState;
 pub use engine::*;
 use std::sync::Arc;
 use tauri::State;
+pub use terminal::*;
 use tokio::sync::Mutex;
 use tracing::{info, instrument};
 

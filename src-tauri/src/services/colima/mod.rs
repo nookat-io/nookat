@@ -10,11 +10,11 @@ mod start_failure;
 mod warnings;
 
 pub use defaults::*;
+pub use nookat_engine::*;
 
 #[cfg(target_os = "macos")]
 pub use self::{
-    docker_context::*, host::*, managed::*, nookat_engine::*, profile::*, readiness::*,
-    start_failure::*, warnings::*,
+    docker_context::*, host::*, managed::*, profile::*, readiness::*, start_failure::*, warnings::*,
 };
 
 const BYTES_PER_GIB: f64 = (1u64 << 30) as f64;
