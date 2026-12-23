@@ -58,12 +58,22 @@ jobs:
           REVIEWER_BUDGET_USD: ${{ vars.FACTORY_REVIEWER_BUDGET_USD }}
         run: python -m factory reviewer dispatch --out "$RUNNER_TEMP/reviewer-context"
 
+      - name: Encrypt the context
+        if: steps.dispatch.outputs.mode == 'review'
+        shell: bash
+        env:
+          FACTORY_CONTEXT_KEY: ${{ secrets.FACTORY_CONTEXT_KEY }}
+        run: |
+          : "${FACTORY_CONTEXT_KEY:?is not set}"
+          tar -cz -C "$RUNNER_TEMP/reviewer-context" . |
+            openssl enc -aes-256-cbc -pbkdf2 -pass env:FACTORY_CONTEXT_KEY -out "$RUNNER_TEMP/reviewer-context.enc"
+
       - name: Upload the context
         if: steps.dispatch.outputs.mode == 'review'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reviewer-context
-          path: ${{ runner.temp }}/reviewer-context
+          path: ${{ runner.temp }}/reviewer-context.enc
           retention-days: 7
 
   work:
@@ -89,7 +99,16 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: reviewer-context
-          path: ${{ runner.temp }}/reviewer-context
+          path: ${{ runner.temp }}
+
+      - name: Decrypt the context
+        shell: bash
+        env:
+          FACTORY_CONTEXT_KEY: ${{ secrets.FACTORY_CONTEXT_KEY }}
+        run: |
+          mkdir "$RUNNER_TEMP/reviewer-context"
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:FACTORY_CONTEXT_KEY -in "$RUNNER_TEMP/reviewer-context.enc" |
+            tar -xz -C "$RUNNER_TEMP/reviewer-context"
 
       - name: Prepare the workspace
         id: prepare
@@ -205,7 +224,16 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: reviewer-context
-          path: ${{ runner.temp }}/reviewer-context
+          path: ${{ runner.temp }}
+
+      - name: Decrypt the context
+        shell: bash
+        env:
+          FACTORY_CONTEXT_KEY: ${{ secrets.FACTORY_CONTEXT_KEY }}
+        run: |
+          mkdir "$RUNNER_TEMP/reviewer-context"
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:FACTORY_CONTEXT_KEY -in "$RUNNER_TEMP/reviewer-context.enc" |
+            tar -xz -C "$RUNNER_TEMP/reviewer-context"
 
       - name: Download the result
         continue-on-error: true
