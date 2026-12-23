@@ -99,3 +99,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW: ${{ steps.dispatch.outputs.workflow }}
         run: gh workflow run "$WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref main
+
+      - name: Mint a token that can wake the product owner
+        id: product-owner-token
+        if: steps.dispatch.outputs.product_owner == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: nookat-io
+          repositories: software-factory
+          permission-contents: write
+
+      - name: Wake the product owner
+        if: steps.dispatch.outputs.product_owner == 'true'
+        env:
+          GH_TOKEN: ${{ steps.product-owner-token.outputs.token }}
+        run: gh api repos/nookat-io/software-factory/dispatches -f event_type=product-owner
