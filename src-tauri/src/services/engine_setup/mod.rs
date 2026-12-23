@@ -58,31 +58,26 @@ pub async fn start_setup(
     current: CurrentEngineSetup,
     announce: impl Fn(&EngineSetup) + Clone + Send + 'static,
 ) -> EngineSetup {
-    let releases = operations
-        .read_host()
-        .await
-        .and_then(|host| releases_for(&host, &engine));
-    let first_step = match &releases {
-        Ok(releases) if programs_are_installed(&engine.programs_prefix(), releases) => {
-            EngineSetupStep::DownloadImage
-        }
-        _ => EngineSetupStep::DownloadPrograms,
+    if let Some(running) = current.running() {
+        return running;
+    }
+
+    let start = match find_start(&operations, &engine).await {
+        Ok(start) => start,
+        Err(failed) => return fail_at_once(failed, &current, announce),
     };
 
-    let first_state = match current.begin(EngineSetup::starting_at(first_step)) {
+    let first_state = match current.begin(EngineSetup::starting_at(start.first_step())) {
         SetupRequest::AlreadyRunning(setup) => return setup,
         SetupRequest::Started(setup) => setup,
     };
 
     let progress = AnnouncedProgress {
-        recorder: EngineSetupRecorder::new(
-            first_state.clone(),
-            releases.as_deref().unwrap_or_default(),
-        ),
+        recorder: EngineSetupRecorder::new(first_state.clone(), start.releases_to_install()),
         current: current.clone(),
         announce: announce.clone(),
     };
-    let setup = tokio::spawn(run(operations, engine, releases, progress));
+    let setup = tokio::spawn(run(operations, start, progress));
     tokio::spawn(async move {
         if let Err(e) = setup.await {
             warn!("The setup of Nookat Engine ended without a result: {}", e);
@@ -95,6 +90,69 @@ pub async fn start_setup(
     first_state
 }
 
+enum SetupStart {
+    InstallPrograms(Vec<ReleaseArtifact>),
+    UseInstalledPrograms(ColimaVm),
+}
+
+impl SetupStart {
+    fn first_step(&self) -> EngineSetupStep {
+        match self {
+            Self::InstallPrograms(_) => EngineSetupStep::DownloadPrograms,
+            Self::UseInstalledPrograms(vm) if is_running(vm) => EngineSetupStep::StartVm,
+            Self::UseInstalledPrograms(_) => EngineSetupStep::DownloadImage,
+        }
+    }
+
+    fn releases_to_install(&self) -> &[ReleaseArtifact] {
+        match self {
+            Self::InstallPrograms(releases) => releases,
+            Self::UseInstalledPrograms(_) => &[],
+        }
+    }
+}
+
+async fn find_start(
+    operations: &impl SetupOperations,
+    engine: &NookatEngine,
+) -> Result<SetupStart, EngineSetup> {
+    let failed_in = |step| move |error: String| EngineSetupRecorder::failed_at(step, &error);
+
+    let releases = operations
+        .read_host()
+        .await
+        .and_then(|host| releases_for(&host, engine))
+        .map_err(failed_in(EngineSetupStep::DownloadPrograms))?;
+    if !programs_are_installed(&engine.programs_prefix(), &releases) {
+        return Ok(SetupStart::InstallPrograms(releases));
+    }
+
+    operations
+        .describe_vm()
+        .await
+        .map(SetupStart::UseInstalledPrograms)
+        .map_err(failed_in(EngineSetupStep::DownloadImage))
+}
+
+fn fail_at_once(
+    failed: EngineSetup,
+    current: &CurrentEngineSetup,
+    announce: impl Fn(&EngineSetup),
+) -> EngineSetup {
+    match current.begin(failed) {
+        SetupRequest::AlreadyRunning(setup) => setup,
+        SetupRequest::Started(failed) => {
+            warn!("The setup of Nookat Engine failed: {:?}", failed.error);
+            announce(&failed);
+            failed
+        }
+    }
+}
+
+fn is_running(vm: &ColimaVm) -> bool {
+    vm.profile.status == ColimaProfileStatus::Running
+}
+
 fn releases_for(host: &ColimaHost, engine: &NookatEngine) -> Result<Vec<ReleaseArtifact>, String> {
     if !host.supports_vz {
         return Err(MACOS_TOO_OLD.to_string());
@@ -105,16 +163,10 @@ fn releases_for(host: &ColimaHost, engine: &NookatEngine) -> Result<Vec<ReleaseA
 
 async fn run(
     operations: impl SetupOperations,
-    engine: NookatEngine,
-    releases: Result<Vec<ReleaseArtifact>, String>,
+    start: SetupStart,
     mut progress: AnnouncedProgress<impl Fn(&EngineSetup) + Send>,
 ) {
-    let result = match releases {
-        Ok(releases) => set_up(&operations, &engine, &releases, &mut progress).await,
-        Err(e) => Err(e),
-    };
-
-    match result {
+    match set_up(&operations, start, &mut progress).await {
         Ok(()) => progress.change(EngineSetupRecorder::complete),
         Err(e) => {
             warn!("The setup of Nookat Engine failed: {}", e);
@@ -125,27 +177,28 @@ async fn run(
 
 async fn set_up(
     operations: &impl SetupOperations,
-    engine: &NookatEngine,
-    releases: &[ReleaseArtifact],
+    start: SetupStart,
     progress: &mut AnnouncedProgress<impl Fn(&EngineSetup) + Send>,
 ) -> Result<(), String> {
-    if !programs_are_installed(&engine.programs_prefix(), releases) {
-        progress.change(|recorder| recorder.begin(EngineSetupStep::DownloadPrograms));
-        operations
-            .install_programs(releases, |event| {
-                progress.change(|recorder| recorder.install_event(event))
-            })
-            .await?;
-    }
+    let vm = match start {
+        SetupStart::UseInstalledPrograms(vm) => vm,
+        SetupStart::InstallPrograms(releases) => {
+            progress.change(|recorder| recorder.begin(EngineSetupStep::DownloadPrograms));
+            operations
+                .install_programs(&releases, |event| {
+                    progress.change(|recorder| recorder.install_event(event))
+                })
+                .await?;
+            operations.describe_vm().await.inspect_err(|_| {
+                progress.change(|recorder| recorder.begin(EngineSetupStep::DownloadImage))
+            })?
+        }
+    };
 
-    let vm = operations.describe_vm().await;
-    let vm_is_running = vm
-        .as_ref()
-        .is_ok_and(|vm| vm.profile.status == ColimaProfileStatus::Running);
-    if !vm_is_running {
+    if !is_running(&vm) {
         progress.change(|recorder| recorder.begin(EngineSetupStep::DownloadImage));
         operations
-            .start_vm(&vm?, |line| {
+            .start_vm(&vm, |line| {
                 progress.change(|recorder| recorder.colima_line(line))
             })
             .await?;
@@ -159,13 +212,13 @@ async fn set_up(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entities::{
-        ColimaArchitecture, ColimaProfile, ColimaVmSettings, ColimaVmType, EngineSetupStatus,
-    };
+    use crate::entities::{ColimaArchitecture, ColimaProfile, EngineSetupStatus};
     use crate::services::binary_install::{bin_dir, cli_plugins_dir};
+    use crate::services::colima::colima_profile;
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
+    use tempfile::TempDir;
     use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
     use tokio::sync::Notify;
 
@@ -187,6 +240,15 @@ mod tests {
         architecture: ColimaArchitecture::Aarch64,
         supports_vz: true,
     };
+
+    fn temporary_home() -> TempDir {
+        let parent_short_enough_for_sockets = if cfg!(target_os = "macos") {
+            PathBuf::from("/private/tmp")
+        } else {
+            std::env::temp_dir()
+        };
+        tempfile::tempdir_in(parent_short_enough_for_sockets).unwrap()
+    }
 
     #[derive(Clone)]
     struct FakeMac {
@@ -306,6 +368,12 @@ mod tests {
             assert_eq!(self.last().error.as_deref(), Some(error));
             assert_eq!(self.left.as_ref(), Some(self.last()));
         }
+
+        fn assert_failed_at_once_in(&self, step: EngineSetupStep, error: &str) {
+            self.assert_failed_in(step, error);
+            assert_eq!(self.updates.len(), 1);
+            assert_eq!(&self.first, self.last());
+        }
     }
 
     async fn updates_until_the_end(
@@ -357,18 +425,8 @@ mod tests {
             self.does(DESCRIBE)?;
             Ok(ColimaVm {
                 profile: ColimaProfile {
-                    name: "nookat".to_string(),
                     status: self.vm,
-                    settings: ColimaVmSettings {
-                        cpus: 2,
-                        memory_gib: 2.0,
-                        disk_gib: 100,
-                        architecture: ColimaArchitecture::Aarch64,
-                        vm_type: ColimaVmType::Vz,
-                        rosetta: true,
-                        mount_inotify: false,
-                    },
-                    activates_docker_context: false,
+                    ..colima_profile("nookat", None, None, &self.host)
                 },
                 host: self.host.clone(),
                 warnings: Vec::new(),
@@ -397,7 +455,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_empty_mac_goes_through_the_four_steps_and_chooses_the_engine_last() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
 
         let finished = FakeMac::new(home.path()).set_up().await;
 
@@ -430,7 +488,7 @@ mod tests {
 
     #[tokio::test]
     async fn installed_programs_are_not_downloaded_again() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let mac = FakeMac::new(home.path());
         mac.put_programs_in_place(&PROGRAMS_OF_0_1_12, &PLUGINS);
 
@@ -444,7 +502,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_installation_without_the_docker_plugins_is_installed_as_a_whole() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let mac = FakeMac::new(home.path());
         mac.put_programs_in_place(&PROGRAMS_OF_0_1_12, &[]);
 
@@ -462,7 +520,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_running_vm_is_only_waited_for() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let mac = FakeMac {
             vm: ColimaProfileStatus::Running,
             ..FakeMac::new(home.path())
@@ -471,6 +529,10 @@ mod tests {
 
         let finished = mac.set_up().await;
 
+        assert_eq!(
+            finished.first,
+            EngineSetup::starting_at(EngineSetupStep::StartVm)
+        );
         assert_eq!(
             finished.journal,
             [
@@ -485,7 +547,7 @@ mod tests {
 
     #[tokio::test]
     async fn output_with_no_known_line_reaches_the_vm_step_once_the_start_succeeds() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let mac = FakeMac {
             colima_output: &[r#"level=info msg="something new""#],
             ..FakeMac::new(home.path())
@@ -514,8 +576,9 @@ mod tests {
             (DESCRIBE, EngineSetupStep::DownloadImage),
             (START, EngineSetupStep::DownloadImage),
             (DOCKER, EngineSetupStep::StartVm),
+            (CHOOSE, EngineSetupStep::StartVm),
         ] {
-            let home = tempfile::tempdir().unwrap();
+            let home = temporary_home();
             let mac = FakeMac {
                 fails_to: Some(operation),
                 ..FakeMac::new(home.path())
@@ -524,26 +587,14 @@ mod tests {
             let finished = mac.set_up().await;
 
             finished.assert_failed_in(step, &format!("could not {operation}"));
-            assert!(!finished.journal.contains(&CHOOSE.to_string()));
+            let tried_to_choose = finished.journal.contains(&CHOOSE.to_string());
+            assert_eq!(tried_to_choose, operation == CHOOSE);
         }
     }
 
     #[tokio::test]
-    async fn a_choice_that_cannot_be_stored_fails_the_last_step() {
-        let home = tempfile::tempdir().unwrap();
-        let mac = FakeMac {
-            fails_to: Some(CHOOSE),
-            ..FakeMac::new(home.path())
-        };
-
-        mac.set_up()
-            .await
-            .assert_failed_in(EngineSetupStep::StartVm, "could not choose Nookat Engine");
-    }
-
-    #[tokio::test]
     async fn a_mac_older_than_macos_13_fails_before_any_operation() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let mac = FakeMac {
             host: ColimaHost {
                 supports_vz: false,
@@ -559,7 +610,7 @@ mod tests {
 
             let finished = mac.set_up().await;
 
-            finished.assert_failed_in(
+            finished.assert_failed_at_once_in(
                 EngineSetupStep::DownloadPrograms,
                 "Nookat Engine needs macOS 13 or newer. On this Mac, use Nookat with another engine.",
             );
@@ -569,20 +620,36 @@ mod tests {
 
     #[tokio::test]
     async fn a_home_too_long_for_the_sockets_fails_before_any_operation() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let mac = FakeMac::new(&home.path().join("h".repeat(80)));
 
         let finished = mac.set_up().await;
 
         let error = finished.last().error.clone().unwrap();
         assert!(error.contains("length of socket paths"), "{error}");
-        finished.assert_failed_in(EngineSetupStep::DownloadPrograms, &error);
+        finished.assert_failed_at_once_in(EngineSetupStep::DownloadPrograms, &error);
         assert_eq!(finished.journal, ["Failed DownloadPrograms"]);
     }
 
     #[tokio::test]
+    async fn a_vm_that_cannot_be_read_fails_at_once_when_the_programs_are_in_place() {
+        let home = temporary_home();
+        let mac = FakeMac {
+            fails_to: Some(DESCRIBE),
+            ..FakeMac::new(home.path())
+        };
+        mac.put_programs_in_place(&PROGRAMS_OF_0_1_12, &PLUGINS);
+
+        let finished = mac.set_up().await;
+
+        finished
+            .assert_failed_at_once_in(EngineSetupStep::DownloadImage, "could not describe the VM");
+        assert_eq!(finished.journal, [DESCRIBE, "Failed DownloadImage"]);
+    }
+
+    #[tokio::test]
     async fn a_second_call_returns_the_running_setup_and_starts_nothing() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let may_install = Arc::new(Notify::new());
         let mac = FakeMac {
             may_install: Some(may_install.clone()),
@@ -591,12 +658,14 @@ mod tests {
         let current = CurrentEngineSetup::default();
 
         let (first, updates) = mac.start(&current).await;
+        mac.put_programs_in_place(&PROGRAMS_OF_0_1_12, &PLUGINS);
         let (second, updates_of_the_second) = mac.start(&current).await;
 
         assert_eq!(second, first);
         assert!(updates_until_the_end(updates_of_the_second)
             .await
             .is_empty());
+        assert!(!mac.journal().contains(&DESCRIBE.to_string()));
         may_install.notify_one();
         let updates = updates_until_the_end(updates).await;
         assert_eq!(updates.last().unwrap().status, EngineSetupStatus::Complete);
@@ -610,7 +679,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_new_attempt_after_a_failure_starts_clean_and_goes_on_from_there() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let current = CurrentEngineSetup::default();
         let failing = FakeMac {
             fails_to: Some(DOCKER),
@@ -630,7 +699,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_setup_that_panics_is_failed_and_not_running() {
-        let home = tempfile::tempdir().unwrap();
+        let home = temporary_home();
         let mac = FakeMac {
             fails_to: Some(PANIC),
             ..FakeMac::new(home.path())

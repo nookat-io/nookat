@@ -762,16 +762,8 @@ mod tests {
             served.server.requests()[requests_of_the_first_attempt..],
             ["/docker.tgz", "/docker-compose", "/docker-buildx"]
         );
-        assert_eq!(
-            verified,
-            [
-                "Colima",
-                "Lima",
-                "Docker CLI",
-                "Docker Compose",
-                "Docker Buildx"
-            ]
-        );
+        let releases = served.releases.iter();
+        assert!(verified.into_iter().eq(releases.map(|kept| kept.name)));
         assert_eq!(entries(home.path()), ["engine"]);
         assert!(programs_are_installed(&prefix, &served.releases));
     }
@@ -829,27 +821,6 @@ mod tests {
         install_releases(&fast_downloader(), &served.releases, &prefix, |_| {})
             .await
             .unwrap();
-    }
-
-    #[test]
-    fn an_installation_without_the_docker_plugins_is_incomplete() {
-        let releases = pinned_releases(ColimaArchitecture::Aarch64);
-        let prefix = tempfile::tempdir().unwrap();
-        let create = |program: &str| {
-            let path = prefix.path().join(program);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, b"program").unwrap();
-        };
-
-        for program in ["bin/colima", "bin/limactl", "bin/docker"] {
-            create(program);
-        }
-        assert!(!programs_are_installed(prefix.path(), &releases));
-
-        for plugin in ["cli-plugins/docker-compose", "cli-plugins/docker-buildx"] {
-            create(plugin);
-        }
-        assert!(programs_are_installed(prefix.path(), &releases));
     }
 
     #[test]

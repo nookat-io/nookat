@@ -179,6 +179,10 @@ pub enum SetupRequest {
 
 #[cfg(any(target_os = "macos", test))]
 impl CurrentEngineSetup {
+    pub fn running(&self) -> Option<EngineSetup> {
+        running_setup(&mut self.lock()).cloned()
+    }
+
     pub fn begin(&self, first_state: EngineSetup) -> SetupRequest {
         let mut current = self.lock();
         if let Some(running) = running_setup(&mut current) {
@@ -253,13 +257,9 @@ mod tests {
     }
 
     #[test]
-    fn there_is_no_engine_setup_before_the_first_one() {
-        assert_eq!(CurrentEngineSetup::default().current(), None);
-    }
-
-    #[test]
     fn a_second_setup_does_not_begin_while_one_runs() {
         let current = CurrentEngineSetup::default();
+        assert_eq!(current.current(), None);
         let first = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
         let further = EngineSetup::starting_at(EngineSetupStep::StartVm);
 

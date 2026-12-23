@@ -102,25 +102,14 @@ mod tests {
 
     #[test]
     fn names_every_step_and_status_as_the_frontend_does() {
-        let steps = [
-            EngineSetupStep::DownloadPrograms,
-            EngineSetupStep::InstallPrograms,
-            EngineSetupStep::DownloadImage,
-            EngineSetupStep::StartVm,
-        ];
-
-        assert_eq!(
-            serde_json::to_value(steps).expect("serializable"),
-            json!([
-                "DownloadPrograms",
-                "InstallPrograms",
-                "DownloadImage",
-                "StartVm"
-            ])
-        );
-        assert_eq!(
-            serde_json::to_value(EngineSetupStatus::Complete).expect("serializable"),
-            json!("Complete")
-        );
+        for (step, name) in [
+            (EngineSetupStep::DownloadPrograms, "DownloadPrograms"),
+            (EngineSetupStep::InstallPrograms, "InstallPrograms"),
+            (EngineSetupStep::DownloadImage, "DownloadImage"),
+            (EngineSetupStep::StartVm, "StartVm"),
+        ] {
+            assert_eq!(json!(step), json!(name));
+        }
+        assert_eq!(json!(EngineSetupStatus::Complete), json!("Complete"));
     }
 }

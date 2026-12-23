@@ -43,6 +43,12 @@ impl EngineSetupRecorder {
         }
     }
 
+    pub fn failed_at(step: EngineSetupStep, error: &str) -> EngineSetup {
+        let mut recorder = Self::new(EngineSetup::starting_at(step), &[]);
+        recorder.fail(error);
+        recorder.setup
+    }
+
     pub fn state_to_announce(&mut self) -> Option<&EngineSetup> {
         let latest = Announced {
             status: self.setup.status,
@@ -253,19 +259,13 @@ mod tests {
     }
 
     #[test]
-    fn a_failure_right_after_the_creation_of_the_vm_stays_in_the_image_step() {
-        assert_eq!(
-            steps_after_each([FIRST_START[2], r#"level=fatal msg="starting ...""#]),
-            image_steps_then_vm_steps(2, 0)
-        );
-    }
-
-    #[test]
-    fn unknown_output_does_not_change_the_step() {
-        assert_eq!(
-            steps_after_each([r#"level=info msg="something new""#, "plain text"]),
-            image_steps_then_vm_steps(2, 0)
-        );
+    fn a_failure_after_the_creation_of_the_vm_and_unknown_output_stay_in_the_image_step() {
+        for lines in [
+            [FIRST_START[2], r#"level=fatal msg="starting ...""#],
+            [r#"level=info msg="something new""#, "plain text"],
+        ] {
+            assert_eq!(steps_after_each(lines), image_steps_then_vm_steps(2, 0));
+        }
     }
 
     #[test]
