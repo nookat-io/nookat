@@ -1,4 +1,6 @@
-use super::{bin_dir, place_artifact, Downloader, ReleaseArtifact};
+use super::{
+    bin_dir, cli_plugins_dir, place_artifact, ArtifactLayout, Downloader, ReleaseArtifact,
+};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -134,19 +136,36 @@ fn available_disk_bytes(dir: &Path) -> Result<u64, String> {
     Ok(stats.f_bavail * stats.f_frsize)
 }
 
+fn program_dir_and_version_argument(
+    prefix: &Path,
+    layout: &ArtifactLayout,
+) -> (PathBuf, &'static str) {
+    match layout {
+        ArtifactLayout::DockerCliPlugin { .. } => (cli_plugins_dir(prefix), "version"),
+        ArtifactLayout::Executable { .. }
+        | ArtifactLayout::PrefixArchive
+        | ArtifactLayout::ArchivedExecutable { .. } => (bin_dir(prefix), "--version"),
+    }
+}
+
 async fn run_version_check(prefix: &Path, artifact: &ReleaseArtifact) -> Result<String, String> {
-    let bin = bin_dir(prefix);
-    let executable = bin.join(artifact.check_command);
-    let mut version_command = tokio::process::Command::new(&executable);
-    version_command
-        .arg("--version")
-        .env("PATH", format!("{}:{}", bin.display(), SYSTEM_PATH));
+    let (dir, version_argument) = program_dir_and_version_argument(prefix, &artifact.layout);
+    let mut version_command = tokio::process::Command::new(dir.join(artifact.check_command));
+    version_command.arg(version_argument).env(
+        "PATH",
+        format!("{}:{}", bin_dir(prefix).display(), SYSTEM_PATH),
+    );
     let output = tokio::time::timeout(
         VERSION_CHECK_TIMEOUT,
         output_once_no_one_writes_to_the_executable(&mut version_command),
     )
     .await
-    .map_err(|_| format!("{} --version did not finish", artifact.check_command))?
+    .map_err(|_| {
+        format!(
+            "{} {} did not finish",
+            artifact.check_command, version_argument
+        )
+    })?
     .map_err(|e| format!("{} does not run on this Mac: {}", artifact.name, e))?;
 
     if !output.status.success() {
@@ -242,16 +261,22 @@ fn leftover_workspaces(parent: &Path) -> Vec<PathBuf> {
 mod tests {
     use super::*;
     use crate::entities::ColimaArchitecture;
+    use crate::services::binary_install::pinned_releases;
     use crate::services::binary_install::test_fixtures::{tar_gz, FileServer, Fixture};
-    use crate::services::binary_install::{pinned_releases, ArtifactLayout};
     use sha2::{Digest, Sha256};
     use std::borrow::Cow;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
-    const COLIMA_SCRIPT: &[u8] = b"#!/bin/sh\necho \"colima version v0.10.3\"\n";
-    const LIMACTL_SCRIPT: &[u8] = b"#!/bin/sh\necho \"limactl version 2.2.1\"\n";
-    const DOCKER_SCRIPT: &[u8] = b"#!/bin/sh\necho \"Docker version 29.10.0\"\n";
+    const COLIMA_SCRIPT: &[u8] =
+        b"#!/bin/sh\n[ \"$*\" = --version ] || exit 1\necho \"colima version v0.10.3\"\n";
+    const LIMACTL_SCRIPT: &[u8] =
+        b"#!/bin/sh\n[ \"$*\" = --version ] || exit 1\necho \"limactl version 2.2.1\"\n";
+    const DOCKER_SCRIPT: &[u8] =
+        b"#!/bin/sh\n[ \"$*\" = --version ] || exit 1\necho \"Docker version 29.10.0\"\n";
+    const COMPOSE_SCRIPT: &[u8] =
+        b"#!/bin/sh\n[ \"$*\" = version ] || exit 1\necho \"Docker Compose version v5.8.1\"\n";
+    const BUILDX_SCRIPT: &[u8] = b"#!/bin/sh\n[ \"$*\" = version ] || { echo \"ERROR: unknown flag: $*\" >&2; exit 1; }\necho \"github.com/docker/buildx v0.39.1\"\n";
     const BROKEN_SCRIPT: &[u8] = b"#!/bin/sh\necho \"bad CPU type\" >&2\nexit 1\n";
 
     struct Releases {
@@ -265,6 +290,10 @@ mod tests {
     }
 
     async fn serve_releases(colima: &[u8]) -> Releases {
+        serve_releases_with_buildx(colima, BUILDX_SCRIPT).await
+    }
+
+    async fn serve_releases_with_buildx(colima: &[u8], buildx: &[u8]) -> Releases {
         let sources = tempfile::tempdir().unwrap();
         let lima_archive = sources.path().join("lima.tar.gz");
         tar_gz(
@@ -284,6 +313,8 @@ mod tests {
             ("/colima", colima.to_vec()),
             ("/lima.tar.gz", fs::read(&lima_archive).unwrap()),
             ("/docker.tgz", fs::read(&docker_archive).unwrap()),
+            ("/docker-compose", COMPOSE_SCRIPT.to_vec()),
+            ("/docker-buildx", buildx.to_vec()),
         ];
         let server = FileServer::default();
         for (path, contents) in &files {
@@ -307,6 +338,20 @@ mod tests {
                     install_as: "docker",
                 },
                 "docker",
+            ),
+            (
+                "Docker Compose",
+                ArtifactLayout::DockerCliPlugin {
+                    install_as: "docker-compose",
+                },
+                "docker-compose",
+            ),
+            (
+                "Docker Buildx",
+                ArtifactLayout::DockerCliPlugin {
+                    install_as: "docker-buildx",
+                },
+                "docker-buildx",
             ),
         ];
         let releases = files
@@ -373,6 +418,19 @@ mod tests {
             LIMACTL_SCRIPT
         );
         assert_eq!(fs::read(prefix.join("bin/docker")).unwrap(), DOCKER_SCRIPT);
+        for (plugin, script) in [
+            ("docker-compose", COMPOSE_SCRIPT),
+            ("docker-buildx", BUILDX_SCRIPT),
+        ] {
+            let installed = prefix.join("cli-plugins").join(plugin);
+            assert_eq!(fs::read(&installed).unwrap(), script);
+            let mode = fs::metadata(&installed).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o755);
+        }
+        assert_eq!(
+            entries(&prefix.join("bin")),
+            ["colima", "docker", "limactl"]
+        );
         assert!(prefix
             .join("share/lima/lima-guestagent.Linux-aarch64.gz")
             .exists());
@@ -391,6 +449,12 @@ mod tests {
                 InstallEvent::Verified {
                     artifact: &releases[2]
                 },
+                InstallEvent::Verified {
+                    artifact: &releases[3]
+                },
+                InstallEvent::Verified {
+                    artifact: &releases[4]
+                },
                 InstallEvent::Unpacking,
                 InstallEvent::Checked {
                     artifact: &releases[0],
@@ -403,6 +467,14 @@ mod tests {
                 InstallEvent::Checked {
                     artifact: &releases[2],
                     version_output: "Docker version 29.10.0".to_string()
+                },
+                InstallEvent::Checked {
+                    artifact: &releases[3],
+                    version_output: "Docker Compose version v5.8.1".to_string()
+                },
+                InstallEvent::Checked {
+                    artifact: &releases[4],
+                    version_output: "github.com/docker/buildx v0.39.1".to_string()
                 },
                 InstallEvent::Activated,
             ]
@@ -490,6 +562,27 @@ mod tests {
         assert!(error.contains("Colima does not run on this Mac"), "{error}");
         assert!(error.contains("bad CPU type"), "{error}");
         assert_eq!(fs::read(prefix.join("bin/colima")).unwrap(), b"previous");
+        assert_eq!(entries(home.path()), ["engine"]);
+    }
+
+    #[tokio::test]
+    async fn a_plugin_that_does_not_run_on_this_mac_installs_nothing() {
+        let served = serve_releases_with_buildx(COLIMA_SCRIPT, BROKEN_SCRIPT).await;
+        let home = tempfile::tempdir().unwrap();
+        let prefix = home.path().join("engine");
+        previous_installation(&prefix);
+
+        let error = install_releases(&fast_downloader(), &served.releases, &prefix, |_| {})
+            .await
+            .expect_err("must fail");
+
+        assert!(
+            error.contains("Docker Buildx does not run on this Mac"),
+            "{error}"
+        );
+        assert!(error.contains("bad CPU type"), "{error}");
+        assert_eq!(fs::read(prefix.join("bin/colima")).unwrap(), b"previous");
+        assert!(!prefix.join("cli-plugins").exists());
         assert_eq!(entries(home.path()), ["engine"]);
     }
 
@@ -603,12 +696,12 @@ mod tests {
 
         let error =
             ensure_enough_space(required - 1, required, Path::new("/home")).expect_err("must fail");
-        assert!(error.contains("needs 195 MB"), "{error}");
-        assert!(error.contains("194 MB are free"), "{error}");
+        assert!(error.contains("needs 389 MB"), "{error}");
+        assert!(error.contains("388 MB are free"), "{error}");
     }
 
     #[tokio::test]
-    #[ignore = "downloads about 65 MB from GitHub and download.docker.com"]
+    #[ignore = "downloads about 160 MB from GitHub and download.docker.com"]
     async fn installs_the_pinned_releases_for_this_mac() {
         let architecture = match std::env::consts::ARCH {
             "aarch64" => ColimaArchitecture::Aarch64,
@@ -623,7 +716,7 @@ mod tests {
             .unwrap();
 
         let run = |program: &str, arg: &str| {
-            let output = std::process::Command::new(prefix.join("bin").join(program))
+            let output = std::process::Command::new(prefix.join(program))
                 .arg(arg)
                 .env(
                     "PATH",
@@ -634,9 +727,14 @@ mod tests {
             assert!(output.status.success(), "{program} {arg} failed");
             String::from_utf8_lossy(&output.stdout).to_string()
         };
-        assert!(run("colima", "version").contains("colima version v0.10.3"));
-        assert!(run("limactl", "--version").contains("limactl version 2.2.1"));
-        assert!(run("docker", "--version").contains("Docker version 29.10.0"));
+        assert!(run("bin/colima", "version").contains("colima version v0.10.3"));
+        assert!(run("bin/limactl", "--version").contains("limactl version 2.2.1"));
+        assert!(run("bin/docker", "--version").contains("Docker version 29.10.0"));
+        assert!(
+            run("cli-plugins/docker-compose", "version").contains("Docker Compose version v5.8.1")
+        );
+        assert!(run("cli-plugins/docker-buildx", "version")
+            .contains("github.com/docker/buildx v0.39.1"));
         assert!(prefix.join("share/lima/templates/default.yaml").exists());
         assert_eq!(entries(home.path()), ["engine"]);
     }

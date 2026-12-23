@@ -10,20 +10,26 @@ pub fn bin_dir(prefix: &Path) -> PathBuf {
     prefix.join("bin")
 }
 
+pub fn cli_plugins_dir(prefix: &Path) -> PathBuf {
+    prefix.join("cli-plugins")
+}
+
 pub fn place_artifact(
     download: &Path,
     artifact: &ReleaseArtifact,
     prefix: &Path,
 ) -> Result<(), String> {
     let bin = bin_dir(prefix);
-    fs::create_dir_all(&bin).map_err(|e| format!("Failed to create {:?}: {}", bin, e))?;
+    create_dir(&bin)?;
 
     match &artifact.layout {
         ArtifactLayout::Executable { install_as } => {
-            let target = bin.join(install_as);
-            fs::copy(download, &target)
-                .map_err(|e| format!("Failed to install {}: {}", artifact.name, e))?;
-            make_executable(&target)
+            copy_executable(download, artifact, &bin.join(install_as))
+        }
+        ArtifactLayout::DockerCliPlugin { install_as } => {
+            let plugins = cli_plugins_dir(prefix);
+            create_dir(&plugins)?;
+            copy_executable(download, artifact, &plugins.join(install_as))
         }
         ArtifactLayout::PrefixArchive => open_tar_gz(download)?
             .unpack(prefix)
@@ -38,6 +44,20 @@ pub fn place_artifact(
             make_executable(&target)
         }
     }
+}
+
+fn create_dir(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| format!("Failed to create {:?}: {}", dir, e))
+}
+
+fn copy_executable(
+    download: &Path,
+    artifact: &ReleaseArtifact,
+    target: &Path,
+) -> Result<(), String> {
+    fs::copy(download, target)
+        .map_err(|e| format!("Failed to install {}: {}", artifact.name, e))?;
+    make_executable(target)
 }
 
 fn open_tar_gz(path: &Path) -> Result<tar::Archive<GzDecoder<File>>, String> {
@@ -114,6 +134,28 @@ mod tests {
         let installed = prefix.join("bin/colima");
         assert_eq!(fs::read(&installed).unwrap(), b"binary");
         assert_eq!(mode(&installed), EXECUTABLE_MODE);
+    }
+
+    #[test]
+    fn installs_a_docker_cli_plugin_as_an_executable_outside_bin() {
+        let workspace = tempfile::tempdir().unwrap();
+        let download = workspace.path().join("download");
+        fs::write(&download, b"plugin").unwrap();
+        let prefix = workspace.path().join("prefix");
+
+        place_artifact(
+            &download,
+            &artifact(ArtifactLayout::DockerCliPlugin {
+                install_as: "docker-compose",
+            }),
+            &prefix,
+        )
+        .unwrap();
+
+        let installed = prefix.join("cli-plugins/docker-compose");
+        assert_eq!(fs::read(&installed).unwrap(), b"plugin");
+        assert_eq!(mode(&installed), EXECUTABLE_MODE);
+        assert!(!prefix.join("bin/docker-compose").exists());
     }
 
     #[test]

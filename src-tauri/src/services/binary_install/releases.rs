@@ -6,6 +6,9 @@ pub enum ArtifactLayout {
     Executable {
         install_as: &'static str,
     },
+    DockerCliPlugin {
+        install_as: &'static str,
+    },
     PrefixArchive,
     ArchivedExecutable {
         path_in_archive: &'static str,
@@ -31,6 +34,10 @@ const LIMA: &str = "Lima";
 const LIMA_VERSION: &str = "2.2.1";
 const DOCKER_CLI: &str = "Docker CLI";
 const DOCKER_CLI_VERSION: &str = "29.10.0";
+const DOCKER_COMPOSE: &str = "Docker Compose";
+const DOCKER_COMPOSE_VERSION: &str = "5.8.1";
+const DOCKER_BUILDX: &str = "Docker Buildx";
+const DOCKER_BUILDX_VERSION: &str = "0.39.1";
 
 const COLIMA_EXECUTABLE: ArtifactLayout = ArtifactLayout::Executable {
     install_as: "colima",
@@ -39,8 +46,14 @@ const DOCKER_CLI_EXECUTABLE: ArtifactLayout = ArtifactLayout::ArchivedExecutable
     path_in_archive: "docker/docker",
     install_as: "docker",
 };
+const DOCKER_COMPOSE_PLUGIN: ArtifactLayout = ArtifactLayout::DockerCliPlugin {
+    install_as: "docker-compose",
+};
+const DOCKER_BUILDX_PLUGIN: ArtifactLayout = ArtifactLayout::DockerCliPlugin {
+    install_as: "docker-buildx",
+};
 
-const APPLE_SILICON_RELEASES: [ReleaseArtifact; 3] = [
+const APPLE_SILICON_RELEASES: [ReleaseArtifact; 5] = [
     ReleaseArtifact {
         name: COLIMA,
         version: COLIMA_VERSION,
@@ -77,9 +90,33 @@ const APPLE_SILICON_RELEASES: [ReleaseArtifact; 3] = [
         layout: DOCKER_CLI_EXECUTABLE,
         check_command: "docker",
     },
+    ReleaseArtifact {
+        name: DOCKER_COMPOSE,
+        version: DOCKER_COMPOSE_VERSION,
+        url: Cow::Borrowed(
+            "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-darwin-aarch64",
+        ),
+        sha256: Cow::Borrowed("775ddf9cfad37b21a29dd83707481d3806c2a83ed2139bc5f19543857d341d81"),
+        download_bytes: 31_680_242,
+        unpacked_bytes: 31_680_242,
+        layout: DOCKER_COMPOSE_PLUGIN,
+        check_command: "docker-compose",
+    },
+    ReleaseArtifact {
+        name: DOCKER_BUILDX,
+        version: DOCKER_BUILDX_VERSION,
+        url: Cow::Borrowed(
+            "https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.darwin-arm64",
+        ),
+        sha256: Cow::Borrowed("7a7f10602f0826d36b046e8db012b4cbfaa4ba56f9d2a5d374fe5bb7ae864fc4"),
+        download_bytes: 65_238_528,
+        unpacked_bytes: 65_238_528,
+        layout: DOCKER_BUILDX_PLUGIN,
+        check_command: "docker-buildx",
+    },
 ];
 
-const INTEL_RELEASES: [ReleaseArtifact; 3] = [
+const INTEL_RELEASES: [ReleaseArtifact; 5] = [
     ReleaseArtifact {
         name: COLIMA,
         version: COLIMA_VERSION,
@@ -116,6 +153,30 @@ const INTEL_RELEASES: [ReleaseArtifact; 3] = [
         layout: DOCKER_CLI_EXECUTABLE,
         check_command: "docker",
     },
+    ReleaseArtifact {
+        name: DOCKER_COMPOSE,
+        version: DOCKER_COMPOSE_VERSION,
+        url: Cow::Borrowed(
+            "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-darwin-x86_64",
+        ),
+        sha256: Cow::Borrowed("59ddcb7f6a077b2b11b361fca4c62a1de20fd44054ec6c98188c9bb993db4fbb"),
+        download_bytes: 34_056_496,
+        unpacked_bytes: 34_056_496,
+        layout: DOCKER_COMPOSE_PLUGIN,
+        check_command: "docker-compose",
+    },
+    ReleaseArtifact {
+        name: DOCKER_BUILDX,
+        version: DOCKER_BUILDX_VERSION,
+        url: Cow::Borrowed(
+            "https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.darwin-amd64",
+        ),
+        sha256: Cow::Borrowed("52f6c18ba57d1d103aaaecd9c38087af124909c83aa8aa66fd6f130fc6c0619d"),
+        download_bytes: 70_487_664,
+        unpacked_bytes: 70_487_664,
+        layout: DOCKER_BUILDX_PLUGIN,
+        check_command: "docker-buildx",
+    },
 ];
 
 pub fn pinned_releases(architecture: ColimaArchitecture) -> Vec<ReleaseArtifact> {
@@ -137,13 +198,22 @@ mod tests {
     }
 
     #[test]
-    fn installs_colima_lima_and_the_docker_cli_colima_needs_for_its_docker_runtime() {
+    fn installs_colima_lima_and_the_docker_cli_followed_by_its_plugins() {
         for architecture in [ColimaArchitecture::Aarch64, ColimaArchitecture::X86_64] {
             let names: Vec<&str> = pinned_releases(architecture)
                 .into_iter()
                 .map(|release| release.name)
                 .collect();
-            assert_eq!(names, ["Colima", "Lima", "Docker CLI"]);
+            assert_eq!(
+                names,
+                [
+                    "Colima",
+                    "Lima",
+                    "Docker CLI",
+                    "Docker Compose",
+                    "Docker Buildx"
+                ]
+            );
         }
     }
 
@@ -168,6 +238,8 @@ mod tests {
             "https://github.com/abiosoft/colima/releases/download/",
             "https://github.com/lima-vm/lima/releases/download/",
             "https://download.docker.com/mac/static/stable/",
+            "https://github.com/docker/compose/releases/download/",
+            "https://github.com/docker/buildx/releases/download/",
         ];
 
         for release in every_release() {
@@ -189,6 +261,6 @@ mod tests {
             .all(|release| release.url.contains("arm64") || release.url.contains("aarch64")));
         assert!(pinned_releases(ColimaArchitecture::X86_64)
             .iter()
-            .all(|release| release.url.contains("x86_64")));
+            .all(|release| release.url.contains("x86_64") || release.url.contains("amd64")));
     }
 }
