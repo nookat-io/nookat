@@ -1,9 +1,13 @@
-use crate::entities::{Engine, EngineStatusHistory, EngineTimeline};
+#[cfg(any(target_os = "macos", test))]
+use crate::entities::EngineSetupStatus;
+use crate::entities::{Engine, EngineSetup, EngineStatusHistory, EngineTimeline};
 use crate::services::engine;
 use chrono::Utc;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
+#[cfg(any(target_os = "macos", test))]
+use tokio::sync::MutexGuard;
 use tokio::sync::{futures::Notified, Mutex, Notify};
 use tracing::{debug, instrument, warn};
 
@@ -151,9 +155,72 @@ impl Drop for RunningPull<'_> {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct CurrentEngineSetup {
+    setup: Arc<std::sync::Mutex<Option<EngineSetup>>>,
+    #[cfg(any(target_os = "macos", test))]
+    latest_answer: Arc<Mutex<Option<EngineSetup>>>,
+}
+
+impl CurrentEngineSetup {
+    pub fn current(&self) -> Option<EngineSetup> {
+        self.lock().clone()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<EngineSetup>> {
+        self.setup
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl CurrentEngineSetup {
+    pub async fn answer_of_an_overlapping_call(&self) -> MutexGuard<'_, Option<EngineSetup>> {
+        if let Ok(mut answer) = self.latest_answer.try_lock() {
+            *answer = None;
+            return answer;
+        }
+        self.latest_answer.lock().await
+    }
+
+    pub fn running(&self) -> Option<EngineSetup> {
+        running_setup(&mut self.lock()).cloned()
+    }
+
+    pub fn begin(&self, first_state: &EngineSetup) -> Result<(), EngineSetup> {
+        let mut current = self.lock();
+        if let Some(running) = running_setup(&mut current) {
+            return Err(running.clone());
+        }
+        *current = Some(first_state.clone());
+        Ok(())
+    }
+
+    pub fn update(&self, setup: &EngineSetup) {
+        let is_complete = setup.status == EngineSetupStatus::Complete;
+        *self.lock() = (!is_complete).then(|| setup.clone());
+    }
+
+    pub fn fail_if_running(&self, error: &str) -> Option<EngineSetup> {
+        let mut current = self.lock();
+        let running = running_setup(&mut current)?;
+        running.fail(error);
+        Some(running.clone())
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn running_setup(current: &mut Option<EngineSetup>) -> Option<&mut EngineSetup> {
+    current
+        .as_mut()
+        .filter(|setup| setup.status == EngineSetupStatus::Running)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::RunningPulls;
+    use super::{CurrentEngineSetup, RunningPulls};
+    use crate::entities::{EngineSetup, EngineSetupStatus, EngineSetupStep};
     use std::time::Duration;
 
     const WAIT: Duration = Duration::from_secs(1);
@@ -192,5 +259,69 @@ mod tests {
 
         assert!(!pulls.cancel("pull-1"));
         assert!(!pulls.cancel("never-started"));
+    }
+
+    #[test]
+    fn a_second_setup_does_not_begin_while_one_runs() {
+        let current = CurrentEngineSetup::default();
+        assert_eq!(current.current(), None);
+        let first = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
+        let further = EngineSetup::starting_at(EngineSetupStep::StartVm);
+
+        assert_eq!(current.begin(&first), Ok(()));
+        current.update(&further);
+
+        assert_eq!(current.begin(&first), Err(further.clone()));
+        assert_eq!(current.current(), Some(further));
+    }
+
+    #[test]
+    fn clicks_at_the_same_moment_start_one_setup() {
+        let current = CurrentEngineSetup::default();
+        let clicks: Vec<_> = (0..8)
+            .map(|_| {
+                let current = current.clone();
+                std::thread::spawn(move || {
+                    current.begin(&EngineSetup::starting_at(EngineSetupStep::DownloadPrograms))
+                })
+            })
+            .collect();
+
+        let started = clicks
+            .into_iter()
+            .filter_map(|click| click.join().unwrap().ok())
+            .count();
+
+        assert_eq!(started, 1);
+    }
+
+    #[test]
+    fn a_failed_setup_stays_until_a_new_one_replaces_it() {
+        let current = CurrentEngineSetup::default();
+        let first = EngineSetup::starting_at(EngineSetupStep::InstallPrograms);
+        assert_eq!(current.begin(&first), Ok(()));
+
+        let failed = current.fail_if_running("no space").expect("a failed setup");
+        assert_eq!(failed.status, EngineSetupStatus::Failed);
+        assert_eq!(failed.step, EngineSetupStep::InstallPrograms);
+        assert_eq!(current.current(), Some(failed));
+        assert_eq!(current.fail_if_running("again"), None);
+
+        let retry = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
+        assert_eq!(current.begin(&retry), Ok(()));
+        assert_eq!(current.current(), Some(retry));
+    }
+
+    #[test]
+    fn a_completed_setup_is_forgotten() {
+        let current = CurrentEngineSetup::default();
+        let mut setup = EngineSetup::starting_at(EngineSetupStep::StartVm);
+        assert_eq!(current.begin(&setup), Ok(()));
+        setup.status = EngineSetupStatus::Complete;
+
+        current.update(&setup);
+
+        assert_eq!(current.current(), None);
+        assert_eq!(current.fail_if_running("too late"), None);
     }
 }

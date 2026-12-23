@@ -141,9 +141,15 @@ impl NookatEngine {
     }
 
     fn colima_home_as_lima_resolves_it(&self) -> PathBuf {
-        let colima_home = self.colima_home();
-        std::fs::canonicalize(&colima_home).unwrap_or(colima_home)
+        resolve_links_of_existing_folders(&self.colima_home())
     }
+}
+
+fn resolve_links_of_existing_folders(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => resolve_links_of_existing_folders(parent).join(name),
+        _ => path.to_path_buf(),
+    })
 }
 
 #[cfg(test)]
@@ -327,16 +333,19 @@ mod tests {
 
     #[test]
     fn measures_the_folder_a_link_leads_to_because_lima_follows_links() {
-        let dir = tempfile::tempdir().unwrap();
-        let real_home = dir.path().join("h".repeat(80));
-        std::fs::create_dir_all(real_home.join(".nookat").join("vm")).unwrap();
-        let short_home = dir.path().join("h");
-        symlink(&real_home, &short_home).unwrap();
+        for existing_folder in ["", ".nookat", ".nookat/vm"] {
+            let dir = tempfile::tempdir().unwrap();
+            let real_home = dir.path().join("h".repeat(80));
+            std::fs::create_dir_all(real_home.join(existing_folder)).unwrap();
+            let short_home = dir.path().join("h");
+            symlink(&real_home, &short_home).unwrap();
 
-        let error = NookatEngine::in_home(&short_home)
-            .check_socket_paths_fit()
-            .expect_err("must fail");
+            let error = NookatEngine::in_home(&short_home)
+                .check_socket_paths_fit()
+                .expect_err("must fail");
 
-        assert!(error.contains(&"h".repeat(80)), "{error}");
+            let folder = format!("{}/.nookat/vm:", "h".repeat(80));
+            assert!(error.contains(&folder), "{error}");
+        }
     }
 }

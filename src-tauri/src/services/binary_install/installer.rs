@@ -1,5 +1,6 @@
 use super::{
-    bin_dir, cli_plugins_dir, place_artifact, ArtifactLayout, Downloader, ReleaseArtifact,
+    bin_dir, cli_plugins_dir, place_artifact, ArtifactLayout, Downloader, KeptDownloads,
+    ReleaseArtifact,
 };
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -32,11 +33,24 @@ pub enum InstallEvent<'a> {
     Activated,
 }
 
-pub fn required_disk_bytes(releases: &[ReleaseArtifact]) -> u64 {
-    releases
+pub fn required_disk_bytes(releases: &[ReleaseArtifact], already_kept: &[&ReleaseArtifact]) -> u64 {
+    let unpacked: u64 = releases
         .iter()
-        .map(|artifact| artifact.download_bytes + artifact.unpacked_bytes)
-        .sum()
+        .map(|artifact| artifact.unpacked_bytes)
+        .sum();
+    let missing_downloads: u64 = releases
+        .iter()
+        .filter(|artifact| !already_kept.contains(artifact))
+        .map(|artifact| artifact.download_bytes)
+        .sum();
+    unpacked + missing_downloads
+}
+
+pub fn programs_are_installed(prefix: &Path, releases: &[ReleaseArtifact]) -> bool {
+    releases.iter().all(|artifact| {
+        let (dir, _) = program_dir_and_version_argument(prefix, &artifact.layout);
+        dir.join(artifact.check_command).is_file()
+    })
 }
 
 pub fn ensure_enough_space(available: u64, required: u64, dir: &Path) -> Result<(), String> {
@@ -64,9 +78,19 @@ pub async fn install_releases<'a>(
         .ok_or_else(|| format!("{:?} has no parent directory", prefix))?;
     std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create {:?}: {}", parent, e))?;
     remove_leftover_workspaces(parent);
+
+    let kept_downloads = KeptDownloads::in_folder(parent);
+    let already_kept = kept_downloads.verified(releases).await?;
+    for &artifact in &already_kept {
+        info!(
+            "Using the kept download of {} {}",
+            artifact.name, artifact.version
+        );
+        on_event(InstallEvent::Verified { artifact });
+    }
     ensure_enough_space(
         available_disk_bytes(parent)?,
-        required_disk_bytes(releases),
+        required_disk_bytes(releases, &already_kept),
         parent,
     )?;
 
@@ -81,9 +105,11 @@ pub async fn install_releases<'a>(
         })?;
     let staging = workspace.path().join("staging");
 
-    let mut downloads = Vec::with_capacity(releases.len());
-    for (index, artifact) in releases.iter().enumerate() {
-        let download = workspace.path().join(format!("download-{index}"));
+    let download = workspace.path().join("download");
+    let missing = releases
+        .iter()
+        .filter(|artifact| !already_kept.contains(artifact));
+    for artifact in missing {
         info!(
             "Downloading {} {} from {}",
             artifact.name, artifact.version, artifact.url
@@ -101,12 +127,16 @@ pub async fn install_releases<'a>(
             "Verified the SHA-256 digest of {} {}",
             artifact.name, artifact.version
         );
+        kept_downloads.keep(&download, artifact)?;
         on_event(InstallEvent::Verified { artifact });
-        downloads.push((artifact.clone(), download));
     }
 
     on_event(InstallEvent::Unpacking);
     let unpack_into = staging.clone();
+    let downloads: Vec<_> = releases
+        .iter()
+        .map(|artifact| (artifact.clone(), kept_downloads.path_of(artifact)))
+        .collect();
     tokio::task::spawn_blocking(move || {
         downloads
             .iter()
@@ -125,6 +155,7 @@ pub async fn install_releases<'a>(
     }
 
     activate(&staging, prefix, workspace.path())?;
+    kept_downloads.remove();
     info!("Installed the engine binaries into {:?}", prefix);
     on_event(InstallEvent::Activated);
     Ok(())
@@ -392,6 +423,26 @@ mod tests {
         names
     }
 
+    const KEPT_FOLDER: &str = ".nookat-downloads";
+
+    fn kept_in(home: &Path) -> Vec<String> {
+        entries(&home.join(KEPT_FOLDER))
+    }
+
+    fn digests_of(releases: &[ReleaseArtifact]) -> Vec<String> {
+        let mut digests: Vec<String> = releases
+            .iter()
+            .map(|release| release.sha256.to_string())
+            .collect();
+        digests.sort();
+        digests
+    }
+
+    fn keep(home: &Path, name: &str, contents: &[u8]) {
+        fs::create_dir_all(home.join(KEPT_FOLDER)).unwrap();
+        fs::write(home.join(KEPT_FOLDER).join(name), contents).unwrap();
+    }
+
     fn previous_installation(prefix: &Path) {
         fs::create_dir_all(prefix.join("bin")).unwrap();
         fs::write(prefix.join("bin/colima"), b"previous").unwrap();
@@ -545,7 +596,8 @@ mod tests {
         );
         assert_eq!(fs::read(prefix.join("bin/colima")).unwrap(), b"previous");
         assert!(!prefix.join("bin/limactl").exists());
-        assert_eq!(entries(home.path()), ["engine"]);
+        assert_eq!(entries(home.path()), [KEPT_FOLDER, "engine"]);
+        assert_eq!(kept_in(home.path()), digests_of(&served.releases[..1]));
     }
 
     #[tokio::test]
@@ -562,7 +614,8 @@ mod tests {
         assert!(error.contains("Colima does not run on this Mac"), "{error}");
         assert!(error.contains("bad CPU type"), "{error}");
         assert_eq!(fs::read(prefix.join("bin/colima")).unwrap(), b"previous");
-        assert_eq!(entries(home.path()), ["engine"]);
+        assert_eq!(entries(home.path()), [KEPT_FOLDER, "engine"]);
+        assert_eq!(kept_in(home.path()), digests_of(&served.releases));
     }
 
     #[tokio::test]
@@ -583,7 +636,8 @@ mod tests {
         assert!(error.contains("bad CPU type"), "{error}");
         assert_eq!(fs::read(prefix.join("bin/colima")).unwrap(), b"previous");
         assert!(!prefix.join("cli-plugins").exists());
-        assert_eq!(entries(home.path()), ["engine"]);
+        assert_eq!(entries(home.path()), [KEPT_FOLDER, "engine"]);
+        assert_eq!(kept_in(home.path()), digests_of(&served.releases));
     }
 
     #[tokio::test]
@@ -680,10 +734,99 @@ mod tests {
         assert_eq!(entries(home.path()), ["config.json", "engine"]);
     }
 
+    #[tokio::test]
+    async fn the_next_attempt_requests_only_the_files_that_are_still_missing() {
+        let served = serve_releases(COLIMA_SCRIPT).await;
+        served.server.fail_first_requests("/docker.tgz", 3);
+        let home = tempfile::tempdir().unwrap();
+        let prefix = home.path().join("engine");
+
+        install_releases(&fast_downloader(), &served.releases, &prefix, |_| {})
+            .await
+            .expect_err("must fail");
+
+        assert_eq!(entries(home.path()), [KEPT_FOLDER]);
+        assert_eq!(kept_in(home.path()), digests_of(&served.releases[..2]));
+        let requests_of_the_first_attempt = served.server.requests().len();
+
+        let mut verified = Vec::new();
+        install_releases(&fast_downloader(), &served.releases, &prefix, |event| {
+            if let InstallEvent::Verified { artifact } = event {
+                verified.push(artifact.name);
+            }
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(
+            served.server.requests()[requests_of_the_first_attempt..],
+            ["/docker.tgz", "/docker-compose", "/docker-buildx"]
+        );
+        let releases = served.releases.iter();
+        assert!(verified.into_iter().eq(releases.map(|kept| kept.name)));
+        assert_eq!(entries(home.path()), ["engine"]);
+        assert!(programs_are_installed(&prefix, &served.releases));
+    }
+
+    #[tokio::test]
+    async fn a_kept_file_with_changed_content_is_downloaded_again() {
+        let served = serve_releases(COLIMA_SCRIPT).await;
+        let home = tempfile::tempdir().unwrap();
+        let prefix = home.path().join("engine");
+        keep(home.path(), &served.releases[0].sha256, BROKEN_SCRIPT);
+
+        install_releases(&fast_downloader(), &served.releases[..1], &prefix, |_| {})
+            .await
+            .unwrap();
+
+        assert_eq!(served.server.requests(), ["/colima"]);
+        assert_eq!(fs::read(prefix.join("bin/colima")).unwrap(), COLIMA_SCRIPT);
+        assert_eq!(entries(home.path()), ["engine"]);
+    }
+
+    #[tokio::test]
+    async fn removes_kept_files_that_belong_to_no_current_release() {
+        let mut served = serve_releases(COLIMA_SCRIPT).await;
+        served.releases[1].url = Cow::Owned(served.releases[1].url.replace("/lima", "/gone"));
+        let home = tempfile::tempdir().unwrap();
+        keep(home.path(), &sha256_hex(b"old release"), b"old release");
+        keep(home.path(), &served.releases[0].sha256, COLIMA_SCRIPT);
+
+        install_releases(
+            &fast_downloader(),
+            &served.releases,
+            &home.path().join("engine"),
+            |_| {},
+        )
+        .await
+        .expect_err("must fail");
+
+        assert_eq!(kept_in(home.path()), digests_of(&served.releases[..1]));
+    }
+
+    #[tokio::test]
+    async fn needs_no_room_for_the_download_of_a_kept_file() {
+        let mut served = serve_releases(COLIMA_SCRIPT).await;
+        served.releases[0].download_bytes = 1 << 60;
+        let home = tempfile::tempdir().unwrap();
+        let prefix = home.path().join("engine");
+
+        let error = install_releases(&fast_downloader(), &served.releases, &prefix, |_| {})
+            .await
+            .expect_err("must fail");
+        assert!(error.contains("Not enough free disk space"), "{error}");
+        assert!(served.server.requests().is_empty());
+
+        keep(home.path(), &served.releases[0].sha256, COLIMA_SCRIPT);
+        install_releases(&fast_downloader(), &served.releases, &prefix, |_| {})
+            .await
+            .unwrap();
+    }
+
     #[test]
     fn needs_room_for_the_downloads_and_the_unpacked_files_at_once() {
         let releases = pinned_releases(ColimaArchitecture::Aarch64);
-        let required = required_disk_bytes(&releases);
+        let required = required_disk_bytes(&releases, &[]);
 
         assert_eq!(
             required,

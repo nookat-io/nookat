@@ -8,6 +8,8 @@ mod container_creation;
 mod containers;
 mod docker_error;
 pub(crate) mod engine;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+pub(crate) mod engine_setup;
 pub mod engine_state_monitor;
 #[cfg(all(test, unix))]
 pub(crate) mod fake_docker_daemon;

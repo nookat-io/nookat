@@ -1,6 +1,7 @@
 mod binary_install;
 mod colima;
 mod docker_info;
+mod setup;
 mod terminal_setup;
 mod timeline;
 mod unreachable;
@@ -9,6 +10,7 @@ use bollard::Docker;
 pub use self::binary_install::*;
 pub use self::colima::*;
 pub use self::docker_info::*;
+pub use self::setup::*;
 pub use self::terminal_setup::*;
 pub use self::timeline::*;
 pub use self::unreachable::*;

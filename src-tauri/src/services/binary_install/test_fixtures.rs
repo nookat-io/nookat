@@ -1,6 +1,6 @@
 use flate2::write::GzEncoder;
 use flate2::Compression;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -79,6 +79,7 @@ pub fn tar_gz(destination: &Path, fixtures: &[Fixture]) {
 pub struct FileServer {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     failures_before_success: Arc<Mutex<HashMap<String, u32>>>,
+    broken_off: Arc<Mutex<HashSet<String>>>,
     requests: Arc<Mutex<Vec<String>>>,
 }
 
@@ -95,6 +96,10 @@ impl FileServer {
             .lock()
             .unwrap()
             .insert(path.to_string(), failures);
+    }
+
+    pub fn break_off(&self, path: &str) {
+        self.broken_off.lock().unwrap().insert(path.to_string());
     }
 
     pub fn requests(&self) -> Vec<String> {
@@ -137,7 +142,13 @@ impl FileServer {
         }
 
         match self.files.lock().unwrap().get(path) {
-            Some(contents) => http_response("200 OK", contents),
+            Some(contents) => {
+                let mut response = http_response("200 OK", contents);
+                if self.broken_off.lock().unwrap().contains(path) {
+                    response.pop();
+                }
+                response
+            }
             None => http_response("404 Not Found", b"missing"),
         }
     }
