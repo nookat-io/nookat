@@ -177,6 +177,11 @@ impl CurrentEngineSetup {
         running_setup(&mut self.lock()).cloned()
     }
 
+    pub fn forget_failure(&self) {
+        self.lock()
+            .take_if(|setup| setup.status == EngineSetupStatus::Failed);
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<EngineSetup>> {
         self.setup
             .lock()
@@ -350,6 +355,20 @@ mod tests {
         let retry = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
         assert_eq!(current.begin(&retry), Ok(()));
         assert_eq!(current.current(), Some(retry));
+    }
+
+    #[test]
+    fn only_a_failed_setup_is_forgotten_on_request() {
+        let current = CurrentEngineSetup::default();
+        let setup = EngineSetup::starting_at(EngineSetupStep::DownloadImage);
+        assert_eq!(current.begin(&setup), Ok(()));
+
+        current.forget_failure();
+        assert_eq!(current.current(), Some(setup));
+
+        current.fail_if_running("no network");
+        current.forget_failure();
+        assert_eq!(current.current(), None);
     }
 
     #[test]
