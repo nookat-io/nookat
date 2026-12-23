@@ -61,7 +61,7 @@ function whatWillBeInstalled(
   if (!plan) {
     return 'Colima, Lima, the Docker CLI, Docker Compose and Docker Buildx into a folder that Nookat owns in your home directory.';
   }
-  return `${componentList(plan)} into ${plan.install_dir}. Downloads ${megabytes(plan.download_bytes)} MB and takes ${megabytes(plan.installed_bytes)} MB of disk space. Nookat runs them from there; to use them in a terminal too, add ${plan.bin_dir} to your PATH.`;
+  return `${componentList(plan)} into ${plan.install_dir}. Downloads ${megabytes(plan.download_bytes)} MB and takes ${megabytes(plan.installed_bytes)} MB of disk space. To use colima, limactl and docker in a terminal too, add ${plan.bin_dir} to your PATH. This does not make Docker Compose and Docker Buildx available there.`;
 }
 
 export function ColimaInstallation({

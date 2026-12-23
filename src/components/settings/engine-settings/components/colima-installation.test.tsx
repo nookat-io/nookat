@@ -11,9 +11,11 @@ const PLAN: BinaryInstallPlan = {
     { name: 'Colima', version: '0.10.3' },
     { name: 'Lima', version: '2.2.1' },
     { name: 'Docker CLI', version: '29.10.0' },
+    { name: 'Docker Compose', version: '5.8.1' },
+    { name: 'Docker Buildx', version: '0.39.1' },
   ],
-  download_bytes: 64_315_959,
-  installed_bytes: 130_450_970,
+  download_bytes: 161_234_729,
+  installed_bytes: 227_369_740,
 };
 
 interface Setup {
@@ -62,7 +64,7 @@ describe('ColimaInstallation', () => {
     expect(onMethodChange).toHaveBeenCalledWith('binary');
     expect(
       screen.getByText(
-        'Downloads Colima 0.10.3, Lima 2.2.1 and Docker CLI 29.10.0 from their official releases and checks each SHA-256 digest. No Homebrew needed.'
+        'Downloads Colima 0.10.3, Lima 2.2.1, Docker CLI 29.10.0, Docker Compose 5.8.1 and Docker Buildx 0.39.1 from their official releases and checks each SHA-256 digest. No Homebrew needed.'
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/Not available yet/)).not.toBeInTheDocument();
@@ -115,12 +117,12 @@ describe('ColimaInstallation', () => {
     expect(onInstall).toHaveBeenCalledOnce();
   });
 
-  it('says where the binaries go, how much they take and how to use them in a terminal', () => {
+  it('says where the binaries go, how much they take and which of them the PATH brings to a terminal', () => {
     renderInstallation();
 
     expect(
       screen.getByText(
-        'Colima 0.10.3, Lima 2.2.1 and Docker CLI 29.10.0 into /Users/me/.nookat/engine. Downloads 65 MB and takes 131 MB of disk space. Nookat runs them from there; to use them in a terminal too, add /Users/me/.nookat/engine/bin to your PATH.'
+        'Colima 0.10.3, Lima 2.2.1, Docker CLI 29.10.0, Docker Compose 5.8.1 and Docker Buildx 0.39.1 into /Users/me/.nookat/engine. Downloads 162 MB and takes 228 MB of disk space. To use colima, limactl and docker in a terminal too, add /Users/me/.nookat/engine/bin to your PATH. This does not make Docker Compose and Docker Buildx available there.'
       )
     ).toBeInTheDocument();
   });
