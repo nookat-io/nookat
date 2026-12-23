@@ -17,7 +17,10 @@ use crate::services::engine_setup::{start_setup, SetupOperations};
 use crate::services::shell::{
     colima_profile_status, inspect_current_docker_context, install_package_via_homebrew,
     installed_colima_profile_status, is_colima_available, list_colima_instances, read_colima_host,
-    start_colima, stop_colima, use_docker_context,
+    start_colima, stop_colima, use_docker_context, DockerOfTheLoginShell,
+};
+use crate::services::terminal_setup::{
+    read_docker_in_terminal, remove_nookat_context, use_nookat_context,
 };
 use crate::services::{terminal_setup, ConfigService};
 use crate::state::{CurrentEngineSetup, SharedEngineState};
@@ -148,25 +151,87 @@ pub async fn use_colima_docker_context(app_handle: &AppHandle) -> Result<(), Str
         ManagedColima::OfTheUser { profile, .. } => {
             use_docker_context(app_handle, &colima_docker_context_name(&profile)).await
         }
-        ManagedColima::NookatEngine(_) => {
-            Err("Nookat Engine cannot be used for docker commands in the terminal yet".to_string())
+        ManagedColima::NookatEngine(engine) => {
+            use_context_of_nookat_engine(app_handle, engine).await
+        }
+    }
+}
+
+async fn use_context_of_nookat_engine(
+    app_handle: &AppHandle,
+    engine: NookatEngine,
+) -> Result<(), String> {
+    use_nookat_context(
+        &DockerOfTheLoginShell(app_handle),
+        &ManagedColima::NookatEngine(engine).docker_endpoint(),
+        |before| remember_docker_context(Some(before)),
+    )
+    .await
+}
+
+fn remember_docker_context(before_nookat: Option<&str>) -> Result<(), String> {
+    ConfigService::update_config(|config| {
+        config.engine.docker_context_before_nookat = before_nookat.map(str::to_string);
+    })
+}
+
+#[instrument(skip_all, err)]
+pub async fn read_terminal_setup(app_handle: &AppHandle) -> Result<Option<TerminalSetup>, String> {
+    let home = home_dir()?;
+    let nookat_engine_chosen = matches!(managed_colima()?, ManagedColima::NookatEngine(_));
+    let files = terminal_setup::read(&home)?;
+    let can_be_connected = nookat_engine_chosen && terminal_setup::docker_is_installed(&home);
+    if !files.connected && !can_be_connected {
+        return Ok(None);
+    }
+
+    let shell_files_to_change = if files.connected {
+        Vec::new()
+    } else {
+        terminal_setup::shell_files_to_change(&home)?
+    };
+    let nookat_engine = ManagedColima::NookatEngine(NookatEngine::in_home(&home));
+    let docker = read_docker_in_terminal(
+        &DockerOfTheLoginShell(app_handle),
+        &nookat_engine.docker_endpoint(),
+    )
+    .await
+    .ok();
+
+    Ok(Some(TerminalSetup {
+        nookat_engine_chosen,
+        files,
+        shell_files_to_change,
+        docker,
+    }))
+}
+
+#[instrument(skip_all, err)]
+pub async fn connect_terminal_to_nookat_engine(app_handle: &AppHandle) -> Result<(), String> {
+    match managed_colima()? {
+        ManagedColima::OfTheUser { .. } => {
+            Err("Only Nookat Engine can be connected to the terminal".to_string())
+        }
+        ManagedColima::NookatEngine(engine) => {
+            terminal_setup::connect(&home_dir()?)?;
+            use_context_of_nookat_engine(app_handle, engine).await
         }
     }
 }
 
 #[instrument(skip_all, err)]
-pub fn read_terminal_setup() -> Result<TerminalSetup, String> {
-    terminal_setup::read(&home_dir()?)
-}
-
-#[instrument(skip_all, err)]
-pub fn connect_terminal_to_docker_tools() -> Result<TerminalSetup, String> {
-    terminal_setup::connect(&home_dir()?)
-}
-
-#[instrument(skip_all, err)]
-pub fn disconnect_terminal_from_docker_tools() -> Result<TerminalSetup, String> {
-    terminal_setup::disconnect(&home_dir()?)
+pub async fn disconnect_terminal_from_nookat_engine(app_handle: &AppHandle) -> Result<(), String> {
+    let context_before = ConfigService::get_config()?
+        .engine
+        .docker_context_before_nookat;
+    let context_removed = remove_nookat_context(
+        &DockerOfTheLoginShell(app_handle),
+        context_before.as_deref(),
+    )
+    .await;
+    terminal_setup::disconnect(&home_dir()?)?;
+    context_removed?;
+    remember_docker_context(None)
 }
 
 #[instrument(skip_all, err)]

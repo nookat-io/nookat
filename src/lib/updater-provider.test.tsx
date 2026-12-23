@@ -41,7 +41,7 @@ function configWithLastCheck(lastUpdateCheck: string | undefined): AppConfig {
       last_update_check: lastUpdateCheck,
     },
     sidebar_collapsed: false,
-    engine: { choice: null },
+    engine: { choice: null, docker_context_before_nookat: null },
   };
 }
 

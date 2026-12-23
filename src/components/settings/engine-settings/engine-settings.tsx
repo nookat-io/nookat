@@ -23,6 +23,7 @@ import {
   EngineDiagnosis,
   EngineTone,
 } from '../../engine/engine-diagnosis';
+import { TerminalSettings } from '../terminal-settings';
 
 const ENGINE_STATUS_TONES: Record<EngineTone, StatusTone> = {
   ok: 'running',
@@ -299,6 +300,16 @@ export function EngineSettings() {
         ) : (
           configuration
         ))}
+
+      {showsEngineConfiguration && (
+        <TerminalSettings
+          engineEndpoint={
+            engineConnection.kind === 'connected'
+              ? engineConnection.engine.endpoint
+              : null
+          }
+        />
+      )}
     </div>
   );
 }

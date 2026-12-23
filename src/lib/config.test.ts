@@ -20,7 +20,7 @@ function savedConfig(): AppConfig {
       auto_update_settings: false,
     },
     sidebar_collapsed: false,
-    engine: { choice: null },
+    engine: { choice: null, docker_context_before_nookat: null },
   };
 }
 
@@ -51,7 +51,10 @@ function mockBackend({
       case 'update_engine_choice':
         config = {
           ...config,
-          engine: { choice: (args as { choice: EngineChoice }).choice },
+          engine: {
+            ...config.engine,
+            choice: (args as { choice: EngineChoice }).choice,
+          },
         };
         return null;
       case 'update_startup_settings':
@@ -209,7 +212,10 @@ describe('ConfigService', () => {
     });
     expect(subscriber).toHaveBeenLastCalledWith({
       ...savedConfig(),
-      engine: { choice: EngineChoice.NookatEngine },
+      engine: {
+        choice: EngineChoice.NookatEngine,
+        docker_context_before_nookat: null,
+      },
     });
     expect(service.getConfig()?.engine.choice).toBe(EngineChoice.NookatEngine);
   });

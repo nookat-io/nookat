@@ -23,6 +23,12 @@ pub enum ShellFileChange {
 }
 
 impl ShellFileChange {
+    pub fn file(&self) -> &Path {
+        match self {
+            Self::Write { file, .. } | Self::Delete { file } => file,
+        }
+    }
+
     pub fn apply(&self, journal: &mut Journal) -> Result<(), String> {
         match self {
             Self::Write { file, content } => journal.write_file(file, content),
@@ -46,12 +52,7 @@ pub fn changes_to_connect(home: &Path) -> Result<Vec<ShellFileChange>, String> {
         }
     }
 
-    if home.join(FISH_FOLDER).is_dir() && !fish_file_is_ours(home)? {
-        changes.push(ShellFileChange::Write {
-            file: file_behind_links(&fish_file(home))?,
-            content: FISH_FILE_CONTENT.to_vec(),
-        });
-    }
+    changes.extend(fish_change_to_connect(home)?);
 
     Ok(changes)
 }
@@ -81,6 +82,27 @@ pub fn changes_to_disconnect(home: &Path) -> Result<Vec<ShellFileChange>, String
     Ok(changes)
 }
 
+fn fish_change_to_connect(home: &Path) -> Result<Option<ShellFileChange>, String> {
+    if !home.join(FISH_FOLDER).is_dir() || fish_file_is_connected(home)? {
+        return Ok(None);
+    }
+
+    let file = fish_file(home);
+    let lines_of_the_user = if file.is_symlink() {
+        read_if_present(&file)?.unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let separator: &[u8] = match lines_of_the_user.last() {
+        None | Some(b'\n') => b"",
+        Some(_) => b"\n",
+    };
+    Ok(Some(ShellFileChange::Write {
+        file: file_behind_links(&file)?,
+        content: [&lines_of_the_user, separator, FISH_FILE_CONTENT].concat(),
+    }))
+}
+
 fn fish_change_to_disconnect(home: &Path) -> Result<Option<ShellFileChange>, String> {
     let file = fish_file(home);
     let Some(content) = read_if_present(&file)? else {
@@ -103,14 +125,14 @@ fn fish_change_to_disconnect(home: &Path) -> Result<Option<ShellFileChange>, Str
 fn without_our_fish_line(content: &[u8]) -> Vec<u8> {
     content
         .split_inclusive(|byte| *byte == b'\n')
-        .filter(|line| line.trim_ascii_end() != FISH_FILE_CONTENT.trim_ascii_end())
+        .filter(|line| !is_our_fish_line(line))
         .collect::<Vec<_>>()
         .concat()
 }
 
 pub fn connected_files(home: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = zsh_and_bash_files_where(home, has_block_with_path_line)?;
-    if fish_file_is_ours(home)? {
+    if fish_file_is_connected(home)? {
         files.push(fish_file(home));
     }
     Ok(files)
@@ -148,8 +170,15 @@ fn fish_file(home: &Path) -> PathBuf {
     home.join(FISH_FOLDER).join(FISH_FILE_IN_FISH_FOLDER)
 }
 
-fn fish_file_is_ours(home: &Path) -> Result<bool, String> {
-    Ok(read_if_present(&fish_file(home))?.as_deref() == Some(FISH_FILE_CONTENT))
+fn fish_file_is_connected(home: &Path) -> Result<bool, String> {
+    let content = read_if_present(&fish_file(home))?.unwrap_or_default();
+    Ok(content
+        .split_inclusive(|byte| *byte == b'\n')
+        .any(is_our_fish_line))
+}
+
+fn is_our_fish_line(line: &[u8]) -> bool {
+    line.trim_ascii_end() == FISH_FILE_CONTENT.trim_ascii_end()
 }
 
 fn unterminated(file: &Path, _: UnterminatedBlock) -> String {

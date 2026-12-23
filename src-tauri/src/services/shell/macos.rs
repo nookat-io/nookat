@@ -8,6 +8,7 @@ use crate::services::colima::{
     NookatEngine, HOST_SYSCTL_KEYS,
 };
 use crate::services::engine::KEPT_LOG_LINES;
+use crate::services::terminal_setup::{DockerCli, ShellVariables};
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -32,6 +33,7 @@ end run"#;
 const ENGINE_BIN_ENV_VAR: &str = "NOOKAT_ENGINE_BIN";
 const EXEC_WITH_ENGINE_BIN_FIRST_AND_NO_IMPLICIT_PROFILE: &str = r#"unset COLIMA_PROFILE; export PATH="${NOOKAT_ENGINE_BIN:+$NOOKAT_ENGINE_BIN:}$PATH"; exec "$0" "$@""#;
 const SYSCTL: &str = "/usr/sbin/sysctl";
+const UNSET_DOCKER_OVERRIDES: [&str; 4] = ["-u", "DOCKER_HOST", "-u", "DOCKER_CONTEXT"];
 
 pub fn engine_bin_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|home| NookatEngine::in_home(&home).programs())
@@ -445,6 +447,29 @@ pub async fn use_docker_context(app: &AppHandle, context: &str) -> Result<(), St
     }
 
     Ok(())
+}
+
+pub struct DockerOfTheLoginShell<'a>(pub &'a AppHandle);
+
+impl DockerCli for DockerOfTheLoginShell<'_> {
+    async fn run(&self, variables: ShellVariables, args: &[&str]) -> Result<String, String> {
+        let unset: &[&str] = match variables {
+            ShellVariables::AsInTheTerminal => &[],
+            ShellVariables::WithoutDockerOverrides => &UNSET_DOCKER_OVERRIDES,
+        };
+        let output = run_in_login_shell(self.0, "env", [unset, &["docker"], args].concat())
+            .await
+            .map_err(|e| format!("Failed to run docker: {}", e))?;
+
+        if !output.status.success() {
+            return Err(format!(
+                "docker {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    }
 }
 
 #[cfg(test)]
