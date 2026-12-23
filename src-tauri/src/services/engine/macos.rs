@@ -22,7 +22,7 @@ use crate::services::shell::{
 use crate::services::terminal_setup::{
     read_docker_in_terminal, remove_nookat_context, use_nookat_context,
 };
-use crate::services::{terminal_setup, ConfigService};
+use crate::services::{store_engine_choice_if_undecided, terminal_setup, ConfigService};
 use crate::state::{CurrentEngineSetup, SharedEngineState};
 use serde::Serialize;
 use std::future::Future;
@@ -75,11 +75,15 @@ pub fn engine_choice() -> Option<EngineChoice> {
 }
 
 pub fn store_choice_if_undecided(choice: EngineChoice) -> Result<(), String> {
-    ConfigService::update_config(|config| config.choose_engine_if_undecided(choice))
+    store_engine_choice_if_undecided(&ConfigService::get_config_path()?, choice)
 }
 
 pub fn user_has_colima_profile() -> bool {
     home_dir().is_ok_and(|home| has_colima_profile(&colima_home_of_the_user(&home)))
+}
+
+pub fn are_nookat_engine_programs_installed() -> bool {
+    home_dir().is_ok_and(|home| NookatEngine::in_home(&home).colima().is_file())
 }
 
 pub fn nookat_engine_endpoint() -> Option<String> {

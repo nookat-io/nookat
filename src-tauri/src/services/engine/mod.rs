@@ -2,11 +2,12 @@ use crate::entities::{
     ColimaProfileStatus, EndpointFailure, Engine, EngineChoice, EngineUnreachable,
 };
 use crate::services::shell::{get_docker_context_endpoints, is_docker_command_available};
+use crate::state::CurrentEngineSetup;
 
 use bollard::Docker;
 use connected_engine::is_same_local_socket;
 use std::time::Duration;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tracing::{debug, instrument, warn};
 
 #[cfg(any(target_os = "macos", test))]
@@ -180,11 +181,12 @@ async fn detect_engine(
     nookat_engine: Option<&str>,
 ) -> Engine {
     let search = search_for_an_engine(app, nookat_engine).await;
+    let has_colima_profile = user_has_colima_profile();
 
     let new_choice = choice_to_store(
         stored_choice,
         search.answering.is_some(),
-        user_has_colima_profile(),
+        has_colima_profile,
     );
     if let Some(Err(e)) = new_choice.map(store_choice_if_undecided) {
         warn!("Failed to store the engine choice, trying again next time: {e}");
@@ -194,19 +196,47 @@ async fn detect_engine(
         return Engine::running(docker, endpoint);
     }
 
-    let reason = match stored_choice.or(new_choice) {
-        None => reason_before_a_choice(search.docker_cli, search.failures),
-        Some(_) => {
-            let stopped_colima = installed_managed_colima(app)
-                .await
-                .ok()
-                .flatten()
-                .filter(|colima| colima.vm != ColimaProfileStatus::Running);
-            unreachable_reason(search.docker_cli, search.failures, stopped_colima)
-        }
+    let choice = stored_choice.or(new_choice);
+    let reason = if offers_the_setup(choice, is_setup_unfinished(app), has_colima_profile) {
+        reason_before_a_choice(search.docker_cli, search.failures)
+    } else {
+        let installed_colima = installed_managed_colima(app).await.ok().flatten();
+        let stopped_colima = stopped_colima_of_the_user(
+            installed_colima,
+            has_colima_profile,
+            are_nookat_engine_programs_installed(),
+        );
+        unreachable_reason(search.docker_cli, search.failures, stopped_colima)
     };
     debug!("The engine is unreachable: {:?}", reason);
     Engine::unreachable(reason)
+}
+
+fn is_setup_unfinished(app: &AppHandle) -> bool {
+    app.try_state::<CurrentEngineSetup>()
+        .is_some_and(|setup| setup.current().is_some())
+}
+
+fn offers_the_setup(
+    choice: Option<EngineChoice>,
+    setup_is_unfinished: bool,
+    user_has_colima_profile: bool,
+) -> bool {
+    choice.is_none() || (setup_is_unfinished && !user_has_colima_profile)
+}
+
+fn stopped_colima_of_the_user(
+    installed: Option<InstalledColima>,
+    user_has_colima_profile: bool,
+    nookat_engine_programs_installed: bool,
+) -> Option<InstalledColima> {
+    installed.filter(|colima| match colima.vm {
+        ColimaProfileStatus::Running => false,
+        ColimaProfileStatus::Missing => {
+            user_has_colima_profile || !nookat_engine_programs_installed
+        }
+        _ => true,
+    })
 }
 
 fn reason_before_a_choice(
@@ -292,8 +322,9 @@ fn colima_not_running(colima: InstalledColima) -> EngineUnreachable {
 mod tests {
     use super::{
         choice_to_store, colima_unmanaged, endpoints_in_docker_cli_order,
-        nookat_engine_unreachable, reason_before_a_choice, should_stop_vm, unreachable_reason,
-        without_the_nookat_engine, InstalledColima, COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
+        nookat_engine_unreachable, offers_the_setup, reason_before_a_choice, should_stop_vm,
+        stopped_colima_of_the_user, unreachable_reason, without_the_nookat_engine, InstalledColima,
+        COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
     };
     use crate::entities::{ColimaProfileStatus, EndpointFailure, EngineChoice, EngineUnreachable};
 
@@ -562,6 +593,74 @@ mod tests {
                 failure: EndpointFailure::Refused,
             }
         );
+    }
+
+    fn installed_colima(vm: ColimaProfileStatus) -> Option<InstalledColima> {
+        stopped_colima().map(|colima| InstalledColima { vm, ..colima })
+    }
+
+    #[test]
+    fn programs_left_by_an_unfinished_setup_are_not_a_colima_of_the_user() {
+        let stopped =
+            stopped_colima_of_the_user(installed_colima(ColimaProfileStatus::Missing), false, true);
+
+        assert_eq!(
+            unreachable_reason(true, nothing_at_the_default_socket(), stopped),
+            EngineUnreachable::NoEngine
+        );
+    }
+
+    #[test]
+    fn a_colima_of_the_user_without_a_vm_can_still_be_started() {
+        for (has_profile, nookat_programs) in [(true, true), (true, false), (false, false)] {
+            let stopped = stopped_colima_of_the_user(
+                installed_colima(ColimaProfileStatus::Missing),
+                has_profile,
+                nookat_programs,
+            );
+
+            assert_eq!(
+                unreachable_reason(true, nothing_at_the_default_socket(), stopped),
+                EngineUnreachable::ColimaNotRunning {
+                    profile: "default".to_string(),
+                    vm: ColimaProfileStatus::Missing,
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_colima_with_a_vm_counts_as_stopped_unless_it_runs() {
+        for (vm, counts) in [
+            (ColimaProfileStatus::Running, false),
+            (ColimaProfileStatus::Stopped, true),
+            (ColimaProfileStatus::Broken, true),
+        ] {
+            let stopped = stopped_colima_of_the_user(installed_colima(vm), false, true);
+
+            assert_eq!(stopped.is_some(), counts);
+        }
+    }
+
+    #[test]
+    fn an_unfinished_setup_stays_on_offer_after_the_detected_engine_was_stored() {
+        assert!(offers_the_setup(None, false, false));
+        assert!(offers_the_setup(
+            Some(EngineChoice::DetectedEngine),
+            true,
+            false
+        ));
+    }
+
+    #[test]
+    fn a_stored_choice_is_followed_without_a_setup_or_with_a_colima_profile() {
+        for (setup_is_unfinished, has_profile) in [(false, false), (false, true), (true, true)] {
+            assert!(!offers_the_setup(
+                Some(EngineChoice::DetectedEngine),
+                setup_is_unfinished,
+                has_profile
+            ));
+        }
     }
 
     #[test]
