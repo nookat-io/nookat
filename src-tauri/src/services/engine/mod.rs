@@ -1,10 +1,13 @@
-use crate::entities::{ColimaProfileStatus, EndpointFailure, Engine, EngineUnreachable};
+use crate::entities::{
+    ColimaProfileStatus, EndpointFailure, Engine, EngineChoice, EngineUnreachable,
+};
 use crate::services::shell::{get_docker_context_endpoints, is_docker_command_available};
 
 use bollard::Docker;
+use connected_engine::is_same_local_socket;
 use std::time::Duration;
 use tauri::AppHandle;
-use tracing::{debug, instrument};
+use tracing::{debug, instrument, warn};
 
 #[cfg(any(target_os = "macos", test))]
 mod command_progress;
@@ -87,9 +90,11 @@ pub struct InstalledColima {
 pub async fn create_engine(app: &AppHandle) -> Result<Engine, String> {
     debug!("Creating an engine instance");
 
-    match chosen_nookat_engine_endpoint() {
-        Some(endpoint) => connect_to_the_nookat_engine(app, endpoint).await,
-        None => detect_engine(app).await,
+    match (engine_choice(), nookat_engine_endpoint()) {
+        (Some(EngineChoice::NookatEngine), Some(endpoint)) => {
+            connect_to_the_nookat_engine(app, endpoint).await
+        }
+        (choice, nookat_engine) => Ok(detect_engine(app, choice, nookat_engine.as_deref()).await),
     }
 }
 
@@ -107,7 +112,13 @@ async fn connect_to_the_nookat_engine(app: &AppHandle, endpoint: String) -> Resu
     }
 }
 
-async fn detect_engine(app: &AppHandle) -> Result<Engine, String> {
+struct EngineSearch {
+    docker_cli: bool,
+    answering: Option<(Docker, String)>,
+    failures: Vec<(String, EndpointFailure)>,
+}
+
+async fn search_for_an_engine(app: &AppHandle, nookat_engine: Option<&str>) -> EngineSearch {
     let docker_cli = is_docker_command_available(app).await.unwrap_or(false);
     let context_endpoints = if docker_cli {
         get_docker_context_endpoints(app).await.unwrap_or_default()
@@ -116,12 +127,20 @@ async fn detect_engine(app: &AppHandle) -> Result<Engine, String> {
     };
     let docker_host = std::env::var(DOCKER_HOST_ENV_VAR).ok();
 
+    let endpoints = without_the_nookat_engine(
+        endpoints_in_docker_cli_order(docker_host, context_endpoints),
+        nookat_engine,
+    );
     let mut failures = Vec::new();
-    for endpoint in endpoints_in_docker_cli_order(docker_host, context_endpoints) {
+    for endpoint in endpoints {
         match reachability::connect_to(&endpoint, ANSWER_TIMEOUT).await {
             Ok(docker) => {
                 debug!("Connected to Docker at {}", endpoint);
-                return Ok(Engine::running(docker, endpoint));
+                return EngineSearch {
+                    docker_cli,
+                    answering: Some((docker, endpoint)),
+                    failures,
+                };
             }
             Err(failure) => {
                 debug!("Docker at {} is not reachable: {:?}", endpoint, failure);
@@ -130,14 +149,82 @@ async fn detect_engine(app: &AppHandle) -> Result<Engine, String> {
         }
     }
 
-    let stopped_colima = installed_managed_colima(app)
-        .await
-        .ok()
-        .flatten()
-        .filter(|colima| colima.vm != ColimaProfileStatus::Running);
-    let reason = unreachable_reason(docker_cli, failures, stopped_colima);
+    EngineSearch {
+        docker_cli,
+        answering: None,
+        failures,
+    }
+}
+
+fn without_the_nookat_engine(endpoints: Vec<String>, nookat_engine: Option<&str>) -> Vec<String> {
+    endpoints
+        .into_iter()
+        .filter(|endpoint| {
+            !nookat_engine.is_some_and(|nookat| is_same_local_socket(endpoint, nookat))
+        })
+        .collect()
+}
+
+fn choice_to_store(
+    stored: Option<EngineChoice>,
+    engine_answers: bool,
+    user_has_colima_profile: bool,
+) -> Option<EngineChoice> {
+    let user_has_an_engine = engine_answers || user_has_colima_profile;
+    (stored.is_none() && user_has_an_engine).then_some(EngineChoice::DetectedEngine)
+}
+
+async fn detect_engine(
+    app: &AppHandle,
+    stored_choice: Option<EngineChoice>,
+    nookat_engine: Option<&str>,
+) -> Engine {
+    let search = search_for_an_engine(app, nookat_engine).await;
+
+    let new_choice = choice_to_store(
+        stored_choice,
+        search.answering.is_some(),
+        user_has_colima_profile(),
+    );
+    if let Some(Err(e)) = new_choice.map(store_choice_if_undecided) {
+        warn!("Failed to store the engine choice, trying again next time: {e}");
+    }
+
+    if let Some((docker, endpoint)) = search.answering {
+        return Engine::running(docker, endpoint);
+    }
+
+    let reason = match stored_choice.or(new_choice) {
+        None => reason_before_a_choice(search.docker_cli, search.failures),
+        Some(_) => {
+            let stopped_colima = installed_managed_colima(app)
+                .await
+                .ok()
+                .flatten()
+                .filter(|colima| colima.vm != ColimaProfileStatus::Running);
+            unreachable_reason(search.docker_cli, search.failures, stopped_colima)
+        }
+    };
     debug!("The engine is unreachable: {:?}", reason);
-    Ok(Engine::unreachable(reason))
+    Engine::unreachable(reason)
+}
+
+fn reason_before_a_choice(
+    docker_cli: bool,
+    failures: Vec<(String, EndpointFailure)>,
+) -> EngineUnreachable {
+    match unreachable_reason(docker_cli, failures, None) {
+        EngineUnreachable::Endpoint {
+            engine,
+            endpoint,
+            failure,
+        } => EngineUnreachable::UnchosenEndpoint {
+            engine,
+            endpoint,
+            failure,
+        },
+        reason => reason,
+    }
 }
 
 fn unreachable_reason(
@@ -204,10 +291,11 @@ fn colima_not_running(colima: InstalledColima) -> EngineUnreachable {
 #[cfg(test)]
 mod tests {
     use super::{
-        colima_unmanaged, endpoints_in_docker_cli_order, nookat_engine_unreachable, should_stop_vm,
-        unreachable_reason, InstalledColima, COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
+        choice_to_store, colima_unmanaged, endpoints_in_docker_cli_order,
+        nookat_engine_unreachable, reason_before_a_choice, should_stop_vm, unreachable_reason,
+        without_the_nookat_engine, InstalledColima, COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
     };
-    use crate::entities::{ColimaProfileStatus, EndpointFailure, EngineUnreachable};
+    use crate::entities::{ColimaProfileStatus, EndpointFailure, EngineChoice, EngineUnreachable};
 
     const DOCKER_DESKTOP: &str = "unix:///Users/me/.docker/run/docker.sock";
     const COLIMA: &str = "unix:///Users/me/.colima/default/docker.sock";
@@ -400,6 +488,114 @@ mod tests {
                 failure: EndpointFailure::NothingThere,
             }
         );
+    }
+
+    #[test]
+    fn an_answering_engine_is_stored_as_the_detected_one_with_or_without_a_colima_profile() {
+        for has_profile in [true, false] {
+            assert_eq!(
+                choice_to_store(None, true, has_profile),
+                Some(EngineChoice::DetectedEngine)
+            );
+        }
+    }
+
+    #[test]
+    fn a_colima_profile_without_an_answer_keeps_the_user_on_the_detected_engine() {
+        assert_eq!(
+            choice_to_store(None, false, true),
+            Some(EngineChoice::DetectedEngine)
+        );
+    }
+
+    #[test]
+    fn without_an_answer_and_a_profile_the_choice_stays_open() {
+        assert_eq!(choice_to_store(None, false, false), None);
+    }
+
+    #[test]
+    fn detection_never_replaces_a_stored_choice() {
+        for stored in [EngineChoice::NookatEngine, EngineChoice::DetectedEngine] {
+            for (answers, has_profile) in
+                [(true, true), (true, false), (false, true), (false, false)]
+            {
+                assert_eq!(choice_to_store(Some(stored), answers, has_profile), None);
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn without_a_managed_engine_there_is_never_a_choice_to_store() {
+        let choice = super::engine_choice();
+
+        assert_eq!(choice, Some(EngineChoice::DetectedEngine));
+        assert_eq!(choice_to_store(choice, true, true), None);
+        assert_eq!(super::nookat_engine_endpoint(), None);
+    }
+
+    #[test]
+    fn before_a_choice_a_mac_without_an_engine_keeps_its_two_reasons() {
+        assert_eq!(
+            reason_before_a_choice(false, nothing_at_the_default_socket()),
+            EngineUnreachable::NoDockerCli
+        );
+        assert_eq!(
+            reason_before_a_choice(true, nothing_at_the_default_socket()),
+            EngineUnreachable::NoEngine
+        );
+    }
+
+    #[test]
+    fn before_a_choice_an_engine_that_does_not_answer_is_named_as_not_chosen() {
+        assert_eq!(
+            reason_before_a_choice(
+                true,
+                failures(&[
+                    (DEFAULT_DOCKER_HOST, EndpointFailure::NothingThere),
+                    (DOCKER_DESKTOP, EndpointFailure::Refused),
+                ])
+            ),
+            EngineUnreachable::UnchosenEndpoint {
+                engine: "Docker Desktop".to_string(),
+                endpoint: DOCKER_DESKTOP.to_string(),
+                failure: EndpointFailure::Refused,
+            }
+        );
+    }
+
+    #[test]
+    fn the_detection_skips_the_socket_of_the_nookat_engine() {
+        let found = endpoints(&[NOOKAT_ENGINE, DOCKER_DESKTOP, DEFAULT_DOCKER_HOST]);
+
+        assert_eq!(
+            without_the_nookat_engine(found.clone(), Some(NOOKAT_ENGINE)),
+            endpoints(&[DOCKER_DESKTOP, DEFAULT_DOCKER_HOST])
+        );
+        assert_eq!(without_the_nookat_engine(found.clone(), None), found);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_detection_skips_a_link_to_the_nookat_engine_whether_it_runs_or_not() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let vm = dir.path().join("vm");
+        std::fs::create_dir(&vm).expect("folder of the VM");
+        let socket = vm.join("docker.sock");
+        let link = dir.path().join("docker.sock");
+        std::os::unix::fs::symlink("vm/docker.sock", &link).expect("link created");
+        let endpoint = |path: &std::path::Path| format!("unix://{}", path.display());
+        let tried = || {
+            without_the_nookat_engine(
+                vec![endpoint(&link), DOCKER_DESKTOP.to_string()],
+                Some(&endpoint(&socket)),
+            )
+        };
+
+        assert_eq!(tried(), endpoints(&[DOCKER_DESKTOP]));
+
+        std::fs::write(&socket, "").expect("socket placeholder created");
+        assert_eq!(tried(), endpoints(&[DOCKER_DESKTOP]));
     }
 
     #[test]

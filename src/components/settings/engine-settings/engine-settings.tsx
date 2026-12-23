@@ -23,6 +23,8 @@ import {
   EngineDiagnosis,
   EngineTone,
 } from '../../engine/engine-diagnosis';
+import { NookatEngineSetup } from '../../engine/nookat-engine-setup';
+import { useEngineSetup } from '../../engine/use-engine-setup';
 import { TerminalSettings } from '../terminal-settings';
 
 const ENGINE_STATUS_TONES: Record<EngineTone, StatusTone> = {
@@ -130,7 +132,7 @@ function ConnectionDescription({
 }
 
 export function EngineSettings() {
-  const { isChecking, status, colimaManaged, operatingSystem } =
+  const { isChecking, status, refetch, colimaManaged, operatingSystem } =
     useEngineStatus();
   const diagnosis = diagnoseEngine(status, {
     isChecking,
@@ -143,6 +145,10 @@ export function EngineSettings() {
       : null;
   const { engineState } = useEngineState();
   const [state, actions] = useEngineSettingsState();
+  const engineSetup = useEngineSetup(() => {
+    refetch();
+    actions.readColimaAgain();
+  });
 
   const isEngineRunning = state.colimaVm?.profile.status === 'Running';
   const isInstalling =
@@ -169,8 +175,19 @@ export function EngineSettings() {
     engineConnection.kind === 'disconnected' ||
     (engineConnection.kind === 'connected' &&
       engineConnection.engine.is_managed_colima);
+  const isSetupUnfinished =
+    engineSetup.setup !== null && engineSetup.setup.status !== 'Complete';
+  const lacksColima =
+    showsEngineConfiguration &&
+    state.colimaSupported === true &&
+    state.colimaAvailable === false;
+  const showsEngineSetup =
+    diagnosis.kind === 'setup' ||
+    (otherEngine === null &&
+      (lacksColima || (isSetupUnfinished && diagnosis.kind !== 'running')));
   const managedColimaVm =
     showsEngineConfiguration &&
+    !showsEngineSetup &&
     reachesColimaOrNothing &&
     state.colimaSupported === true &&
     state.colimaAvailable === true &&
@@ -215,12 +232,6 @@ export function EngineSettings() {
       stopProgress={state.stopProgress}
       error={state.error}
       onRetry={actions.handleRetry}
-      method={state.method}
-      onMethodChange={actions.setMethod}
-      homebrewAvailable={state.homebrewAvailable}
-      binaryInstallPlan={state.binaryInstallPlan}
-      binaryInstallPlanError={state.binaryInstallPlanError}
-      onInstall={actions.handleInstall}
       onStopEngine={actions.handleStopEngine}
       startPromptOpen={state.startPromptOpen}
       onStartFromPrompt={actions.startEngineFromPrompt}
@@ -278,28 +289,26 @@ export function EngineSettings() {
         engineState={engineState}
       />
 
+      {showsEngineSetup && <NookatEngineSetup {...engineSetup} />}
+
       {showsEngineConfiguration &&
-        (otherEngine ? (
-          <CollapsibleSection
-            title={`Use Colima instead of ${otherEngine.name}`}
-            isOpen={state.showEngineConfig}
-            onToggle={() =>
-              actions.setShowEngineConfig(!state.showEngineConfig)
-            }
-          >
-            <Callout
-              tone="info"
-              icon={Layers}
-              title="Colima is a second engine"
-            >
-              Nookat uses {otherEngine.name}. Colima runs its own Linux VM next
-              to it, with its own CPU, memory and disk.
-            </Callout>
-            {configuration}
-          </CollapsibleSection>
-        ) : (
-          configuration
-        ))}
+        !showsEngineSetup &&
+        !otherEngine &&
+        configuration}
+
+      {!showsEngineSetup && otherEngine && state.colimaAvailable && (
+        <CollapsibleSection
+          title={`Use Colima instead of ${otherEngine.name}`}
+          isOpen={state.showEngineConfig}
+          onToggle={() => actions.setShowEngineConfig(!state.showEngineConfig)}
+        >
+          <Callout tone="info" icon={Layers} title="Colima is a second engine">
+            Nookat uses {otherEngine.name}. Colima runs its own Linux VM next to
+            it, with its own CPU, memory and disk.
+          </Callout>
+          {configuration}
+        </CollapsibleSection>
+      )}
 
       {showsEngineConfiguration && (
         <TerminalSettings

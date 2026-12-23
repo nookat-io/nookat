@@ -1,20 +1,17 @@
 import { Button } from '../../../ui/button';
 import { RefreshCw } from 'lucide-react';
 import {
-  BinaryInstallPlan,
   ChangeColimaVmSetting,
   ColimaVm,
   ColimaVmSettingsChanges,
   ConnectedEngine,
   InstallationOperation,
   InstallationStep,
-  InstallationMethod,
   InstallationProgress as InstallationProgressType,
   ColimaEngineStopProgressType,
   StopStep,
 } from '../types';
 import { Callout } from '../../../ui/callout';
-import { ColimaInstallation } from './colima-installation';
 import { VmResources } from './vm-resources';
 import { EngineActions, EngineProgress } from './engine-actions';
 import { StartEnginePrompt } from './start-engine-prompt';
@@ -80,12 +77,6 @@ interface EngineConfigurationProps {
   stopProgress: ColimaEngineStopProgressType;
   error: string | null;
   onRetry?: () => void;
-  method: InstallationMethod;
-  onMethodChange: (method: InstallationMethod) => void;
-  homebrewAvailable: boolean | null;
-  binaryInstallPlan: BinaryInstallPlan | null;
-  binaryInstallPlanError: string | null;
-  onInstall: () => void;
   onStopEngine: () => void;
   startPromptOpen: boolean;
   onStartFromPrompt: () => void;
@@ -120,12 +111,6 @@ export function EngineConfiguration({
   stopProgress,
   error,
   onRetry,
-  method,
-  onMethodChange,
-  homebrewAvailable,
-  binaryInstallPlan,
-  binaryInstallPlanError,
-  onInstall,
   onStopEngine,
   startPromptOpen,
   onStartFromPrompt,
@@ -166,25 +151,6 @@ export function EngineConfiguration({
   if (isEngineSetupUnknown) {
     return (
       <LoadingSpinner message="Checking engine setup..." className="py-8" />
-    );
-  }
-
-  if (!colimaAvailable) {
-    return (
-      <ColimaInstallation
-        method={method}
-        onMethodChange={onMethodChange}
-        homebrewAvailable={homebrewAvailable}
-        binaryInstallPlan={binaryInstallPlan}
-        binaryInstallPlanError={binaryInstallPlanError}
-        installationOperation={installationOperation}
-        installationStep={installationStep}
-        installationProgress={installationProgress}
-        isInstalling={isInstalling}
-        error={error}
-        onRetry={onRetry}
-        onInstall={onInstall}
-      />
     );
   }
 

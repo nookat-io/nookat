@@ -1,11 +1,11 @@
-#[cfg(any(target_os = "macos", test))]
-use crate::entities::EngineSetupStatus;
-use crate::entities::{Engine, EngineSetup, EngineStatusHistory, EngineTimeline};
+use crate::entities::{
+    Engine, EngineSetup, EngineSetupStatus, EngineStatusHistory, EngineTimeline,
+};
 use crate::services::engine;
 use chrono::Utc;
 use std::collections::HashMap;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 #[cfg(any(target_os = "macos", test))]
 use tokio::sync::MutexGuard;
 use tokio::sync::{futures::Notified, Mutex, Notify};
@@ -37,8 +37,8 @@ impl SharedEngineState {
     pub async fn get_engine(&self) -> Result<Arc<Engine>, String> {
         debug!("Getting engine");
 
-        if let Some(engine) = running(&*self.engine.lock().await) {
-            debug!("Engine exists and is running, returning existing instance");
+        if let Some(engine) = engine_to_keep(&*self.engine.lock().await, self.setup_runs()) {
+            debug!("Keeping the known engine, no search is needed");
             self.record_status_of(&engine);
             return Ok(engine);
         }
@@ -47,8 +47,8 @@ impl SharedEngineState {
         let new_engine = Arc::new(engine::create_engine(&self.app_handle).await?);
 
         let mut cached_engine = self.engine.lock().await;
-        if let Some(engine) = running(&cached_engine) {
-            debug!("Another task created engine while we were waiting, using existing instance");
+        if let Some(engine) = engine_to_keep(&cached_engine, self.setup_runs()) {
+            debug!("Another task connected or a setup began meanwhile, keeping the known engine");
             self.record_status_of(&engine);
             return Ok(engine);
         }
@@ -63,6 +63,12 @@ impl SharedEngineState {
         }
 
         Ok(new_engine)
+    }
+
+    fn setup_runs(&self) -> bool {
+        self.app_handle
+            .try_state::<CurrentEngineSetup>()
+            .is_some_and(|setup| setup.running().is_some())
     }
 
     pub fn engine_timeline(&self) -> EngineTimeline {
@@ -98,10 +104,10 @@ impl SharedEngineState {
     }
 }
 
-fn running(engine: &Option<Arc<Engine>>) -> Option<Arc<Engine>> {
-    engine
+fn engine_to_keep(known: &Option<Arc<Engine>>, setup_runs: bool) -> Option<Arc<Engine>> {
+    known
         .as_ref()
-        .filter(|engine| engine.is_running())
+        .filter(|engine| engine.is_running() || setup_runs)
         .cloned()
 }
 
@@ -167,6 +173,10 @@ impl CurrentEngineSetup {
         self.lock().clone()
     }
 
+    pub fn running(&self) -> Option<EngineSetup> {
+        running_setup(&mut self.lock()).cloned()
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<EngineSetup>> {
         self.setup
             .lock()
@@ -182,10 +192,6 @@ impl CurrentEngineSetup {
             return answer;
         }
         self.latest_answer.lock().await
-    }
-
-    pub fn running(&self) -> Option<EngineSetup> {
-        running_setup(&mut self.lock()).cloned()
     }
 
     pub fn begin(&self, first_state: &EngineSetup) -> Result<(), EngineSetup> {
@@ -210,7 +216,6 @@ impl CurrentEngineSetup {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
 fn running_setup(current: &mut Option<EngineSetup>) -> Option<&mut EngineSetup> {
     current
         .as_mut()
@@ -219,8 +224,12 @@ fn running_setup(current: &mut Option<EngineSetup>) -> Option<&mut EngineSetup> 
 
 #[cfg(test)]
 mod tests {
-    use super::{CurrentEngineSetup, RunningPulls};
-    use crate::entities::{EngineSetup, EngineSetupStatus, EngineSetupStep};
+    use super::{engine_to_keep, CurrentEngineSetup, RunningPulls};
+    use crate::entities::{
+        Engine, EngineSetup, EngineSetupStatus, EngineSetupStep, EngineUnreachable,
+    };
+    use bollard::Docker;
+    use std::sync::Arc;
     use std::time::Duration;
 
     const WAIT: Duration = Duration::from_secs(1);
@@ -259,6 +268,37 @@ mod tests {
 
         assert!(!pulls.cancel("pull-1"));
         assert!(!pulls.cancel("never-started"));
+    }
+
+    #[test]
+    fn an_unreachable_state_is_kept_only_while_a_setup_runs() {
+        let unreachable = Some(Arc::new(Engine::unreachable(EngineUnreachable::NoEngine)));
+        let setup = CurrentEngineSetup::default();
+        let kept = || engine_to_keep(&unreachable, setup.running().is_some());
+        assert!(kept().is_none());
+
+        let first_state = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
+        assert_eq!(setup.begin(&first_state), Ok(()));
+        assert!(kept().is_some_and(|engine| !engine.is_running()));
+
+        setup.fail_if_running("no network");
+        assert!(kept().is_none());
+    }
+
+    #[test]
+    fn a_connected_engine_stays_connected_with_and_without_a_setup() {
+        let endpoint = "tcp://127.0.0.1:2375";
+        let docker = Docker::connect_with_host(endpoint).expect("valid endpoint");
+        let connected = Some(Arc::new(Engine::running(docker, endpoint.to_string())));
+
+        for setup_runs in [true, false] {
+            assert!(engine_to_keep(&connected, setup_runs).is_some_and(|kept| kept.is_running()));
+        }
+    }
+
+    #[test]
+    fn without_a_known_engine_a_search_is_needed_even_while_a_setup_runs() {
+        assert!(engine_to_keep(&None, true).is_none());
     }
 
     #[test]

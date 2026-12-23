@@ -44,7 +44,7 @@ Built with <strong>Tauri</strong>, <strong>React</strong>, and <strong>TypeScrip
 - **🖼️ Images**: Pull images with live progress, remove images and tags, and prune unused ones
 - **🌐 Networks**: Create and remove networks
 - **💾 Volumes**: Browse volumes with their sizes, and remove or prune them
-- **🔧 Managed Colima Engine (macOS only)**: Install [Colima](https://github.com/abiosoft/colima) from Nookat, and start, stop or restart its VM
+- **🔧 Nookat Engine (macOS only)**: Set up a container engine with one button on a Mac without one, and start, stop or restart it. It runs Docker in a small Linux virtual machine built on [Colima](https://github.com/abiosoft/colima), and does not change other engines or Docker settings
 - **🎨 Themes**: Light, dark or system theme from the toggle in the header
 - **⚙️ Settings**: Start on system boot, close to tray, and update checks
 - **🆓 Completely Free**: No premium features, no subscriptions
@@ -156,7 +156,11 @@ CI runs these, so run them before you open a pull request:
   The frontend does not poll for lists: `src/lib/engine-provider.tsx` listens for that event and is the single source of truth.
 - **Engine detection**: Nookat tries `DOCKER_HOST` first, then the endpoints of the Docker contexts, then the platform default socket.
   It reads the contexts with the `docker` CLI, so without the CLI it tries only the other two.
-  When none of them answers, the engine screen says why and what to do next, and on macOS it can install and start a managed Colima.
+  When none of them answers, the engine screen says why and what to do next.
+  On macOS, Nookat also remembers which engine it uses.
+  Until that is decided, an engine that answers, or a Colima profile of your own, makes Nookat stay with the engine it detects.
+  With neither, the engine screen offers to set up Nookat Engine, and Nookat keeps looking, so an engine you start later is connected by itself.
+  The detection never tries the socket of Nookat Engine itself; Nookat connects to it only after its setup has finished.
 
 ## Contributing
 

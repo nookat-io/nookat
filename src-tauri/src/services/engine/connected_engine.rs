@@ -16,6 +16,7 @@ const NOOKAT_ENGINE: &str = "Nookat Engine";
 const NOOKAT_ENGINE_HOME_SEGMENT: &str = "/.nookat/vm/";
 const REMOTE_SCHEMES: [&str; 2] = ["tcp://", "ssh://"];
 const LOCAL_SOCKET_SCHEME: &str = "unix://";
+const LONGEST_CHAIN_OF_LINKS: usize = 8;
 
 pub fn describe_connected_engine(
     endpoint: &str,
@@ -35,7 +36,7 @@ pub fn describe_connected_engine(
     }
 }
 
-fn is_same_local_socket(endpoint: &str, other_endpoint: &str) -> bool {
+pub fn is_same_local_socket(endpoint: &str, other_endpoint: &str) -> bool {
     match (local_socket(endpoint), local_socket(other_endpoint)) {
         (Some(socket), Some(other_socket)) => socket == other_socket,
         _ => false,
@@ -44,7 +45,23 @@ fn is_same_local_socket(endpoint: &str, other_endpoint: &str) -> bool {
 
 fn local_socket(endpoint: &str) -> Option<PathBuf> {
     let path = Path::new(endpoint.strip_prefix(LOCAL_SOCKET_SCHEME)?);
-    Some(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+    Some(std::fs::canonicalize(path).unwrap_or_else(|_| place_of_a_missing_socket(path)))
+}
+
+fn place_of_a_missing_socket(path: &Path) -> PathBuf {
+    let mut place = path.to_path_buf();
+    for _ in 0..LONGEST_CHAIN_OF_LINKS {
+        let Ok(target) = std::fs::read_link(&place) else {
+            break;
+        };
+        place = place.parent().unwrap_or(Path::new("")).join(target);
+    }
+
+    let folder = place.parent().and_then(|dir| dir.canonicalize().ok());
+    match (folder, place.file_name()) {
+        (Some(folder), Some(name)) => folder.join(name),
+        _ => place,
+    }
 }
 
 fn engine_name(endpoint: &str, operating_system: &str, host_name: &str) -> String {

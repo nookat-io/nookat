@@ -93,6 +93,7 @@ export interface EngineSettingsActions {
   handleRetry: () => void;
   fetchEngineDetails: () => Promise<void>;
   fetchColimaVm: () => Promise<void>;
+  readColimaAgain: () => Promise<void>;
   handleStopEngine: () => Promise<void>;
   handleRestartEngine: () => Promise<void>;
   checkColimaSupport: () => Promise<void>;
@@ -232,6 +233,16 @@ export function useEngineSettingsState(): [
     () => fetchColimaVm().then(() => setChanges({})),
     [fetchColimaVm]
   );
+
+  const readColimaAgain = async () => {
+    setColimaVm(null);
+    try {
+      setColimaAvailable(await invoke<boolean>('check_colima_availability'));
+    } catch (err) {
+      console.error('Error checking Colima after the engine setup:', err);
+    }
+    await Promise.all([refreshColimaVmAfterStart(), fetchEngineDetails()]);
+  };
 
   useEffect(() => {
     if (colimaAvailable) {
@@ -640,6 +651,7 @@ export function useEngineSettingsState(): [
     handleRetry,
     fetchEngineDetails,
     fetchColimaVm,
+    readColimaAgain,
     handleStopEngine,
     handleRestartEngine,
     checkColimaSupport,

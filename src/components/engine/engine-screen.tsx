@@ -15,10 +15,7 @@ import { Button } from '../ui/button';
 import { cn } from '../../lib/utils';
 import { EngineTimeline } from '../../types/engine-status';
 import { useEngineSettingsState } from '../settings/engine-settings/hooks';
-import {
-  ColimaInstallation,
-  InstallationProgress,
-} from '../settings/engine-settings/components';
+import { InstallationProgress } from '../settings/engine-settings/components';
 import { InstallationStep } from '../settings/engine-settings/types';
 import {
   describeTimeline,
@@ -26,6 +23,8 @@ import {
   EngineScreenKind,
   EngineTone,
 } from './engine-diagnosis';
+import { NookatEngineSetup } from './nookat-engine-setup';
+import { useEngineSetup } from './use-engine-setup';
 
 export const ENGINE_SETTINGS_PATH = '/settings?tab=engine';
 
@@ -111,7 +110,7 @@ export function EngineScreen({
         </section>
 
         {diagnosis.kind === 'setup' && (
-          <ColimaSetup isChecking={isChecking} onRetry={onRetry} />
+          <EngineSetupPanel isChecking={isChecking} onRetry={onRetry} />
         )}
         {diagnosis.kind === 'colima-stopped' && (
           <ColimaStart onStarted={onRetry} />
@@ -178,40 +177,31 @@ function useCheckAgainWhenDone(
   }, [step, checkAgain]);
 }
 
-function ColimaSetup({
+function EngineSetupPanel({
   isChecking,
   onRetry,
 }: {
   isChecking: boolean;
   onRetry: () => Promise<void>;
 }) {
-  const [state, actions] = useEngineSettingsState();
-  useCheckAgainWhenDone(state.installationStep, onRetry);
+  const engineSetup = useEngineSetup(onRetry);
 
   return (
     <div className="space-y-6">
-      <ColimaInstallation
-        method={state.method}
-        onMethodChange={actions.setMethod}
-        homebrewAvailable={state.homebrewAvailable}
-        binaryInstallPlan={state.binaryInstallPlan}
-        binaryInstallPlanError={state.binaryInstallPlanError}
-        installationOperation={state.installationOperation}
-        installationStep={state.installationStep}
-        installationProgress={state.installationProgress}
-        isInstalling={BUSY_STEPS.includes(state.installationStep)}
-        error={state.error}
-        onRetry={actions.handleRetry}
-        onInstall={actions.handleInstall}
-      />
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-sm text-muted-foreground">
-        <span>Already use Docker Desktop or OrbStack? Start it and retry.</span>
-        <RetryButton
-          isChecking={isChecking}
-          onRetry={onRetry}
-          variant="outline"
-        />
-      </div>
+      <NookatEngineSetup {...engineSetup} />
+      {!engineSetup.isBusy && (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-sm text-muted-foreground">
+          <span>
+            Already use Docker Desktop or OrbStack? Start it, and Nookat
+            connects to it by itself.
+          </span>
+          <RetryButton
+            isChecking={isChecking}
+            onRetry={onRetry}
+            variant="outline"
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -15,7 +15,7 @@ export type EngineUnreachable =
   | { kind: 'NoEngine' }
   | { kind: 'ColimaNotRunning'; profile: string; vm: ColimaProfileStatus }
   | {
-      kind: 'Endpoint';
+      kind: 'Endpoint' | 'UnchosenEndpoint';
       engine: string;
       endpoint: string;
       failure: EndpointFailure;

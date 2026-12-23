@@ -12,8 +12,7 @@ import {
 import { InstallationProgress } from './installation-progress';
 import { InstallMethodOption } from './install-method-option';
 import { Callout } from '../../../ui/callout';
-
-const BYTES_PER_MB = 1_000_000;
+import { componentList, megabytes } from './binary-install-plan';
 
 const METHODS: InstallationMethod[] = ['homebrew', 'binary'];
 
@@ -30,18 +29,6 @@ interface ColimaInstallationProps {
   error: string | null;
   onRetry?: () => void;
   onInstall: () => void;
-}
-
-function componentList(plan: BinaryInstallPlan) {
-  const names = plan.components.map(
-    component => `${component.name} ${component.version}`
-  );
-  const last = names.pop();
-  return names.length > 0 ? `${names.join(', ')} and ${last}` : (last ?? '');
-}
-
-function megabytes(bytes: number) {
-  return Math.ceil(bytes / BYTES_PER_MB);
 }
 
 function binaryDetails(plan: BinaryInstallPlan | null) {

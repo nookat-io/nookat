@@ -601,4 +601,26 @@ mod tests {
         assert!(config.sidebar_collapsed);
         assert_eq!(stored_json(&path)["engine"]["choice"], "detected_engine");
     }
+
+    #[test]
+    fn test_detected_engine_is_stored_only_while_the_choice_is_open() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_path_in(&home);
+        let store_detected_engine = || {
+            change_config(&path, |config| {
+                config.choose_engine_if_undecided(EngineChoice::DetectedEngine)
+            })
+            .unwrap();
+            load_config(&path).unwrap().config.engine.choice
+        };
+
+        assert_eq!(store_detected_engine(), Some(EngineChoice::DetectedEngine));
+
+        change_config(&path, |config| {
+            config.choose_engine(EngineChoice::NookatEngine)
+        })
+        .unwrap();
+
+        assert_eq!(store_detected_engine(), Some(EngineChoice::NookatEngine));
+    }
 }
