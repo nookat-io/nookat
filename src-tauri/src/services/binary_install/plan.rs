@@ -40,10 +40,12 @@ mod tests {
                 "components": [
                     { "name": "Colima", "version": "0.10.3" },
                     { "name": "Lima", "version": "2.2.1" },
-                    { "name": "Docker CLI", "version": "29.10.0" }
+                    { "name": "Docker CLI", "version": "29.10.0" },
+                    { "name": "Docker Compose", "version": "5.8.1" },
+                    { "name": "Docker Buildx", "version": "0.39.1" }
                 ],
-                "download_bytes": 64_315_959,
-                "installed_bytes": 130_450_970
+                "download_bytes": 161_234_729,
+                "installed_bytes": 227_369_740
             })
         );
     }

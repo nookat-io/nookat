@@ -154,7 +154,7 @@ mod tests {
 
         assert_eq!(
             progress.current().logs,
-            ["[INFO] Installing Colima 0.10.3, Lima 2.2.1, Docker CLI 29.10.0 into /Users/me/.nookat/engine"]
+            ["[INFO] Installing Colima 0.10.3, Lima 2.2.1, Docker CLI 29.10.0, Docker Compose 5.8.1, Docker Buildx 0.39.1 into /Users/me/.nookat/engine"]
         );
         assert_eq!(progress.current().percentage, Some(0));
     }
@@ -172,20 +172,18 @@ mod tests {
         assert_eq!(progress.current().step, "Downloading Colima 0.10.3...");
         assert_eq!(progress.current().message, "0.0 of 15.7 MB");
 
-        progress.record(&InstallEvent::Verified {
-            artifact: &releases[0],
-        });
-        progress.record(&InstallEvent::Verified {
-            artifact: &releases[1],
-        });
+        let (last, earlier) = releases.split_last().unwrap();
+        for artifact in earlier {
+            progress.record(&InstallEvent::Verified { artifact });
+        }
         progress.record(&InstallEvent::Downloading {
-            artifact: &releases[2],
-            received: releases[2].download_bytes,
-            total: releases[2].download_bytes,
+            artifact: last,
+            received: last.download_bytes,
+            total: last.download_bytes,
         });
 
         assert_eq!(progress.current().percentage, Some(80));
-        assert_eq!(progress.current().message, "10.3 of 10.3 MB");
+        assert_eq!(progress.current().message, "65.2 of 65.2 MB");
     }
 
     #[test]
@@ -237,7 +235,7 @@ mod tests {
             artifact: &releases[0],
             version_output: "colima version v0.10.3\ngit commit: 0a1b2c".to_string(),
         });
-        assert_eq!(progress.current().percentage, Some(91));
+        assert_eq!(progress.current().percentage, Some(90));
         assert_eq!(
             progress.current().logs.last().unwrap(),
             "[INFO] colima version v0.10.3"

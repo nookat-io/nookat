@@ -4,6 +4,7 @@ mod marked_block;
 mod shell_files;
 
 use crate::entities::{CliPlugin, CliPluginState, TerminalSetup};
+use crate::services::binary_install::cli_plugins_dir;
 use crate::services::colima::NookatEngine;
 use journal::all_or_nothing;
 use links::{link_unless_occupied, occupant, remove_our_link, Occupant};
@@ -28,7 +29,7 @@ impl DockerTools {
         Self {
             installed_docker: nookat_engine.programs().join("docker"),
             docker_link: nookat_engine.terminal_programs().join("docker"),
-            installed_plugins: engine.join("cli-plugins"),
+            installed_plugins: cli_plugins_dir(&engine),
             plugin_links: home.join(".docker").join("cli-plugins"),
             engine,
         }

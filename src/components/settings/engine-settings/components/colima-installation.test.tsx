@@ -130,6 +130,11 @@ describe('ColimaInstallation', () => {
 
     expect(screen.getByText('Checking availability...')).toBeInTheDocument();
     expect(
+      screen.getByText(
+        'Colima, Lima, the Docker CLI, Docker Compose and Docker Buildx into a folder that Nookat owns in your home directory.'
+      )
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole('button', { name: 'Install Colima' })
     ).toBeDisabled();
   });
@@ -148,6 +153,11 @@ describe('ColimaInstallation', () => {
     expect(onMethodChange).not.toHaveBeenCalled();
     expect(
       screen.getByText('Failed to read host hardware with sysctl')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Downloads Colima, Lima, the Docker CLI, Docker Compose and Docker Buildx from their official releases. No Homebrew needed.'
+      )
     ).toBeInTheDocument();
   });
 });

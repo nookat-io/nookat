@@ -46,7 +46,7 @@ function megabytes(bytes: number) {
 
 function binaryDetails(plan: BinaryInstallPlan | null) {
   if (!plan) {
-    return 'Downloads Colima, Lima and the Docker CLI from their official releases. No Homebrew needed.';
+    return 'Downloads Colima, Lima, the Docker CLI, Docker Compose and Docker Buildx from their official releases. No Homebrew needed.';
   }
   return `Downloads ${componentList(plan)} from their official releases and checks each SHA-256 digest. No Homebrew needed.`;
 }
@@ -59,7 +59,7 @@ function whatWillBeInstalled(
     return 'Colima, Lima and the Docker CLI from Homebrew. Update them later with brew upgrade.';
   }
   if (!plan) {
-    return 'Colima, Lima and the Docker CLI into a folder that Nookat owns in your home directory.';
+    return 'Colima, Lima, the Docker CLI, Docker Compose and Docker Buildx into a folder that Nookat owns in your home directory.';
   }
   return `${componentList(plan)} into ${plan.install_dir}. Downloads ${megabytes(plan.download_bytes)} MB and takes ${megabytes(plan.installed_bytes)} MB of disk space. Nookat runs them from there; to use them in a terminal too, add ${plan.bin_dir} to your PATH.`;
 }

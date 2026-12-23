@@ -13,7 +13,7 @@ They want to bring a project up and down, pull its images and read its logs from
 - The Containers page groups containers by their `com.docker.compose.project` label (`src/components/containers/container-utils.ts`).
 - Each group row (`src/components/containers/container-group-row.tsx`) has group actions in `src/components/containers/container-group-actions.tsx`: Start when all are stopped, Stop, and Delete or Force Delete, built on the bulk container commands.
 - Nothing reads compose files, so a project only appears once its containers exist, and a project that was brought down disappears.
-- The Docker CLI that Nookat installs (`src-tauri/src/services/binary_install/`) does not include the Compose plugin.
+- The Docker CLI that Nookat installs (`src-tauri/src/services/binary_install/`) comes with the Compose plugin in `~/.nookat/engine/cli-plugins`.
 
 ## Scope
 
@@ -25,6 +25,6 @@ They want to bring a project up and down, pull its images and read its logs from
 
 ## Notes
 
-- Open question: run the Docker Compose CLI plugin, which would then need to be installed alongside the Docker CLI, or implement the needed subset of Compose on top of bollard.
+- Open question: run the Docker Compose CLI plugin, which Nookat installs alongside its Docker CLI, or implement the needed subset of Compose on top of bollard.
   Using the plugin keeps behavior identical to `docker compose`; a reimplementation avoids a second binary but would drift.
 - Editing compose files in the app was part of the original ticket; it should come after the project view works.
