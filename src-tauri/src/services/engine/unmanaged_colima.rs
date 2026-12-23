@@ -64,32 +64,16 @@ pub async fn use_colima_docker_context(_app: &AppHandle) -> Result<(), String> {
 }
 
 #[instrument(skip_all, err)]
-pub fn read_terminal_setup() -> Result<TerminalSetup, String> {
+pub async fn read_terminal_setup(_app: &AppHandle) -> Result<Option<TerminalSetup>, String> {
+    Ok(None)
+}
+
+#[instrument(skip_all, err)]
+pub async fn connect_terminal_to_nookat_engine(_app: &AppHandle) -> Result<(), String> {
     colima_unmanaged()
 }
 
 #[instrument(skip_all, err)]
-pub fn connect_terminal_to_docker_tools() -> Result<TerminalSetup, String> {
+pub async fn disconnect_terminal_from_nookat_engine(_app: &AppHandle) -> Result<(), String> {
     colima_unmanaged()
-}
-
-#[instrument(skip_all, err)]
-pub fn disconnect_terminal_from_docker_tools() -> Result<TerminalSetup, String> {
-    colima_unmanaged()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_terminal_commands_answer_like_the_other_macos_only_commands() {
-        for answer in [
-            read_terminal_setup(),
-            connect_terminal_to_docker_tools(),
-            disconnect_terminal_from_docker_tools(),
-        ] {
-            assert_eq!(answer, colima_unmanaged());
-        }
-    }
 }

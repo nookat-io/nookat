@@ -28,7 +28,7 @@ function configAllowingUsageData(): AppConfig {
       auto_update_settings: false,
     },
     sidebar_collapsed: false,
-    engine: { choice: null },
+    engine: { choice: null, docker_context_before_nookat: null },
   };
 }
 

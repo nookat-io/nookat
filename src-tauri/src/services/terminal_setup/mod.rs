@@ -1,16 +1,20 @@
+mod docker_context;
 mod journal;
 mod links;
 mod marked_block;
 mod shell_files;
 
-use crate::entities::{CliPlugin, CliPluginState, TerminalSetup};
+use crate::entities::{CliPlugin, CliPluginState, TerminalFiles};
 use crate::services::binary_install::cli_plugins_dir;
 use crate::services::colima::NookatEngine;
 use journal::all_or_nothing;
 use links::{link_unless_occupied, occupant, remove_our_link, Occupant};
 use shell_files::{changes_to_connect, changes_to_disconnect, connected_files};
+use std::fs;
 use std::path::{Path, PathBuf};
 use tracing::instrument;
+
+pub use docker_context::*;
 
 const PLUGINS: [&str; 2] = ["docker-compose", "docker-buildx"];
 
@@ -59,37 +63,65 @@ impl DockerTools {
         Ok(is_our_link && self.docker_link.is_file())
     }
 
-    fn plugin(&self, name: &str) -> Result<CliPlugin, String> {
+    fn plugin(&self, name: &str, home: &Path) -> Result<CliPlugin, String> {
         let link = self.plugin_links.join(name);
         let state = match occupant(&link, &self.engine)? {
-            Occupant::SomethingElse => CliPluginState::KeptExisting,
+            Occupant::SomethingElse if link.exists() => CliPluginState::KeptExisting,
+            Occupant::SomethingElse => CliPluginState::KeptBrokenLink,
             Occupant::OurLink { .. } if link.is_file() => CliPluginState::Linked,
+            Occupant::OurLink { .. } | Occupant::Nothing
+                if self.installed_plugins.join(name).is_file() =>
+            {
+                CliPluginState::CanBeLinked
+            }
             Occupant::OurLink { .. } | Occupant::Nothing => CliPluginState::NotInstalled,
         };
         Ok(CliPlugin {
             name: name.to_string(),
+            path: shown_in_home(&link, home),
             state,
         })
     }
 }
 
+fn shown_in_home(path: &Path, home: &Path) -> String {
+    let home_behind_links = fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
+    path.strip_prefix(home)
+        .or_else(|_| path.strip_prefix(home_behind_links))
+        .map_or_else(|_| path.to_path_buf(), |inside| Path::new("~").join(inside))
+        .display()
+        .to_string()
+}
+
+pub fn docker_is_installed(home: &Path) -> bool {
+    DockerTools::in_home(home).installed_docker.is_file()
+}
+
 #[instrument(skip_all, err)]
-pub fn read(home: &Path) -> Result<TerminalSetup, String> {
+pub fn read(home: &Path) -> Result<TerminalFiles, String> {
     let tools = DockerTools::in_home(home);
     let shell_files = connected_files(home)?;
     let docker_is_linked = tools.docker_is_linked()?;
 
-    Ok(TerminalSetup {
+    Ok(TerminalFiles {
         connected: docker_is_linked && !shell_files.is_empty(),
         shell_files: shell_files
             .iter()
-            .map(|file| file.display().to_string())
+            .map(|file| shown_in_home(file, home))
             .collect(),
         plugins: PLUGINS
             .into_iter()
-            .map(|name| tools.plugin(name))
+            .map(|name| tools.plugin(name, home))
             .collect::<Result<_, _>>()?,
     })
+}
+
+#[instrument(skip_all, err)]
+pub fn shell_files_to_change(home: &Path) -> Result<Vec<String>, String> {
+    Ok(changes_to_connect(home)?
+        .iter()
+        .map(|change| shown_in_home(change.file(), home))
+        .collect())
 }
 
 fn check_everything_can_be_read(home: &Path) -> Result<(), String> {
@@ -97,7 +129,7 @@ fn check_everything_can_be_read(home: &Path) -> Result<(), String> {
 }
 
 #[instrument(skip_all, err)]
-pub fn connect(home: &Path) -> Result<TerminalSetup, String> {
+pub fn connect(home: &Path) -> Result<TerminalFiles, String> {
     let tools = DockerTools::in_home(home);
     tools.check_docker_can_be_linked()?;
     check_everything_can_be_read(home)?;
@@ -127,7 +159,7 @@ pub fn connect(home: &Path) -> Result<TerminalSetup, String> {
 }
 
 #[instrument(skip_all, err)]
-pub fn disconnect(home: &Path) -> Result<TerminalSetup, String> {
+pub fn disconnect(home: &Path) -> Result<TerminalFiles, String> {
     let tools = DockerTools::in_home(home);
     check_everything_can_be_read(home)?;
     let shell_file_changes = changes_to_disconnect(home)?;
@@ -148,7 +180,7 @@ pub fn disconnect(home: &Path) -> Result<TerminalSetup, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::{self, Permissions};
+    use std::fs::Permissions;
     use std::os::unix::fs::{symlink, PermissionsExt};
     use std::process::Command;
     use tempfile::TempDir;
@@ -260,7 +292,7 @@ mod tests {
         content: Vec<u8>,
     }
 
-    fn plugin_states(setup: &TerminalSetup) -> Vec<(&str, CliPluginState)> {
+    fn plugin_states(setup: &TerminalFiles) -> Vec<(&str, CliPluginState)> {
         setup
             .plugins
             .iter()
@@ -282,10 +314,7 @@ mod tests {
             home.at(".nookat/engine/bin/docker")
         );
         assert!(setup.connected);
-        assert_eq!(
-            setup.shell_files,
-            [home.at(".zprofile").display().to_string()]
-        );
+        assert_eq!(setup.shell_files, ["~/.zprofile"]);
         assert_eq!(
             plugin_states(&setup),
             [
@@ -379,9 +408,7 @@ mod tests {
             String::from_utf8(home.read(fish_file)).unwrap(),
             "contains -- \"$HOME/.nookat/bin\" $PATH; or set -gx PATH $PATH \"$HOME/.nookat/bin\"\n"
         );
-        assert!(setup
-            .shell_files
-            .contains(&home.at(fish_file).display().to_string()));
+        assert!(setup.shell_files.contains(&format!("~/{fish_file}")));
 
         disconnect(home.path()).unwrap();
 
@@ -393,6 +420,13 @@ mod tests {
     fn installed_plugins_are_linked_and_unlinked() {
         let home = Home::with_docker();
         home.install("cli-plugins/docker-compose");
+        assert_eq!(
+            plugin_states(&read(home.path()).unwrap()),
+            [
+                ("docker-compose", CliPluginState::CanBeLinked),
+                ("docker-buildx", CliPluginState::NotInstalled),
+            ]
+        );
 
         let connected = connect(home.path()).unwrap();
 
@@ -422,10 +456,9 @@ mod tests {
     fn plugins_of_other_programs_stay_through_connect_and_disconnect() {
         let compose = ".docker/cli-plugins/docker-compose";
         let buildx = ".docker/cli-plugins/docker-buildx";
-        let kept = [
-            ("docker-compose", CliPluginState::KeptExisting),
-            ("docker-buildx", CliPluginState::KeptExisting),
-        ];
+        let compose_kept = ("docker-compose", CliPluginState::KeptExisting);
+        let buildx_kept = ("docker-buildx", CliPluginState::KeptExisting);
+        let buildx_kept_broken = ("docker-buildx", CliPluginState::KeptBrokenLink);
 
         let with_other_links = Home::with_docker();
         with_other_links.install("cli-plugins/docker-compose");
@@ -443,7 +476,7 @@ mod tests {
         for change in [connect, disconnect] {
             assert_eq!(
                 plugin_states(&change(with_other_links.path()).unwrap()),
-                kept
+                [compose_kept.clone(), buildx_kept_broken.clone()]
             );
             assert_eq!(
                 fs::read_link(with_other_links.at(compose)).unwrap(),
@@ -454,7 +487,10 @@ mod tests {
                 Path::new("/gone/docker-buildx")
             );
 
-            assert_eq!(plugin_states(&change(with_a_file.path()).unwrap()), kept);
+            assert_eq!(
+                plugin_states(&change(with_a_file.path()).unwrap()),
+                [compose_kept.clone(), buildx_kept.clone()]
+            );
             assert_eq!(with_a_file.read(compose), b"a regular file");
             assert_eq!(with_a_file.read(buildx), b"another regular file");
         }
@@ -767,9 +803,7 @@ mod tests {
 
         assert!(home.at(fish_file).is_symlink());
         assert!(!home.read("dotfiles/nookat.fish").is_empty());
-        assert!(setup
-            .shell_files
-            .contains(&home.at(fish_file).display().to_string()));
+        assert!(setup.shell_files.contains(&format!("~/{fish_file}")));
     }
 
     #[test]
@@ -784,8 +818,49 @@ mod tests {
     }
 
     #[test]
+    fn connecting_keeps_the_lines_of_the_user_in_a_linked_fish_file() {
+        let fish_file = ".config/fish/conf.d/nookat.fish";
+        for lines_of_the_user in ["set a 1\n", "set a 1"] {
+            let home = Home::with_docker();
+            home.write("dotfiles/nookat.fish", lines_of_the_user);
+            home.link(fish_file, home.at("dotfiles/nookat.fish"));
+
+            for _ in 0..2 {
+                assert!(connect(home.path()).unwrap().connected);
+                let connected = String::from_utf8(home.read("dotfiles/nookat.fish")).unwrap();
+                assert!(connected.starts_with("set a 1\n"), "{connected}");
+                assert_eq!(connected.matches("contains --").count(), 1, "{connected}");
+            }
+
+            disconnect(home.path()).unwrap();
+            assert_eq!(home.read("dotfiles/nookat.fish"), b"set a 1\n");
+        }
+    }
+
+    #[test]
+    fn the_plan_names_the_files_that_connecting_changes() {
+        let home = Home::with_docker();
+        home.write(".bash_profile", "a=1\n");
+        home.write(".profile", "b=1\n");
+        home.write(".config/fish/config.fish", "");
+        let before = home.everything();
+
+        let planned = shell_files_to_change(home.path()).unwrap();
+
+        assert_eq!(home.everything(), before);
+        let mut changed = connect(home.path()).unwrap().shell_files;
+        let mut planned_in_order = planned.clone();
+        changed.sort();
+        planned_in_order.sort();
+        assert_eq!(planned_in_order, changed);
+        assert!(shell_files_to_change(home.path()).unwrap().is_empty());
+    }
+
+    #[test]
     fn docker_that_nookat_did_not_install_is_an_error_and_changes_nothing() {
         let home = Home::empty();
+        assert!(!docker_is_installed(home.path()));
+        assert!(docker_is_installed(Home::with_docker().path()));
         home.write(".profile", "a=1\n");
 
         let error = connect(home.path()).expect_err("must fail");
@@ -812,12 +887,20 @@ mod tests {
     fn the_frontend_gets_the_plugin_states_in_snake_case() {
         let states = [
             CliPluginState::Linked,
+            CliPluginState::CanBeLinked,
             CliPluginState::KeptExisting,
+            CliPluginState::KeptBrokenLink,
             CliPluginState::NotInstalled,
         ];
         assert_eq!(
             serde_json::to_value(states).unwrap(),
-            serde_json::json!(["linked", "kept_existing", "not_installed"])
+            serde_json::json!([
+                "linked",
+                "can_be_linked",
+                "kept_existing",
+                "kept_broken_link",
+                "not_installed"
+            ])
         );
     }
 }

@@ -159,6 +159,8 @@ function mockBackend({
           return contextSwitches.length > 0 && connectedEngine.afterSwitch
             ? connectedEngine.afterSwitch
             : connectedEngine.beforeSwitch;
+        case 'get_terminal_setup':
+          return null;
         case 'check_homebrew_availability':
           return homebrewAvailable;
         case 'check_colima_availability':

@@ -17,6 +17,7 @@ pub enum EngineChoice {
 #[serde(default)]
 pub struct EngineSettings {
     pub choice: Option<EngineChoice>,
+    pub docker_context_before_nookat: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -93,7 +94,7 @@ mod tests {
                 telemetry: v2.telemetry,
                 startup: v2.startup,
                 sidebar_collapsed: v2.sidebar_collapsed,
-                engine: EngineSettings { choice: None },
+                engine: EngineSettings::default(),
             }
         );
     }
@@ -148,6 +149,7 @@ mod tests {
             AppConfigV3 {
                 engine: EngineSettings {
                     choice: Some(EngineChoice::NookatEngine),
+                    ..before.engine.clone()
                 },
                 ..before
             }
@@ -164,6 +166,7 @@ mod tests {
         let config = AppConfigV3 {
             engine: EngineSettings {
                 choice: Some(EngineChoice::NookatEngine),
+                ..EngineSettings::default()
             },
             ..AppConfigV3::default()
         };
@@ -187,6 +190,7 @@ mod tests {
         let config = AppConfigV3 {
             engine: EngineSettings {
                 choice: Some(EngineChoice::DetectedEngine),
+                docker_context_before_nookat: Some("orbstack".to_string()),
             },
             ..AppConfigV3::default()
         };

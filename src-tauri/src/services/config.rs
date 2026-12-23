@@ -545,7 +545,7 @@ mod tests {
                     auto_update_settings: true,
                 },
                 sidebar_collapsed: true,
-                engine: EngineSettings { choice: None },
+                engine: EngineSettings::default(),
             }
         );
         assert_eq!(loaded.unreadable_backup, None);
