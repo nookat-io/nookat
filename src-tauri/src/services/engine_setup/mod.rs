@@ -5,7 +5,7 @@ use crate::services::binary_install::{
     pinned_releases, programs_are_installed, InstallEvent, ReleaseArtifact,
 };
 use crate::services::colima::NookatEngine;
-use crate::state::{CurrentEngineSetup, SetupRequest};
+use crate::state::CurrentEngineSetup;
 use recorder::EngineSetupRecorder;
 use std::future::Future;
 use tracing::warn;
@@ -58,18 +58,26 @@ pub async fn start_setup(
     current: CurrentEngineSetup,
     announce: impl Fn(&EngineSetup) + Clone + Send + 'static,
 ) -> EngineSetup {
-    if let Some(running) = current.running() {
-        return running;
+    let mut overlapping_answer = current.answer_of_an_overlapping_call().await;
+    if let Some(setup) = current.running().or_else(|| overlapping_answer.clone()) {
+        return setup;
     }
 
-    let start = match find_start(&operations, &engine).await {
-        Ok(start) => start,
-        Err(failed) => return fail_at_once(failed, &current, announce),
+    let start = find_start(&operations, &engine).await;
+    let first_state = match &start {
+        Ok(start) => EngineSetup::starting_at(start.first_step()),
+        Err(failed) => failed.clone(),
     };
+    if let Err(running) = current.begin(&first_state) {
+        return running;
+    }
+    *overlapping_answer = Some(first_state.clone());
+    drop(overlapping_answer);
 
-    let first_state = match current.begin(EngineSetup::starting_at(start.first_step())) {
-        SetupRequest::AlreadyRunning(setup) => return setup,
-        SetupRequest::Started(setup) => setup,
+    let Ok(start) = start else {
+        warn!("The setup of Nookat Engine failed: {:?}", first_state.error);
+        announce(&first_state);
+        return first_state;
     };
 
     let progress = AnnouncedProgress {
@@ -132,21 +140,6 @@ async fn find_start(
         .await
         .map(SetupStart::UseInstalledPrograms)
         .map_err(failed_in(EngineSetupStep::DownloadImage))
-}
-
-fn fail_at_once(
-    failed: EngineSetup,
-    current: &CurrentEngineSetup,
-    announce: impl Fn(&EngineSetup),
-) -> EngineSetup {
-    match current.begin(failed) {
-        SetupRequest::AlreadyRunning(setup) => setup,
-        SetupRequest::Started(failed) => {
-            warn!("The setup of Nookat Engine failed: {:?}", failed.error);
-            announce(&failed);
-            failed
-        }
-    }
 }
 
 fn is_running(vm: &ColimaVm) -> bool {
@@ -230,6 +223,13 @@ mod tests {
     const DOCKER: &str = "wait for Docker";
     const CHOOSE: &str = "choose Nookat Engine";
     const PANIC: &str = "panic";
+    const JOURNAL_WITH_A_RUNNING_VM: [&str; 5] = [
+        DESCRIBE,
+        "Running StartVm",
+        DOCKER,
+        CHOOSE,
+        "Complete StartVm",
+    ];
 
     const PROGRAMS_OF_0_1_12: [&str; 3] = ["colima", "limactl", "docker"];
     const PLUGINS: [&str; 2] = ["docker-compose", "docker-buildx"];
@@ -257,7 +257,7 @@ mod tests {
         vm: ColimaProfileStatus,
         colima_output: &'static [&'static str],
         fails_to: Option<&'static str>,
-        may_install: Option<Arc<Notify>>,
+        held_back: Option<(&'static str, Arc<Notify>)>,
         journal: Arc<Mutex<Vec<String>>>,
     }
 
@@ -273,7 +273,7 @@ mod tests {
                     r#"level=info msg="provisioning ..." context=docker"#,
                 ],
                 fails_to: None,
-                may_install: None,
+                held_back: None,
                 journal: Arc::default(),
             }
         }
@@ -295,19 +295,16 @@ mod tests {
             }
         }
 
-        fn does(&self, operation: &'static str) -> Result<(), String> {
-            self.write_down(operation.to_string());
+        async fn does(&self, operation: &'static str) -> Result<(), String> {
+            match &self.held_back {
+                Some((held, may_go_on)) if *held == operation => may_go_on.notified().await,
+                _ => {}
+            }
+            self.journal.lock().unwrap().push(operation.to_string());
             if self.fails_to == Some(operation) {
                 return Err(format!("could not {operation}"));
             }
             Ok(())
-        }
-
-        fn write_down(&self, entry: String) {
-            let mut journal = self.journal.lock().unwrap();
-            if journal.last() != Some(&entry) {
-                journal.push(entry);
-            }
         }
 
         fn journal(&self) -> Vec<String> {
@@ -315,7 +312,11 @@ mod tests {
         }
 
         fn announce(&self, updates: &UnboundedSender<EngineSetup>, setup: &EngineSetup) {
-            self.write_down(format!("{:?} {:?}", setup.status, setup.step));
+            let state = format!("{:?} {:?}", setup.status, setup.step);
+            let mut journal = self.journal.lock().unwrap();
+            if journal.last() != Some(&state) {
+                journal.push(state);
+            }
             updates.send(setup.clone()).unwrap();
         }
 
@@ -399,13 +400,10 @@ mod tests {
             releases: &[ReleaseArtifact],
             mut on_event: impl FnMut(&InstallEvent) + Send,
         ) -> Result<(), String> {
-            if let Some(may_install) = &self.may_install {
-                may_install.notified().await;
-            }
             if self.fails_to == Some(PANIC) {
                 panic!("a bug in the installation");
             }
-            self.does(INSTALL)?;
+            self.does(INSTALL).await?;
             for artifact in releases {
                 on_event(&InstallEvent::Downloading {
                     artifact,
@@ -415,14 +413,14 @@ mod tests {
                 on_event(&InstallEvent::Verified { artifact });
             }
             on_event(&InstallEvent::Unpacking);
-            self.does(UNPACK)?;
+            self.does(UNPACK).await?;
             self.put_programs_in_place(&PROGRAMS_OF_0_1_12, &PLUGINS);
             on_event(&InstallEvent::Activated);
             Ok(())
         }
 
         async fn describe_vm(&self) -> Result<ColimaVm, String> {
-            self.does(DESCRIBE)?;
+            self.does(DESCRIBE).await?;
             Ok(ColimaVm {
                 profile: ColimaProfile {
                     status: self.vm,
@@ -439,17 +437,17 @@ mod tests {
             _vm: &ColimaVm,
             mut on_line: impl FnMut(&str) + Send,
         ) -> Result<(), String> {
-            self.does(START)?;
+            self.does(START).await?;
             self.colima_output.iter().for_each(|line| on_line(line));
             Ok(())
         }
 
         async fn wait_for_docker(&self) -> Result<(), String> {
-            self.does(DOCKER)
+            self.does(DOCKER).await
         }
 
         async fn choose_nookat_engine(&self) -> Result<(), String> {
-            self.does(CHOOSE)
+            self.does(CHOOSE).await
         }
     }
 
@@ -533,16 +531,7 @@ mod tests {
             finished.first,
             EngineSetup::starting_at(EngineSetupStep::StartVm)
         );
-        assert_eq!(
-            finished.journal,
-            [
-                DESCRIBE,
-                "Running StartVm",
-                DOCKER,
-                CHOOSE,
-                "Complete StartVm"
-            ]
-        );
+        assert_eq!(finished.journal, JOURNAL_WITH_A_RUNNING_VM);
     }
 
     #[tokio::test]
@@ -652,7 +641,7 @@ mod tests {
         let home = temporary_home();
         let may_install = Arc::new(Notify::new());
         let mac = FakeMac {
-            may_install: Some(may_install.clone()),
+            held_back: Some((INSTALL, may_install.clone())),
             ..FakeMac::new(home.path())
         };
         let current = CurrentEngineSetup::default();
@@ -669,12 +658,42 @@ mod tests {
         may_install.notify_one();
         let updates = updates_until_the_end(updates).await;
         assert_eq!(updates.last().unwrap().status, EngineSetupStatus::Complete);
-        let installations = mac
-            .journal()
-            .iter()
-            .filter(|entry| *entry == INSTALL)
-            .count();
-        assert_eq!(installations, 1);
+        assert_eq!(mac.journal().concat().matches(INSTALL).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_click_during_the_first_checks_of_another_starts_nothing() {
+        let failed = [DESCRIBE, "Failed DownloadImage"];
+        for (fails_to, journal) in [
+            (None, &JOURNAL_WITH_A_RUNNING_VM[..]),
+            (Some(DESCRIBE), &failed),
+        ] {
+            let home = temporary_home();
+            let may_describe = Arc::new(Notify::new());
+            let mac = FakeMac {
+                vm: ColimaProfileStatus::Running,
+                held_back: Some((DESCRIBE, may_describe.clone())),
+                fails_to,
+                ..FakeMac::new(home.path())
+            };
+            mac.put_programs_in_place(&PROGRAMS_OF_0_1_12, &PLUGINS);
+            let current = CurrentEngineSetup::default();
+            let first_click = async {
+                let (first, updates) = mac.start(&current).await;
+                updates_until_the_end(updates).await;
+                may_describe.notify_one();
+                first
+            };
+            let release_the_first = async { may_describe.notify_one() };
+
+            let (first, (second, updates_of_the_second), ()) =
+                tokio::join!(first_click, mac.start(&current), release_the_first);
+
+            assert_eq!(second, first);
+            let updates_of_the_second = updates_until_the_end(updates_of_the_second).await;
+            assert!(updates_of_the_second.is_empty());
+            assert_eq!(mac.journal(), journal);
+        }
     }
 
     #[tokio::test]

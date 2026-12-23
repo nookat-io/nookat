@@ -50,18 +50,12 @@ impl EngineSetupRecorder {
     }
 
     pub fn state_to_announce(&mut self) -> Option<&EngineSetup> {
+        let download = self.setup.download.as_ref();
         let latest = Announced {
             status: self.setup.status,
             step: self.setup.step,
-            component: self
-                .setup
-                .download
-                .as_ref()
-                .map(|download| download.component.clone()),
-            download_percent: self
-                .setup
-                .download
-                .as_ref()
+            component: download.map(|download| download.component.clone()),
+            download_percent: download
                 .map(|download| download.received_bytes * 100 / download.total_bytes.max(1)),
             logged_lines: self.logged_lines,
         };
@@ -191,6 +185,14 @@ mod tests {
         (releases, recorder)
     }
 
+    fn downloading(artifact: &ReleaseArtifact, received: u64) -> InstallEvent<'_> {
+        InstallEvent::Downloading {
+            artifact,
+            received,
+            total: artifact.download_bytes,
+        }
+    }
+
     fn steps_after_each<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<EngineSetupStep> {
         let (_, mut recorder) = recorder_at(EngineSetupStep::DownloadImage);
         lines
@@ -286,11 +288,7 @@ mod tests {
         for artifact in &releases[..2] {
             recorder.install_event(&InstallEvent::Verified { artifact });
         }
-        recorder.install_event(&InstallEvent::Downloading {
-            artifact: &releases[2],
-            received: 1_000,
-            total: releases[2].download_bytes,
-        });
+        recorder.install_event(&downloading(&releases[2], 1_000));
 
         assert_eq!(
             recorder.setup.download,
@@ -317,20 +315,14 @@ mod tests {
             recorder.install_event(&event);
             recorder.state_to_announce().is_some()
         };
-        let downloading = |index: usize, received| InstallEvent::Downloading {
-            artifact: &releases[index],
-            received,
-            total: releases[index].download_bytes,
-        };
+        let artifact = &releases[0];
 
-        assert!(announced_after(downloading(0, 0)));
-        assert!(!announced_after(downloading(0, 1_000)));
-        assert!(announced_after(downloading(0, 2_000_000)));
-        assert!(!announced_after(downloading(0, 2_000_001)));
-        assert!(announced_after(InstallEvent::Verified {
-            artifact: &releases[0]
-        }));
-        assert!(announced_after(downloading(1, 0)));
+        assert!(announced_after(downloading(artifact, 0)));
+        assert!(!announced_after(downloading(artifact, 1_000)));
+        assert!(announced_after(downloading(artifact, 2_000_000)));
+        assert!(!announced_after(downloading(artifact, 2_000_001)));
+        assert!(announced_after(InstallEvent::Verified { artifact }));
+        assert!(announced_after(downloading(&releases[1], 0)));
     }
 
     #[test]
@@ -349,11 +341,7 @@ mod tests {
     #[test]
     fn a_failed_download_shows_the_error_and_no_progress() {
         let (releases, mut recorder) = recorder_at(EngineSetupStep::DownloadPrograms);
-        recorder.install_event(&InstallEvent::Downloading {
-            artifact: &releases[0],
-            received: 1_000,
-            total: releases[0].download_bytes,
-        });
+        recorder.install_event(&downloading(&releases[0], 1_000));
 
         recorder.fail("the disk is full");
 

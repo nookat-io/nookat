@@ -6,6 +6,8 @@ use chrono::Utc;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
+#[cfg(any(target_os = "macos", test))]
+use tokio::sync::MutexGuard;
 use tokio::sync::{futures::Notified, Mutex, Notify};
 use tracing::{debug, instrument, warn};
 
@@ -156,6 +158,8 @@ impl Drop for RunningPull<'_> {
 #[derive(Clone, Default)]
 pub struct CurrentEngineSetup {
     setup: Arc<std::sync::Mutex<Option<EngineSetup>>>,
+    #[cfg(any(target_os = "macos", test))]
+    latest_answer: Arc<Mutex<Option<EngineSetup>>>,
 }
 
 impl CurrentEngineSetup {
@@ -171,25 +175,26 @@ impl CurrentEngineSetup {
 }
 
 #[cfg(any(target_os = "macos", test))]
-#[derive(Debug, PartialEq)]
-pub enum SetupRequest {
-    Started(EngineSetup),
-    AlreadyRunning(EngineSetup),
-}
-
-#[cfg(any(target_os = "macos", test))]
 impl CurrentEngineSetup {
+    pub async fn answer_of_an_overlapping_call(&self) -> MutexGuard<'_, Option<EngineSetup>> {
+        if let Ok(mut answer) = self.latest_answer.try_lock() {
+            *answer = None;
+            return answer;
+        }
+        self.latest_answer.lock().await
+    }
+
     pub fn running(&self) -> Option<EngineSetup> {
         running_setup(&mut self.lock()).cloned()
     }
 
-    pub fn begin(&self, first_state: EngineSetup) -> SetupRequest {
+    pub fn begin(&self, first_state: &EngineSetup) -> Result<(), EngineSetup> {
         let mut current = self.lock();
         if let Some(running) = running_setup(&mut current) {
-            return SetupRequest::AlreadyRunning(running.clone());
+            return Err(running.clone());
         }
         *current = Some(first_state.clone());
-        SetupRequest::Started(first_state)
+        Ok(())
     }
 
     pub fn update(&self, setup: &EngineSetup) {
@@ -214,7 +219,7 @@ fn running_setup(current: &mut Option<EngineSetup>) -> Option<&mut EngineSetup> 
 
 #[cfg(test)]
 mod tests {
-    use super::{CurrentEngineSetup, RunningPulls, SetupRequest};
+    use super::{CurrentEngineSetup, RunningPulls};
     use crate::entities::{EngineSetup, EngineSetupStatus, EngineSetupStep};
     use std::time::Duration;
 
@@ -263,16 +268,10 @@ mod tests {
         let first = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
         let further = EngineSetup::starting_at(EngineSetupStep::StartVm);
 
-        assert_eq!(
-            current.begin(first.clone()),
-            SetupRequest::Started(first.clone())
-        );
+        assert_eq!(current.begin(&first), Ok(()));
         current.update(&further);
 
-        assert_eq!(
-            current.begin(first),
-            SetupRequest::AlreadyRunning(further.clone())
-        );
+        assert_eq!(current.begin(&first), Err(further.clone()));
         assert_eq!(current.current(), Some(further));
     }
 
@@ -283,15 +282,14 @@ mod tests {
             .map(|_| {
                 let current = current.clone();
                 std::thread::spawn(move || {
-                    current.begin(EngineSetup::starting_at(EngineSetupStep::DownloadPrograms))
+                    current.begin(&EngineSetup::starting_at(EngineSetupStep::DownloadPrograms))
                 })
             })
             .collect();
 
         let started = clicks
             .into_iter()
-            .map(|click| click.join().unwrap())
-            .filter(|request| matches!(request, SetupRequest::Started(_)))
+            .filter_map(|click| click.join().unwrap().ok())
             .count();
 
         assert_eq!(started, 1);
@@ -300,10 +298,8 @@ mod tests {
     #[test]
     fn a_failed_setup_stays_until_a_new_one_replaces_it() {
         let current = CurrentEngineSetup::default();
-        current.begin(EngineSetup {
-            logs: vec!["an old line".to_string()],
-            ..EngineSetup::starting_at(EngineSetupStep::InstallPrograms)
-        });
+        let first = EngineSetup::starting_at(EngineSetupStep::InstallPrograms);
+        assert_eq!(current.begin(&first), Ok(()));
 
         let failed = current.fail_if_running("no space").expect("a failed setup");
         assert_eq!(failed.status, EngineSetupStatus::Failed);
@@ -312,10 +308,7 @@ mod tests {
         assert_eq!(current.fail_if_running("again"), None);
 
         let retry = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
-        assert_eq!(
-            current.begin(retry.clone()),
-            SetupRequest::Started(retry.clone())
-        );
+        assert_eq!(current.begin(&retry), Ok(()));
         assert_eq!(current.current(), Some(retry));
     }
 
@@ -323,7 +316,7 @@ mod tests {
     fn a_completed_setup_is_forgotten() {
         let current = CurrentEngineSetup::default();
         let mut setup = EngineSetup::starting_at(EngineSetupStep::StartVm);
-        current.begin(setup.clone());
+        assert_eq!(current.begin(&setup), Ok(()));
         setup.status = EngineSetupStatus::Complete;
 
         current.update(&setup);
