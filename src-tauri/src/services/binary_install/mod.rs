@@ -1,5 +1,6 @@
 mod download;
 mod installer;
+mod kept_downloads;
 mod plan;
 mod progress;
 mod releases;
@@ -11,5 +12,6 @@ mod unpack;
 pub use self::{plan::*, progress::*};
 pub use download::*;
 pub use installer::*;
+use kept_downloads::KeptDownloads;
 pub use releases::*;
 pub use unpack::*;

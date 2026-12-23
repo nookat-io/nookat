@@ -1,7 +1,9 @@
 use crate::entities::{
-    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, InstallationMethod, TerminalSetup,
+    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineSetup, InstallationMethod,
+    TerminalSetup,
 };
 use crate::services::engine::{colima_unmanaged, InstalledColima};
+use crate::state::CurrentEngineSetup;
 use tauri::AppHandle;
 use tracing::instrument;
 
@@ -24,6 +26,14 @@ pub async fn is_managed_colima_available(_app: &AppHandle) -> Result<bool, Strin
 
 #[instrument(skip_all, err)]
 pub async fn install_colima(_app: &AppHandle, _method: InstallationMethod) -> Result<(), String> {
+    colima_unmanaged()
+}
+
+#[instrument(skip_all, err)]
+pub async fn start_nookat_engine_setup(
+    _app: &AppHandle,
+    _current: &CurrentEngineSetup,
+) -> Result<EngineSetup, String> {
     colima_unmanaged()
 }
 

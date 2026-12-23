@@ -40,12 +40,14 @@ const REASONS_BY_PHRASES_PRINTED_TOGETHER: [(&[&str], &str); 10] = [
     ),
 ];
 
+const INFO_LEVEL: &str = "info";
 const FAILURE_LEVELS: [&str; 2] = ["fatal", "error"];
 const LOG_SYNTAX: [&str; 3] = ["time=\"", "level=", "msg="];
 
-struct LogEntry {
+pub struct LogEntry {
+    pub is_info: bool,
     is_failure: bool,
-    message: String,
+    pub message: String,
 }
 
 pub fn start_failure_message(output: &[String], command_error: String) -> String {
@@ -96,6 +98,7 @@ fn innermost_log_entry(text: &str) -> Option<LogEntry> {
 
     match innermost_log_entry(&entry.message) {
         Some(inner) => Some(LogEntry {
+            is_info: entry.is_info && inner.is_info,
             is_failure: entry.is_failure || inner.is_failure,
             message: inner.message,
         }),
@@ -103,7 +106,7 @@ fn innermost_log_entry(text: &str) -> Option<LogEntry> {
     }
 }
 
-fn parse_log_entry(text: &str) -> Option<LogEntry> {
+pub fn parse_log_entry(text: &str) -> Option<LogEntry> {
     let (_, from_level) = text.split_once("level=")?;
     let (level, from_message) = from_level.split_once(" msg=")?;
     if level.contains(char::is_whitespace) {
@@ -116,6 +119,7 @@ fn parse_log_entry(text: &str) -> Option<LogEntry> {
     };
 
     Some(LogEntry {
+        is_info: level == INFO_LEVEL,
         is_failure: FAILURE_LEVELS.contains(&level),
         message,
     })

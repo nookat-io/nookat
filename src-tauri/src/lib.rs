@@ -11,20 +11,20 @@ use crate::handlers::{
     check_homebrew_availability, connect_terminal, container_logs, create_container,
     create_network, delete_image, disconnect_terminal, engine_status, fetch_image_tag,
     fetch_image_tags, force_remove_container, get_binary_install_plan, get_colima_vm, get_config,
-    get_connected_engine, get_docker_info, get_engine_state, get_language, get_terminal_setup,
-    get_theme, get_unreadable_config_backup, get_volume_sizes, inspect_volume,
+    get_connected_engine, get_docker_info, get_engine_setup, get_engine_state, get_language,
+    get_terminal_setup, get_theme, get_unreadable_config_backup, get_volume_sizes, inspect_volume,
     install_colima_command, is_colima_supported, list_containers, list_images, list_networks,
     list_volumes, open_terminal, operating_system, pause_container, prune_containers, prune_images,
     prune_volumes, pull_image, remove_container, remove_network, remove_volume, restart_app,
     restart_colima_vm_command, restart_container, save_container_logs, search_docker_hub,
-    start_colima_vm_command, start_container, start_engine_state_monitoring,
+    set_up_nookat_engine, start_colima_vm_command, start_container, start_engine_state_monitoring,
     stop_colima_vm_command, stop_container, unpause_container, update_engine_choice,
     update_language, update_last_update_check, update_sidebar_collapsed, update_startup_settings,
     update_telemetry_settings, update_theme, use_colima_docker_context_command,
 };
 use crate::sentry::flush_sentry;
 use crate::services::ConfigService;
-use crate::state::{RunningPulls, SharedEngineState};
+use crate::state::{CurrentEngineSetup, RunningPulls, SharedEngineState};
 use tauri::{
     include_image,
     menu::{MenuBuilder, MenuItem},
@@ -193,6 +193,8 @@ pub fn run() {
             is_colima_supported,
             operating_system,
             install_colima_command,
+            set_up_nookat_engine,
+            get_engine_setup,
             get_colima_vm,
             get_binary_install_plan,
             start_colima_vm_command,
@@ -207,6 +209,7 @@ pub fn run() {
             let engine_state = SharedEngineState::new(app.app_handle().clone());
             app.manage(engine_state);
             app.manage(RunningPulls::default());
+            app.manage(CurrentEngineSetup::default());
             Ok(build_tray(app)?)
         })
         .on_window_event(|window, event| {

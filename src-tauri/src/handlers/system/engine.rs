@@ -1,12 +1,14 @@
-use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, InstallationMethod};
+use crate::entities::{
+    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineSetup, InstallationMethod,
+};
 use crate::entities::{ConnectedEngine, EngineStatus};
 use crate::services::engine::{
     binary_install_plan, describe_connected_engine, install_colima, is_managed_colima_available,
-    managed_colima_endpoint, read_colima_vm, restart_colima_vm, start_colima_vm, stop_colima_vm,
-    use_colima_docker_context, COLIMA_MANAGED,
+    managed_colima_endpoint, read_colima_vm, restart_colima_vm, start_colima_vm,
+    start_nookat_engine_setup, stop_colima_vm, use_colima_docker_context, COLIMA_MANAGED,
 };
 use crate::services::shell::is_homebrew_available;
-use crate::state::SharedEngineState;
+use crate::state::{CurrentEngineSetup, SharedEngineState};
 use tauri::State;
 use tracing::{debug, info, instrument};
 
@@ -59,6 +61,23 @@ pub async fn install_colima_command(
 ) -> Result<(), String> {
     info!("Installing Colima via {:?}", method);
     install_colima(&app, method).await
+}
+
+#[tauri::command]
+#[instrument(skip_all, err)]
+pub async fn set_up_nookat_engine(
+    app: tauri::AppHandle,
+    current: State<'_, CurrentEngineSetup>,
+) -> Result<EngineSetup, String> {
+    info!("Setting up Nookat Engine");
+    start_nookat_engine_setup(&app, current.inner()).await
+}
+
+#[tauri::command]
+#[instrument(skip_all)]
+pub fn get_engine_setup(current: State<'_, CurrentEngineSetup>) -> Option<EngineSetup> {
+    debug!("Reading the state of the Nookat Engine setup");
+    current.current()
 }
 
 #[tauri::command]

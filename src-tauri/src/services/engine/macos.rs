@@ -1,9 +1,11 @@
 use crate::entities::{
-    BinaryInstallPlan, ColimaEngineStopProgress, ColimaProfileStatus, ColimaVm,
-    ColimaVmSettingsChanges, DockerCliContext, EngineChoice, InstallationMethod, TerminalSetup,
+    BinaryInstallPlan, ColimaEngineStopProgress, ColimaHost, ColimaProfileStatus, ColimaVm,
+    ColimaVmSettingsChanges, DockerCliContext, EngineChoice, EngineSetup, InstallationMethod,
+    TerminalSetup,
 };
 use crate::services::binary_install::{
-    install_plan, install_releases, pinned_releases, Downloader, InstallProgress,
+    install_plan, install_releases, pinned_releases, Downloader, InstallEvent, InstallProgress,
+    ReleaseArtifact,
 };
 use crate::services::colima::{
     colima_docker_context_name, colima_home, colima_profile_name, docker_responds_on,
@@ -11,20 +13,23 @@ use crate::services::colima::{
     ManagedColima, NookatEngine, PROFILE_ENV_VAR,
 };
 use crate::services::engine::{should_stop_vm, CommandProgress, InstalledColima};
+use crate::services::engine_setup::{start_setup, SetupOperations};
 use crate::services::shell::{
     colima_profile_status, inspect_current_docker_context, install_package_via_homebrew,
     installed_colima_profile_status, is_colima_available, list_colima_instances, read_colima_host,
     start_colima, stop_colima, use_docker_context,
 };
 use crate::services::{terminal_setup, ConfigService};
+use crate::state::{CurrentEngineSetup, SharedEngineState};
 use serde::Serialize;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tracing::{debug, instrument, warn};
 
 const INSTALLATION_PROGRESS: &str = "installation-progress";
+const ENGINE_SETUP_UPDATE: &str = "engine-setup-update";
 const HOMEBREW_PACKAGES: [&str; 2] = ["colima", "docker"];
 
 const STATUS_POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -280,6 +285,90 @@ async fn install_pinned_releases(app_handle: AppHandle) -> Result<(), String> {
     result
 }
 
+struct NookatEngineOnThisMac {
+    app_handle: AppHandle,
+    engine: NookatEngine,
+    colima: ManagedColima,
+}
+
+impl SetupOperations for NookatEngineOnThisMac {
+    async fn read_host(&self) -> Result<ColimaHost, String> {
+        read_colima_host(&self.app_handle).await
+    }
+
+    async fn install_programs(
+        &self,
+        releases: &[ReleaseArtifact],
+        mut on_event: impl FnMut(&InstallEvent) + Send,
+    ) -> Result<(), String> {
+        install_releases(
+            &Downloader::new()?,
+            releases,
+            &self.engine.programs_prefix(),
+            |event| on_event(&event),
+        )
+        .await
+    }
+
+    async fn describe_vm(&self) -> Result<ColimaVm, String> {
+        describe_colima_vm(&self.app_handle, &self.colima).await
+    }
+
+    async fn start_vm(
+        &self,
+        vm: &ColimaVm,
+        on_line: impl FnMut(&str) + Send,
+    ) -> Result<(), String> {
+        let args = start_args_for(&self.colima, vm, &ColimaVmSettingsChanges::default())?;
+        start_colima(&self.app_handle, &self.colima, &args, on_line).await
+    }
+
+    async fn wait_for_docker(&self) -> Result<(), String> {
+        wait_for_docker_to_respond(&self.colima.docker_socket()).await
+    }
+
+    async fn choose_nookat_engine(&self) -> Result<(), String> {
+        ConfigService::update_config(|config| config.choose_engine(EngineChoice::NookatEngine))?;
+        self.app_handle
+            .state::<SharedEngineState>()
+            .forget_connection()
+            .await;
+        Ok(())
+    }
+}
+
+#[instrument(skip_all, err)]
+pub async fn start_nookat_engine_setup(
+    app_handle: &AppHandle,
+    current: &CurrentEngineSetup,
+) -> Result<EngineSetup, String> {
+    let engine = NookatEngine::in_home(&home_dir()?);
+    let operations = NookatEngineOnThisMac {
+        app_handle: app_handle.clone(),
+        engine: engine.clone(),
+        colima: ManagedColima::NookatEngine(engine.clone()),
+    };
+    let app_handle = app_handle.clone();
+
+    Ok(start_setup(
+        operations,
+        engine,
+        current.clone(),
+        move |setup: &EngineSetup| emit(&app_handle, ENGINE_SETUP_UPDATE, setup),
+    )
+    .await)
+}
+
+fn start_args_for(
+    colima: &ManagedColima,
+    vm: &ColimaVm,
+    changes: &ColimaVmSettingsChanges,
+) -> Result<Vec<String>, String> {
+    let existing_settings =
+        (vm.profile.status != ColimaProfileStatus::Missing).then_some(&vm.profile.settings);
+    colima.start_args(existing_settings, changes, &vm.host)
+}
+
 #[instrument(skip_all, err)]
 pub async fn start_colima_vm(
     app_handle: &AppHandle,
@@ -328,9 +417,7 @@ async fn start_vm_of(
             return Ok(());
         }
 
-        let existing_settings =
-            (vm.profile.status != ColimaProfileStatus::Missing).then_some(&vm.profile.settings);
-        let args = match colima.start_args(existing_settings, &changes, &vm.host) {
+        let args = match start_args_for(&colima, &vm, &changes) {
             Ok(args) => args,
             Err(e) => {
                 progress.fail("VM startup failed", &e, &e);
