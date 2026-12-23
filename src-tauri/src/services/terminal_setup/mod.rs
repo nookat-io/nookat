@@ -14,6 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tracing::instrument;
 
+#[cfg(target_os = "macos")]
 pub use docker_context::*;
 
 const PLUGINS: [&str; 2] = ["docker-compose", "docker-buildx"];
