@@ -3,7 +3,9 @@ use super::profile::{
     colima_docker_socket, colima_profile, profile_config_path, ColimaInstance, ColimaProfileConfig,
 };
 use super::start_args::colima_start_args;
-use crate::entities::{ColimaHost, ColimaProfile, ColimaVmSettings, ColimaVmSettingsChanges};
+use crate::entities::{
+    ColimaHost, ColimaProfile, ColimaVmSettings, ColimaVmSettingsChanges, EngineChoice,
+};
 use std::path::PathBuf;
 
 const LEAVE_THE_USERS_SSH_AND_DOCKER_ALONE: [&str; 2] = ["--ssh-config=false", "--activate=false"];
@@ -19,6 +21,13 @@ impl ManagedColima {
         match self {
             Self::OfTheUser { profile, .. } => profile,
             Self::NookatEngine(engine) => engine.profile(),
+        }
+    }
+
+    pub fn choice(&self) -> EngineChoice {
+        match self {
+            Self::OfTheUser { .. } => EngineChoice::DetectedEngine,
+            Self::NookatEngine(_) => EngineChoice::NookatEngine,
         }
     }
 
@@ -51,6 +60,7 @@ impl ManagedColima {
         match self {
             Self::OfTheUser { .. } => profile,
             Self::NookatEngine(_) => ColimaProfile {
+                choice: self.choice(),
                 activates_docker_context: false,
                 ..profile
             },
@@ -168,6 +178,31 @@ mod tests {
             .expect_err("must fail");
 
         assert!(error.contains(&home), "{error}");
+    }
+
+    #[test]
+    fn the_kind_of_the_colima_and_not_its_profile_name_tells_the_engine() {
+        let profile_called_nookat = ManagedColima::OfTheUser {
+            home: PathBuf::from("/Users/me/.colima"),
+            profile: "nookat".to_string(),
+        };
+        let instance = &parse_colima_list(r#"{"name":"nookat","status":"Stopped"}"#).unwrap()[0];
+
+        assert_eq!(
+            profile_called_nookat.profile_name(),
+            nookat_engine().profile_name()
+        );
+        for (colima, choice) in [
+            (nookat_engine(), EngineChoice::NookatEngine),
+            (colima_of_the_user(), EngineChoice::DetectedEngine),
+            (profile_called_nookat, EngineChoice::DetectedEngine),
+        ] {
+            assert_eq!(colima.choice(), choice, "{colima:?}");
+            for instance in [None, Some(instance)] {
+                let profile = colima.describe_profile(instance, None, &APPLE_SILICON);
+                assert_eq!(profile.choice, choice, "{colima:?}");
+            }
+        }
     }
 
     #[test]

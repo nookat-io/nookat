@@ -30,7 +30,7 @@ pub fn performance_warnings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entities::{ColimaArchitecture, ColimaVmSettings, ColimaVmType};
+    use crate::entities::{ColimaArchitecture, ColimaVmSettings, ColimaVmType, EngineChoice};
 
     const APPLE_SILICON: ColimaHost = ColimaHost {
         cpus: 12,
@@ -48,6 +48,7 @@ mod tests {
 
     fn profile(status: ColimaProfileStatus, cpus: u32, rosetta: bool) -> ColimaProfile {
         ColimaProfile {
+            choice: EngineChoice::DetectedEngine,
             name: "default".to_string(),
             status,
             settings: ColimaVmSettings {

@@ -5,6 +5,7 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Container } from '../components/containers/container-types';
 import { useEngine } from '../hooks/use-engine';
+import { EngineChoice } from '../types/config';
 import { EngineState } from '../types/engine-state';
 import { EngineStatus } from '../types/engine-status';
 import { EngineProvider } from './engine-provider';
@@ -206,6 +207,7 @@ describe('EngineProvider', () => {
     const unreachable: EngineStatus = {
       Unreachable: {
         kind: 'ColimaNotRunning',
+        choice: EngineChoice.DetectedEngine,
         profile: 'default',
         vm: 'Stopped',
       },

@@ -31,12 +31,11 @@ impl CommandProgress {
         self.log(format!("[INFO] {log}"));
     }
 
-    pub fn begin_command(&mut self, step: &str, command: &str) {
-        self.begin(step, command, &format!("Running: {command}"));
+    pub fn begin_command(&mut self, step: &str, message: &str, command: &str) {
+        self.begin(step, message, &format!("Running: {command}"));
     }
 
     pub fn output_line(&mut self, line: &str) {
-        self.progress.message = line.to_string();
         self.log(line.to_string());
     }
 
@@ -69,38 +68,45 @@ mod tests {
     const STARTING_COLIMA: &str = r#"time="..." level=info msg="starting colima""#;
     const CREATING_THE_VM: &str = r#"time="..." level=info msg="creating and starting ...""#;
 
+    const STARTING_THE_VM: &str = "Starting the virtual machine. This can take a few minutes.";
+
     fn starting_colima() -> CommandProgress {
         let mut progress = CommandProgress::new(
-            "Checking Colima status...",
+            "Checking the virtual machine...",
             "Verifying current VM status",
-            "Checking Colima status",
+            "Checking the virtual machine",
         );
-        progress.begin_command("Starting VM...", "colima start default");
+        progress.begin_command("Starting VM...", STARTING_THE_VM, "colima start default");
         progress
     }
 
     #[test]
-    fn shows_each_output_line_as_the_message_and_logs_it() {
+    fn keeps_its_message_while_the_command_prints_and_logs_every_line_unchanged() {
         let mut progress = starting_colima();
 
-        progress.output_line(STARTING_COLIMA);
-        progress.output_line(CREATING_THE_VM);
+        for line in [STARTING_COLIMA, CREATING_THE_VM] {
+            progress.output_line(line);
+            assert_eq!(progress.current().message, STARTING_THE_VM);
+        }
 
-        let current = progress.current();
-        assert_eq!(current.message, CREATING_THE_VM);
         assert_eq!(
-            current.logs[current.logs.len() - 2..],
-            [STARTING_COLIMA, CREATING_THE_VM]
+            progress.current().logs,
+            [
+                "[INFO] Checking the virtual machine",
+                "[INFO] Running: colima start default",
+                STARTING_COLIMA,
+                CREATING_THE_VM
+            ]
         );
     }
 
     #[test]
-    fn names_the_step_and_shows_and_logs_the_command_it_runs() {
+    fn names_the_step_shows_its_message_and_logs_the_command_it_runs() {
         let progress = starting_colima();
 
         let current = progress.current();
         assert_eq!(current.step, "Starting VM...");
-        assert_eq!(current.message, "colima start default");
+        assert_eq!(current.message, STARTING_THE_VM);
         assert_eq!(
             current.logs.last().unwrap(),
             "[INFO] Running: colima start default"
@@ -113,11 +119,14 @@ mod tests {
         succeeding.output_line(STARTING_COLIMA);
         assert_eq!(succeeding.current().percentage, None);
 
-        succeeding.succeed("VM startup complete", "Colima VM started successfully");
+        succeeding.succeed(
+            "VM startup complete",
+            "The virtual machine started successfully",
+        );
         assert_eq!(succeeding.current().percentage, Some(100));
         assert_eq!(
             succeeding.current().logs.last().unwrap(),
-            "[INFO] Colima VM started successfully"
+            "[INFO] The virtual machine started successfully"
         );
 
         let mut failing = starting_colima();
@@ -126,22 +135,25 @@ mod tests {
 
         failing.fail(
             "VM startup failed",
-            "Failed to start Colima",
-            "Failed to start Colima: exit status 1",
+            "The virtual machine did not start",
+            "The virtual machine did not start: exit status 1",
         );
         assert_eq!(failing.current().percentage, Some(100));
         assert_eq!(
             failing.current().logs.last().unwrap(),
-            "[ERROR] Failed to start Colima: exit status 1"
+            "[ERROR] The virtual machine did not start: exit status 1"
         );
     }
 
     #[test]
     fn starts_each_step_without_a_percentage() {
         let mut progress = starting_colima();
-        progress.succeed("VM startup complete", "Colima VM started successfully");
+        progress.succeed(
+            "VM startup complete",
+            "The virtual machine started successfully",
+        );
 
-        progress.begin_command("Starting VM...", "colima start work");
+        progress.begin_command("Starting VM...", STARTING_THE_VM, "colima start work");
 
         assert_eq!(progress.current().percentage, None);
     }

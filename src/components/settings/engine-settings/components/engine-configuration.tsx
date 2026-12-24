@@ -16,7 +16,8 @@ import { VmResources } from './vm-resources';
 import { EngineActions, EngineProgress } from './engine-actions';
 import { DockerContextNotice } from './docker-context-notice';
 import { colimaStartEffect } from './colima-start-effect';
-import { colimaName } from '../../../engine/engine-diagnosis';
+import { managedEngineName } from '../../../engine/engine-diagnosis';
+import { EngineChoice } from '../../../../types/config';
 import {
   SettingsGroup,
   SettingsRow,
@@ -26,7 +27,7 @@ import { LoadingSpinner } from '../../../ui/loading-spinner';
 import { OperatingSystem } from '../../../../types/engine-status';
 
 const MANAGED_ON_MACOS_ONLY =
-  'Installing and running Colima from Nookat is available on macOS only for now.';
+  'Nookat Engine, which Nookat installs and runs itself, is available on macOS only for now.';
 
 function enginesNookatUses(operatingSystem: OperatingSystem | null): string {
   switch (operatingSystem) {
@@ -37,6 +38,12 @@ function enginesNookatUses(operatingSystem: OperatingSystem | null): string {
     default:
       return 'Nookat connects to the engine you run yourself, through DOCKER_HOST, your Docker context or the default Docker socket.';
   }
+}
+
+function nookatEngineStatusMessage(isEngineRunning: boolean) {
+  return isEngineRunning
+    ? 'Nookat Engine is running.'
+    : 'Nookat Engine is not running. Start the engine to begin using Docker.';
 }
 
 function colimaStatusMessage(
@@ -150,7 +157,10 @@ export function EngineConfiguration({
   if (colimaVmError) {
     return (
       <div className="space-y-3">
-        <Callout tone="danger" title="Could not read the Colima profile">
+        <Callout
+          tone="danger"
+          title="Could not read the virtual machine settings"
+        >
           {colimaVmError}
         </Callout>
         <Button onClick={onRetryColimaVm} variant="outline" size="sm">
@@ -164,14 +174,22 @@ export function EngineConfiguration({
   if (!colimaVm) {
     return (
       <LoadingSpinner
-        message="Reading the Colima profile..."
+        message="Reading the virtual machine settings..."
         className="py-8"
       />
     );
   }
 
   const isStopping = stopStep === 'stopping-vm';
-  const activatesDockerContext = colimaVm.profile.activates_docker_context;
+  const { profile } = colimaVm;
+  const statusMessage =
+    profile.choice === EngineChoice.NookatEngine
+      ? nookatEngineStatusMessage(isEngineRunning)
+      : colimaStatusMessage(
+          isEngineRunning,
+          otherEngine,
+          profile.activates_docker_context
+        );
 
   return (
     <>
@@ -179,12 +197,8 @@ export function EngineConfiguration({
         <div className="space-y-3">
           <SettingsGroup>
             <SettingsRow
-              label={colimaName(colimaVm.profile.name)}
-              description={colimaStatusMessage(
-                isEngineRunning,
-                otherEngine,
-                activatesDockerContext
-              )}
+              label={managedEngineName(profile.choice, profile.name)}
+              description={statusMessage}
             >
               <EngineActions
                 isEngineRunning={isEngineRunning}

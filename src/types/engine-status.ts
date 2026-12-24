@@ -1,4 +1,5 @@
 import { ColimaProfileStatus } from '../components/settings/engine-settings/types';
+import { EngineChoice } from './config';
 import { IsoDateString } from './iso-date-string';
 
 export type EngineInfo = 'Docker';
@@ -13,7 +14,12 @@ export type EndpointFailure =
 export type EngineUnreachable =
   | { kind: 'NoDockerCli' }
   | { kind: 'NoEngine' }
-  | { kind: 'ColimaNotRunning'; profile: string; vm: ColimaProfileStatus }
+  | {
+      kind: 'ColimaNotRunning';
+      choice: EngineChoice;
+      profile: string;
+      vm: ColimaProfileStatus;
+    }
   | {
       kind: 'Endpoint' | 'UnchosenEndpoint';
       engine: string;

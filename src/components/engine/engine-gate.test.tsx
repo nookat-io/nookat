@@ -10,6 +10,7 @@ import {
   ENGINE_PROGRAMS_PLAN,
   engineSetup,
 } from '../../tests/engine-setup';
+import { EngineChoice } from '../../types/config';
 import { EngineState } from '../../types/engine-state';
 import { EngineStatus, EngineTimeline } from '../../types/engine-status';
 import { Header } from '../layout/header';
@@ -23,7 +24,21 @@ const NEVER_REACHED: EngineTimeline = {
 };
 
 const COLIMA_STOPPED: EngineStatus = {
-  Unreachable: { kind: 'ColimaNotRunning', profile: 'default', vm: 'Stopped' },
+  Unreachable: {
+    kind: 'ColimaNotRunning',
+    choice: EngineChoice.DetectedEngine,
+    profile: 'default',
+    vm: 'Stopped',
+  },
+};
+
+const NOOKAT_ENGINE_STOPPED: EngineStatus = {
+  Unreachable: {
+    kind: 'ColimaNotRunning',
+    choice: EngineChoice.NookatEngine,
+    profile: 'nookat',
+    vm: 'Stopped',
+  },
 };
 
 const COLIMA_DOES_NOT_ANSWER: EngineStatus = {
@@ -198,13 +213,7 @@ describe('EngineGate', () => {
   it('starts a stopped Colima from the screen and shows its progress', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const user = userEvent.setup();
-    const sent = mockBackend({
-      Unreachable: {
-        kind: 'ColimaNotRunning',
-        profile: 'default',
-        vm: 'Stopped',
-      },
-    });
+    const sent = mockBackend(COLIMA_STOPPED);
 
     renderApp();
 
@@ -226,6 +235,33 @@ describe('EngineGate', () => {
     expect(sent.map(({ cmd }) => cmd)).toContain('start_colima_vm_command');
     expect(await screen.findByText('Booting the VM')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Starting...' })).toBeDisabled();
+  });
+
+  it('starts a stopped Nookat Engine from the screen without naming Colima', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const user = userEvent.setup();
+    const sent = mockBackend(NOOKAT_ENGINE_STOPPED);
+
+    const { container } = renderApp();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Nookat Engine is stopped' })
+    ).toBeInTheDocument();
+    expect(engineStatusRegion()).toHaveAccessibleName(
+      /Start Nookat Engine to see your containers\./
+    );
+    expect(container).not.toHaveTextContent(/colima/i);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Start Nookat Engine' })
+    );
+
+    expect(sent.map(({ cmd }) => cmd)).toContain('start_colima_vm_command');
+    expect(
+      await screen.findByText('Preparing the virtual machine')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Starting...' })).toBeDisabled();
+    expect(container).not.toHaveTextContent(/colima/i);
   });
 
   it('keeps showing the start of Colima while its virtual machine runs and Docker does not answer yet', async () => {

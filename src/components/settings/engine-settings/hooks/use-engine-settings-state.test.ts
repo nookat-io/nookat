@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EngineChoice } from '../../../../types/config';
 import type { EngineStatus } from '../../../../types/engine-status';
 import {
   ColimaEngineStopProgressType,
@@ -36,6 +37,7 @@ afterEach(() => {
 
 const stoppedProfile = (cpus = 8): ColimaVm => ({
   profile: {
+    choice: EngineChoice.DetectedEngine,
     name: 'default',
     status: 'Stopped',
     settings: {
@@ -407,7 +409,7 @@ describe('useEngineSettingsState', () => {
     const { state, actions } = renderEngineSettings();
     await waitFor(() => expect(state().dockerInfo).not.toBeNull());
     const stoppingVm: ColimaEngineStopProgressType = {
-      step: 'Stopping Colima VM...',
+      step: 'Stopping the virtual machine...',
       message: 'Shutting down the virtual machine',
       percentage: 50,
       logs: ['[INFO] colima stop'],
@@ -532,6 +534,28 @@ describe('useEngineSettingsState', () => {
     });
   });
 
+  it('begins a start and a stop with texts that fit both engines', async () => {
+    mockBackend();
+    const { state, actions } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+
+    await act(() => actions().handleStartEngine());
+    expect(state().installationProgress).toEqual({
+      step: 'Starting Engine...',
+      message: 'Preparing the virtual machine',
+      percentage: null,
+      logs: ['[INFO] Starting the engine...'],
+    });
+
+    await act(() => actions().handleStopEngine());
+    expect(state().stopProgress).toEqual({
+      step: 'Stopping Engine...',
+      message: 'Stopping the virtual machine',
+      percentage: 0,
+      logs: ['[INFO] Stopping the engine...'],
+    });
+  });
+
   it('starts the engine with only the settings the user changed', async () => {
     const backend = mockBackend();
     const { state, actions } = renderEngineSettings();
@@ -603,7 +627,10 @@ describe('useEngineSettingsState', () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
 
     expect(state().installationStep).toBe('complete');
-    expect(state().installationProgress.percentage).toBe(100);
+    expect(state().installationProgress).toMatchObject({
+      message: 'The engine is ready to use',
+      percentage: 100,
+    });
     expect(engineLoads(backend)).toEqual({
       dockerInfo: loadsWhileValidating.dockerInfo + 1,
       colimaVm: loadsWhileValidating.colimaVm + 1,
@@ -636,11 +663,17 @@ describe('useEngineSettingsState', () => {
       actions().handleRestartEngine();
     });
     await act(flushPromises);
+    expect(state().installationProgress).toEqual({
+      step: 'Restarting Engine...',
+      message: 'Stopping the virtual machine to start it again',
+      percentage: null,
+      logs: ['[INFO] Restarting the engine...'],
+    });
     const stopping: ColimaEngineStopProgressType = {
       step: 'Stopping VM...',
-      message: 'Stopping Colima virtual machine',
+      message: 'Stopping the virtual machine',
       percentage: 40,
-      logs: ['[INFO] Stopping Colima VM'],
+      logs: ['[INFO] Stopping the virtual machine'],
     };
     await act(() => emit('vm-stop-progress', stopping));
 
@@ -653,7 +686,7 @@ describe('useEngineSettingsState', () => {
 
     const starting: InstallationProgress = {
       step: 'Starting VM...',
-      message: 'colima start default',
+      message: 'Starting the virtual machine. This can take a few minutes.',
       percentage: null,
       logs: ['Running: colima start default'],
     };
@@ -661,7 +694,10 @@ describe('useEngineSettingsState', () => {
 
     expect(state().installationProgress).toEqual({
       ...starting,
-      logs: ['[INFO] Stopping Colima VM', 'Running: colima start default'],
+      logs: [
+        '[INFO] Stopping the virtual machine',
+        'Running: colima start default',
+      ],
     });
     expect(state().stopStep).toBe('idle');
   });

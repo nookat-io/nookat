@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { EngineChoice } from '../../../../types/config';
 import { VmResources } from './vm-resources';
 import {
   ColimaPerformanceWarning,
@@ -15,6 +16,7 @@ function colimaVm(
 ): ColimaVm {
   return {
     profile: {
+      choice: EngineChoice.DetectedEngine,
       name: 'default',
       status,
       settings: {
@@ -109,6 +111,77 @@ describe('VmResources', () => {
       screen.getByRole('combobox', { name: 'Architecture' })
     ).toHaveAccessibleDescription('Fixed once the profile exists');
   });
+
+  const vmNamedNookat = (
+    choice: EngineChoice,
+    status: ColimaProfileStatus
+  ): ColimaVm => {
+    const vm = colimaVm(status);
+    return { ...vm, profile: { ...vm.profile, choice, name: 'nookat' } };
+  };
+
+  it.each([
+    [
+      'Running',
+      'Nookat Engine is running. Changes apply when the engine restarts.',
+      'Set when the virtual machine was created',
+    ],
+    [
+      'Missing',
+      'Nookat Engine has no virtual machine yet. Start the engine to create it with these resources.',
+      'Fixed once the virtual machine exists',
+    ],
+    [
+      'Stopped',
+      'Nookat Engine is stopped. Changes apply when the engine starts.',
+      'Set when the virtual machine was created',
+    ],
+  ] as const)(
+    'describes the virtual machine of Nookat Engine without naming Colima (%s)',
+    (status, description, architecture) => {
+      renderResources({
+        vm: vmNamedNookat(EngineChoice.NookatEngine, status),
+        isEngineRunning: status === 'Running',
+      });
+
+      expect(screen.getByText(description)).toBeInTheDocument();
+      expect(
+        screen.getByRole('combobox', { name: 'Architecture' })
+      ).toHaveAccessibleDescription(architecture);
+      expect(document.body).not.toHaveTextContent(/colima/i);
+    }
+  );
+
+  it.each([
+    [
+      'Running',
+      'Colima profile "nookat" is running. Changes apply when the engine restarts.',
+      'Set when the profile was created',
+    ],
+    [
+      'Missing',
+      'Colima profile "nookat" does not exist yet. Start the engine to create it with these resources.',
+      'Fixed once the profile exists',
+    ],
+    [
+      'Stopped',
+      'Colima profile "nookat" is stopped. Changes apply when the engine starts.',
+      'Set when the profile was created',
+    ],
+  ] as const)(
+    'describes a Colima profile of the user that is called nookat as Colima (%s)',
+    (status, description, architecture) => {
+      renderResources({
+        vm: vmNamedNookat(EngineChoice.DetectedEngine, status),
+        isEngineRunning: status === 'Running',
+      });
+
+      expect(screen.getByText(description)).toBeInTheDocument();
+      expect(
+        screen.getByRole('combobox', { name: 'Architecture' })
+      ).toHaveAccessibleDescription(architecture);
+    }
+  );
 
   it('shows the values the user changed on top of the profile', () => {
     renderResources({ changes: { cpus: 6, mount_inotify: true } });

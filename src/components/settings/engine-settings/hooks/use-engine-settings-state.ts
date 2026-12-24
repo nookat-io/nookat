@@ -305,7 +305,7 @@ export function useEngineSettingsState(): [
       setInstallationProgress(prev => ({
         ...prev,
         step: 'Engine Ready!',
-        message: 'Colima engine is ready to use',
+        message: 'The engine is ready to use',
         percentage: 100,
         logs: [
           ...prev.logs,
@@ -403,9 +403,9 @@ export function useEngineSettingsState(): [
     setError(null);
     setInstallationProgress({
       step: 'Starting Engine...',
-      message: 'Initializing Colima virtual machine',
+      message: 'Preparing the virtual machine',
       percentage: null,
-      logs: ['[INFO] Starting Colima engine...'],
+      logs: ['[INFO] Starting the engine...'],
     });
 
     try {
@@ -422,9 +422,9 @@ export function useEngineSettingsState(): [
     setError(null);
     setStopProgress({
       step: 'Stopping Engine...',
-      message: 'Stopping Colima virtual machine',
+      message: 'Stopping the virtual machine',
       percentage: 0,
-      logs: ['[INFO] Stopping Colima engine...'],
+      logs: ['[INFO] Stopping the engine...'],
     });
 
     try {
@@ -443,9 +443,9 @@ export function useEngineSettingsState(): [
     setError(null);
     setInstallationProgress({
       step: 'Restarting Engine...',
-      message: 'Stopping the Colima virtual machine to start it again',
+      message: 'Stopping the virtual machine to start it again',
       percentage: null,
-      logs: ['[INFO] Restarting Colima engine...'],
+      logs: ['[INFO] Restarting the engine...'],
     });
 
     try {
