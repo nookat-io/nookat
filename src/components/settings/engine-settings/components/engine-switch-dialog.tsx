@@ -15,6 +15,7 @@ interface EngineSwitchDialogProps {
   isDisabled: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  onCloseAutoFocus: (event: Event) => void;
 }
 
 function WhatStays({ from, to }: { from: string; to: string }) {
@@ -96,6 +97,7 @@ export function EngineSwitchDialog({
   isDisabled,
   onConfirm,
   onCancel,
+  onCloseAutoFocus,
 }: EngineSwitchDialogProps) {
   const targetName = isToNookatEngine
     ? NOOKAT_ENGINE_NAME
@@ -121,6 +123,7 @@ export function EngineSwitchDialog({
         confirmDisabled={!open || isDisabled}
         onConfirm={onConfirm}
         onCancel={onCancel}
+        onCloseAutoFocus={onCloseAutoFocus}
       />
     </Dialog>
   );

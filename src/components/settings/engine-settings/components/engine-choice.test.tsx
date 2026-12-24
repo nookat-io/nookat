@@ -214,6 +214,27 @@ describe('EngineChoiceSection', () => {
     }
   );
 
+  type User = ReturnType<typeof userEvent.setup>;
+
+  it.each([
+    ['Cancel', (user: User) => user.click(button('Cancel'))],
+    ['Escape', (user: User) => user.keyboard('{Escape}')],
+  ])(
+    'returns the focus to the engine in use after %s',
+    async (_, closeDialog) => {
+      const { user } = renderChoice(usingDetectedEngine());
+      const inUse = await option('OrbStack');
+      await user.click(await option('Nookat Engine'));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      await closeDialog(user);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(inUse).toHaveFocus());
+      expect(inUse).toBeChecked();
+    }
+  );
+
   it('opens the dialog only after a click when the detected engine went away and came back', async () => {
     const answers = { current: usingNookatEngine() };
     const { user } = renderChoice(answers.current, {

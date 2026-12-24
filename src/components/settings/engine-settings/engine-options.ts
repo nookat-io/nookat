@@ -86,15 +86,16 @@ export function visibleSections({
 
   const showsRequestedSetup =
     setupGoesOn && !(usesNookatEngine && diagnosis === 'running');
-  const setupIsTheOnlyWay =
-    diagnosis === 'setup' ||
-    (colimaIsMissing && !usesOtherEngine && !optionsAreLoading);
-  const setup =
-    showsRequestedSetup || (setupIsTheOnlyWay && !setupNeedsAConfirmedSwitch);
+  const hasNothingToConfigure = colimaIsMissing && !usesOtherEngine;
+  const setupIsTheOnlyWay = diagnosis === 'setup' || hasNothingToConfigure;
+  const setupWaitsForTheOptions = setupIsTheOnlyWay && optionsAreLoading;
+  const offersSetup =
+    setupIsTheOnlyWay && !optionsAreLoading && !setupNeedsAConfirmedSwitch;
+  const setup = showsRequestedSetup || offersSetup;
 
   return {
     choice: colimaIsSupported && (options === undefined || hasAChoice),
     setup,
-    configuration: !setup && !(colimaIsMissing && !usesOtherEngine),
+    configuration: !setup && !setupWaitsForTheOptions && !hasNothingToConfigure,
   };
 }

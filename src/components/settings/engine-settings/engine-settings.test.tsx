@@ -1120,6 +1120,66 @@ describe('EngineSettings with a choice of the engine', () => {
     expect(backend.count('get_colima_vm')).toBe(0);
   });
 
+  describe('with an interrupted setup and a stopped OrbStack', () => {
+    const SETUP_IS_ON_OFFER: EngineStatus = {
+      Unreachable: {
+        kind: 'UnchosenEndpoint',
+        engine: 'OrbStack',
+        endpoint: ORBSTACK_ENGINE.endpoint,
+        failure: { kind: 'NothingThere' },
+      },
+    };
+    const offeredSetup = () =>
+      screen.queryByRole('button', { name: 'Set up Nookat Engine' });
+
+    it.each([
+      ['without Colima', false],
+      ['with Colima', true],
+    ])(
+      'offers no setup before and after the options are read %s',
+      async (_, colimaInstalled) => {
+        const answer = later<unknown>();
+        const { backend } = openSettingsOn(
+          EngineChoice.DetectedEngine,
+          {
+            engineOptions: () => answer.promise,
+            isColimaInstalled: () => colimaInstalled,
+          },
+          SETUP_IS_ON_OFFER
+        );
+        await waitFor(() =>
+          expect(backend.count('check_colima_availability')).toBe(1)
+        );
+        await settle();
+        expect(
+          screen.getByText('Checking the engines on this Mac...')
+        ).toBeInTheDocument();
+        expect(offeredSetup()).not.toBeInTheDocument();
+        expect(screen.queryByText('VM resources')).not.toBeInTheDocument();
+
+        await act(async () => answer.answer(usingDetectedEngine('NotSetUp')));
+
+        expect(await option('OrbStack')).toBeChecked();
+        expect(offeredSetup()).not.toBeInTheDocument();
+      }
+    );
+
+    it.each([
+      ['are not available', () => null],
+      ['offer no choice', () => ({ ...usingDetectedEngine(), choice: null })],
+      ['cannot be read', () => Promise.reject('no home directory')],
+    ])('offers the setup when the options %s', async (_, engineOptions) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      openSettingsOn(
+        EngineChoice.DetectedEngine,
+        { engineOptions },
+        SETUP_IS_ON_OFFER
+      );
+
+      await waitFor(() => expect(offeredSetup()).toBeEnabled());
+    });
+  });
+
   it('disables both options while the engine restarts', async () => {
     openSettingsOn(EngineChoice.NookatEngine);
 

@@ -1,5 +1,6 @@
-import { ReactNode, useId, useState } from 'react';
+import { ReactNode, Ref, useId, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { useReturnFocus } from '../../../../hooks/use-return-focus';
 import { EngineChoice } from '../../../../types/config';
 import {
   DetectedEngineState,
@@ -79,6 +80,8 @@ function Options({
   onSwitchedToDetectedEngine,
 }: EngineChoiceSectionProps & { options: EngineOptions }) {
   const [isConfirming, setIsConfirming] = useState(false);
+  const [engineInUseRef, returnFocusToEngineInUse] =
+    useReturnFocus<HTMLButtonElement>();
   const { operation, failure, switchToDetectedEngine, stopUnusedEngine } =
     control;
   const {
@@ -118,6 +121,7 @@ function Options({
           name={NOOKAT_ENGINE_NAME}
           description="Docker in a small Linux virtual machine that only Nookat manages."
           state={usesNookatEngine ? null : nookatEngine.state}
+          radioRef={usesNookatEngine ? engineInUseRef : undefined}
         />
         {detectedEngine ? (
           <Option
@@ -132,6 +136,7 @@ function Options({
               </>
             }
             state={usesNookatEngine ? detectedEngine.state : null}
+            radioRef={usesNookatEngine ? undefined : engineInUseRef}
           />
         ) : (
           <Option
@@ -167,6 +172,7 @@ function Options({
           isDisabled={isDisabled}
           onConfirm={() => switchEngine(detectedEngine.name)}
           onCancel={() => setIsConfirming(false)}
+          onCloseAutoFocus={returnFocusToEngineInUse}
         />
       )}
     </>
@@ -179,12 +185,14 @@ function Option({
   description,
   state,
   isDisabled = false,
+  radioRef,
 }: {
   value: EngineChoice;
   name: string;
   description: ReactNode;
   state: EngineState | null;
   isDisabled?: boolean;
+  radioRef?: Ref<HTMLButtonElement>;
 }) {
   const id = useId();
   const stateId = `${id}-state`;
@@ -193,6 +201,7 @@ function Option({
   return (
     <div className="flex items-start gap-3 px-4 py-3">
       <RadioGroupItem
+        ref={radioRef}
         id={id}
         value={value}
         disabled={isDisabled}
