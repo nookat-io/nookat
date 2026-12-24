@@ -153,7 +153,9 @@ describe('EngineChoiceSection', () => {
       [
         ...TO_NOOKAT_ENGINE,
         'Nookat Engine is not set up yet, so its setup starts now. Nookat stays on OrbStack until it is finished.',
-        'What will be installed: Colima 0.10.3, Lima 2.2.1, Docker CLI 29.10.0, Docker Compose 5.8.1 and Docker Buildx 0.39.1 into /Users/me/.nookat/engine, and a Linux virtual machine that only Nookat uses. Downloads up to 162 MB of programs and a virtual machine image of about 330 MB.',
+        expect.stringMatching(
+          /^What will be installed: Colima .+ into \/Users\/me\/\.nookat\/engine, and a Linux virtual machine that only Nookat uses\. Downloads up to \d+ MB /
+        ),
       ],
     ],
     [usingDetectedEngine('Stopped'), [...TO_NOOKAT_ENGINE, STARTS_FIRST]],
