@@ -79,6 +79,14 @@ describe('EngineLicenses', () => {
     }
   );
 
+  it('opens nothing when the name of a program is clicked', async () => {
+    const { calls } = renderLicenses();
+
+    await userEvent.click(await screen.findByText('Colima 0.10.3'));
+
+    expect(calls).toEqual(['get_engine_licenses']);
+  });
+
   it('says why a license could not be opened', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     renderLicenses({ open: () => Promise.reject('No browser found') });

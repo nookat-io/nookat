@@ -4,7 +4,6 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { toast } from 'sonner';
 import { errorMessage } from '../../../../utils/error-message';
 import { Button } from '../../../ui/button';
-import { settingDescriptionId } from '../../setting-description-id';
 import {
   SettingsGroup,
   SettingsRow,
@@ -22,20 +21,18 @@ async function openLicense(url: string) {
 }
 
 function LicenseRow({ name, version, license, url }: EngineLicense) {
-  const buttonId = useId();
+  const licenseId = useId();
 
   return (
     <SettingsRow
       label={`${name} ${version}`}
-      description={license}
-      controlId={buttonId}
+      description={<span id={licenseId}>{license}</span>}
     >
       <Button
-        id={buttonId}
         variant="outline"
         size="sm"
         aria-label={`View license of ${name}`}
-        aria-describedby={settingDescriptionId(buttonId)}
+        aria-describedby={licenseId}
         onClick={() => openLicense(url)}
       >
         View license

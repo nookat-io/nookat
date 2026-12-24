@@ -80,14 +80,23 @@ mod tests {
 
     #[test]
     fn every_license_is_named_and_links_to_the_official_repository_at_its_version() {
-        for program in program_licenses() {
-            assert!(!program.license.is_empty(), "{}", program.name);
-            assert!(
-                program.url.starts_with("https://github.com/"),
-                "{}",
-                program.url
+        let official_repositories = [
+            ("Colima", "https://github.com/abiosoft/colima"),
+            ("Lima", "https://github.com/lima-vm/lima"),
+            ("Docker CLI", "https://github.com/docker/cli"),
+            ("Docker Compose", "https://github.com/docker/compose"),
+            ("Docker Buildx", "https://github.com/docker/buildx"),
+        ];
+        let programs = program_licenses();
+        assert_eq!(programs.len(), official_repositories.len());
+
+        for (program, (name, repository)) in programs.iter().zip(official_repositories) {
+            assert_eq!(program.name, name);
+            assert!(!program.license.is_empty(), "{name}");
+            assert_eq!(
+                program.url,
+                format!("{repository}/blob/v{}/LICENSE", program.version)
             );
-            assert!(program.url.contains(&program.version), "{}", program.url);
         }
     }
 
