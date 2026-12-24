@@ -18,6 +18,7 @@ pub enum EngineChoice {
 pub struct EngineSettings {
     pub choice: Option<EngineChoice>,
     pub docker_context_before_nookat: Option<String>,
+    pub setup_unfinished: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -34,6 +35,7 @@ pub struct AppConfigV3 {
 impl AppConfigV3 {
     pub fn choose_engine(&mut self, choice: EngineChoice) {
         self.engine.choice = Some(choice);
+        self.engine.setup_unfinished = false;
     }
 
     #[cfg(any(target_os = "macos", test))]
@@ -143,6 +145,18 @@ mod tests {
     }
 
     #[test]
+    fn test_choosing_an_engine_ends_an_unfinished_setup_and_a_detected_engine_does_not() {
+        let mut config = AppConfigV3::default();
+        config.engine.setup_unfinished = true;
+
+        config.choose_engine_if_undecided(EngineChoice::DetectedEngine);
+        assert!(config.engine.setup_unfinished);
+
+        config.choose_engine(EngineChoice::NookatEngine);
+        assert!(!config.engine.setup_unfinished);
+    }
+
+    #[test]
     fn test_choosing_an_engine_changes_only_the_engine_choice() {
         let before = AppConfigV3::from(v2_with_every_value_changed());
         let mut after = before.clone();
@@ -196,6 +210,7 @@ mod tests {
             engine: EngineSettings {
                 choice: Some(EngineChoice::DetectedEngine),
                 docker_context_before_nookat: Some("orbstack".to_string()),
+                setup_unfinished: true,
             },
             ..AppConfigV3::default()
         };

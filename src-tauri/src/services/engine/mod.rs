@@ -99,11 +99,21 @@ pub async fn create_engine(app: &AppHandle) -> Result<Engine, String> {
     };
 
     if engine.is_running() {
-        if let Some(setup) = app.try_state::<CurrentEngineSetup>() {
-            setup.forget_failure();
-        }
+        forget_unfinished_setup(app);
     }
     Ok(engine)
+}
+
+fn forget_unfinished_setup(app: &AppHandle) {
+    let Some(setup) = app.try_state::<CurrentEngineSetup>() else {
+        return;
+    };
+    setup.forget_failure();
+    if setup.current().is_none() && is_setup_remembered() {
+        if let Err(e) = remember_setup(false) {
+            warn!("Failed to forget the unfinished setup of Nookat Engine: {e}");
+        }
+    }
 }
 
 async fn connect_to_the_nookat_engine(app: &AppHandle, endpoint: String) -> Result<Engine, String> {
@@ -208,42 +218,29 @@ async fn detect_engine(
     }
 
     let choice = stored_choice.or(new_choice);
-    let installed_colima = match choice {
-        Some(_) => installed_managed_colima(app).await.ok().flatten(),
-        None => None,
-    };
-    let only_nookat_programs = are_nookat_engine_programs_installed() && !has_colima_profile;
-    let reason = if offers_the_setup(
-        choice,
-        is_setup_unfinished(app),
-        only_nookat_programs,
-        installed_colima.as_ref(),
-    ) {
+    let reason = if offers_the_setup(choice, is_setup_unfinished(app)) {
         reason_before_a_choice(search.docker_cli, search.failures)
     } else {
-        let stopped_colima =
-            installed_colima.filter(|colima| colima.vm != ColimaProfileStatus::Running);
+        let stopped_colima = installed_managed_colima(app)
+            .await
+            .ok()
+            .flatten()
+            .filter(|colima| colima.vm != ColimaProfileStatus::Running);
         unreachable_reason(search.docker_cli, search.failures, stopped_colima)
     };
     debug!("The engine is unreachable: {:?}", reason);
     Engine::unreachable(reason)
 }
 
-fn is_setup_unfinished(app: &AppHandle) -> bool {
-    app.try_state::<CurrentEngineSetup>()
-        .is_some_and(|setup| setup.current().is_some())
+fn offers_the_setup(choice: Option<EngineChoice>, setup_is_unfinished: bool) -> bool {
+    choice.is_none() || setup_is_unfinished
 }
 
-fn offers_the_setup(
-    choice: Option<EngineChoice>,
-    setup_is_unfinished: bool,
-    only_nookat_programs: bool,
-    installed_colima: Option<&InstalledColima>,
-) -> bool {
-    let user_has_a_vm =
-        installed_colima.is_some_and(|colima| colima.vm != ColimaProfileStatus::Missing);
-    let setup_left_only_programs = only_nookat_programs && !user_has_a_vm;
-    choice.is_none() || setup_is_unfinished || setup_left_only_programs
+fn is_setup_unfinished(app: &AppHandle) -> bool {
+    let began_in_this_session = app
+        .try_state::<CurrentEngineSetup>()
+        .is_some_and(|setup| setup.current().is_some());
+    began_in_this_session || is_setup_remembered()
 }
 
 fn reason_before_a_choice(
@@ -626,84 +623,13 @@ mod tests {
         );
     }
 
-    fn installed_colima(vm: ColimaProfileStatus) -> Option<InstalledColima> {
-        stopped_colima().map(|colima| InstalledColima { vm, ..colima })
-    }
-
-    fn offers_the_setup_to_a_detected_engine(
-        setup_is_unfinished: bool,
-        only_nookat_programs: bool,
-        installed: Option<InstalledColima>,
-    ) -> bool {
-        offers_the_setup(
-            Some(EngineChoice::DetectedEngine),
-            setup_is_unfinished,
-            only_nookat_programs,
-            installed.as_ref(),
-        )
-    }
-
     #[test]
-    fn without_a_choice_the_setup_is_on_offer() {
-        assert!(offers_the_setup(None, false, false, None));
-    }
+    fn the_setup_is_on_offer_until_a_choice_and_while_one_is_unfinished() {
+        let detected = Some(EngineChoice::DetectedEngine);
 
-    #[test]
-    fn an_unfinished_setup_stays_on_offer_next_to_any_colima_of_the_user() {
-        for only_nookat_programs in [true, false] {
-            for installed in [
-                None,
-                installed_colima(ColimaProfileStatus::Missing),
-                installed_colima(ColimaProfileStatus::Stopped),
-            ] {
-                assert!(offers_the_setup_to_a_detected_engine(
-                    true,
-                    only_nookat_programs,
-                    installed
-                ));
-            }
-        }
-    }
-
-    #[test]
-    fn programs_left_by_a_setup_before_a_restart_keep_it_on_offer() {
-        for installed in [None, installed_colima(ColimaProfileStatus::Missing)] {
-            assert!(offers_the_setup_to_a_detected_engine(
-                false, true, installed
-            ));
-        }
-    }
-
-    #[test]
-    fn a_colima_of_the_user_is_followed_when_no_setup_is_unfinished() {
-        for vm in [
-            ColimaProfileStatus::Missing,
-            ColimaProfileStatus::Stopped,
-            ColimaProfileStatus::Broken,
-            ColimaProfileStatus::Running,
-        ] {
-            assert!(!offers_the_setup_to_a_detected_engine(
-                false,
-                false,
-                installed_colima(vm)
-            ));
-        }
-        assert!(!offers_the_setup_to_a_detected_engine(false, false, None));
-    }
-
-    #[test]
-    fn a_vm_in_a_folder_nookat_does_not_know_still_counts_as_a_colima_of_the_user() {
-        for vm in [
-            ColimaProfileStatus::Stopped,
-            ColimaProfileStatus::Broken,
-            ColimaProfileStatus::Running,
-        ] {
-            assert!(!offers_the_setup_to_a_detected_engine(
-                false,
-                true,
-                installed_colima(vm)
-            ));
-        }
+        assert!(offers_the_setup(None, false));
+        assert!(offers_the_setup(detected, true));
+        assert!(!offers_the_setup(detected, false));
     }
 
     #[test]

@@ -20,7 +20,11 @@ function savedConfig(): AppConfig {
       auto_update_settings: false,
     },
     sidebar_collapsed: false,
-    engine: { choice: null, docker_context_before_nookat: null },
+    engine: {
+      choice: null,
+      docker_context_before_nookat: null,
+      setup_unfinished: false,
+    },
   };
 }
 
@@ -215,6 +219,7 @@ describe('ConfigService', () => {
       engine: {
         choice: EngineChoice.NookatEngine,
         docker_context_before_nookat: null,
+        setup_unfinished: false,
       },
     });
     expect(service.getConfig()?.engine.choice).toBe(EngineChoice.NookatEngine);

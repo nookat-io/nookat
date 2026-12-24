@@ -32,7 +32,11 @@ function configWithAutomaticChecks(checkForUpdates: boolean): AppConfig {
       last_update_check: MORE_THAN_A_DAY_AGO,
     },
     sidebar_collapsed: false,
-    engine: { choice: null, docker_context_before_nookat: null },
+    engine: {
+      choice: null,
+      docker_context_before_nookat: null,
+      setup_unfinished: false,
+    },
   };
 }
 

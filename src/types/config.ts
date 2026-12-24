@@ -32,6 +32,7 @@ export enum EngineChoice {
 export interface EngineSettings {
   choice: EngineChoice | null;
   docker_context_before_nookat: string | null;
+  setup_unfinished: boolean;
 }
 
 export interface AppConfig {

@@ -23,8 +23,12 @@ pub fn user_has_colima_profile() -> bool {
     false
 }
 
-pub fn are_nookat_engine_programs_installed() -> bool {
+pub fn is_setup_remembered() -> bool {
     false
+}
+
+pub fn remember_setup(_unfinished: bool) -> Result<(), String> {
+    colima_unmanaged()
 }
 
 pub fn nookat_engine_endpoint() -> Option<String> {
