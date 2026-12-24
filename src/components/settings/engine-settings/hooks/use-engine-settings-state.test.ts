@@ -480,6 +480,58 @@ describe('useEngineSettingsState', () => {
     expect(state().colimaVm).toBeNull();
   });
 
+  describe('after a switch of the engine', () => {
+    it.each<[string, () => Promise<boolean>]>([
+      ['has no Colima', async () => false],
+      ['cannot check Colima', () => Promise.reject('which: exit status 1')],
+    ])(
+      'reads no machine when the other engine %s, and drops what belonged to the old one',
+      async (_, availableAfterTheSwitch) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const backend = mockBackend({
+          colimaAvailable: inOrder(async () => true, availableAfterTheSwitch),
+          startEngine: () => Promise.reject('colima start: exit status 1'),
+        });
+        const { state, actions } = renderEngineSettings();
+        await waitFor(() => expect(state().colimaVm).not.toBeNull());
+        act(() => actions().changeSetting('cpus', 4));
+        await act(() => actions().handleStartEngine());
+        expect(state().error).toBe('colima start: exit status 1');
+
+        await act(() => actions().readColimaAgain());
+
+        expect(state()).toMatchObject({
+          colimaAvailable: false,
+          colimaVm: null,
+          colimaVmError: null,
+          changes: {},
+          error: null,
+          installationStep: 'idle',
+          installationProgress: { step: '', logs: [] },
+        });
+        expect(backend.count('get_colima_vm')).toBe(1);
+        expect(backend.count('get_connected_engine')).toBe(2);
+      }
+    );
+
+    it('ignores a late answer about the machine of the old engine', async () => {
+      const late = later<ColimaVm>();
+      const backend = mockBackend({
+        colimaVm: inOrder(
+          () => late.promise,
+          async () => stoppedProfile(4)
+        ),
+      });
+      const { state, actions } = renderEngineSettings();
+      await waitFor(() => expect(backend.count('get_colima_vm')).toBe(1));
+
+      await act(() => actions().readColimaAgain());
+      await act(async () => late.answer(runningProfile(8)));
+
+      expect(state().colimaVm).toEqual(stoppedProfile(4));
+    });
+  });
+
   it('starts the engine with only the settings the user changed', async () => {
     const backend = mockBackend();
     const { state, actions } = renderEngineSettings();

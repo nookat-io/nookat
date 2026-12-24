@@ -44,7 +44,7 @@ Built with <strong>Tauri</strong>, <strong>React</strong>, and <strong>TypeScrip
 - **🖼️ Images**: Pull images with live progress, remove images and tags, and prune unused ones
 - **🌐 Networks**: Create and remove networks
 - **💾 Volumes**: Browse volumes with their sizes, and remove or prune them
-- **🔧 Nookat Engine (macOS only)**: Set up a container engine with one button on a Mac without one, and start, stop or restart it. It runs Docker in a small Linux virtual machine built on [Colima](https://github.com/abiosoft/colima), and does not change other engines or Docker settings
+- **🔧 Nookat Engine (macOS only)**: Set up a container engine with one button on a Mac without one, and start, stop or restart it. It runs Docker in a small Linux virtual machine built on [Colima](https://github.com/abiosoft/colima), and does not change other engines or Docker settings. Switch between it and another engine, such as OrbStack, Docker Desktop or your own Colima, in **Settings > Engine**
 - **🎨 Themes**: Light, dark or system theme from the toggle in the header
 - **⚙️ Settings**: Start on system boot, close to tray, and update checks
 - **🆓 Completely Free**: No premium features, no subscriptions
@@ -161,6 +161,8 @@ CI runs these, so run them before you open a pull request:
   Until that is decided, an engine that answers, or a Colima profile of your own, makes Nookat stay with the engine it detects.
   With neither, the engine screen offers to set up Nookat Engine, and Nookat keeps looking, so an engine you start later is connected by itself.
   The detection never tries the socket of Nookat Engine itself; Nookat connects to it only after its setup has finished.
+  **Settings > Engine** changes the remembered engine, and that choice decides which one Nookat shows when both run.
+  A switch copies no images, containers or volumes from one engine to the other.
 
 ## Contributing
 

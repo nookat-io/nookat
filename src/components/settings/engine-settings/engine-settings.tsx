@@ -3,11 +3,13 @@ import { useEngineStatus } from '../../../hooks/use-engine-status';
 import { useEngineState } from '../../../hooks/use-engine-state';
 import { Layers, RefreshCw } from 'lucide-react';
 import { Button } from '../../ui/button';
-import { useEngineSettingsState } from './hooks';
+import { useEngineOptions, useEngineSettingsState } from './hooks';
 import { CollapsibleSection } from './collapsible-section';
+import { isSetupGoingOn, visibleSections } from './engine-options';
 import { EngineStatusSection } from './engine-status-section';
 import {
   EngineActions,
+  EngineChoiceSection,
   EngineConfiguration,
   EngineHeader,
   EngineProgress,
@@ -25,6 +27,7 @@ import {
 } from '../../engine/engine-diagnosis';
 import { NookatEngineSetup } from '../../engine/nookat-engine-setup';
 import { useEngineSetup } from '../../engine/use-engine-setup';
+import { EngineChoice } from '../../../types/config';
 import { TerminalSettings } from '../terminal-settings';
 
 const ENGINE_STATUS_TONES: Record<EngineTone, StatusTone> = {
@@ -80,6 +83,15 @@ function Endpoint({ address }: { address: string }) {
       ))}
     </code>
   );
+}
+
+function connectedEndpoint(
+  connection: EngineConnection
+): string | null | undefined {
+  if (connection.kind === 'checking') {
+    return undefined;
+  }
+  return connection.kind === 'connected' ? connection.engine.endpoint : null;
 }
 
 const Description = ({ children }: { children: ReactNode }) => (
@@ -144,10 +156,26 @@ export function EngineSettings() {
       : null;
   const { engineState } = useEngineState();
   const [state, actions] = useEngineSettingsState();
-  const engineSetup = useEngineSetup(() => {
+  const engineOptions = useEngineOptions(
+    connectedEndpoint(state.engineConnection)
+  );
+  const readTheEngineAgain = () => {
     refetch();
     actions.readColimaAgain();
-  });
+  };
+  const engineSetup = useEngineSetup(forget => {
+    forget();
+    readTheEngineAgain();
+    engineOptions.showNookatEngineInUse();
+  }, status);
+  const showTheDetectedEngine = () => {
+    engineSetup.forget();
+    readTheEngineAgain();
+  };
+  const setUpNookatEngine = () => {
+    engineOptions.dismissFailure();
+    return engineSetup.start();
+  };
 
   const isEngineRunning = state.colimaVm?.profile.status === 'Running';
   const isInstalling =
@@ -173,19 +201,25 @@ export function EngineSettings() {
     engineConnection.kind === 'disconnected' ||
     (engineConnection.kind === 'connected' &&
       engineConnection.engine.is_managed_colima);
-  const isSetupUnfinished =
-    engineSetup.setup !== null && engineSetup.setup.status !== 'Complete';
-  const lacksColima =
-    showsEngineConfiguration &&
-    state.colimaSupported === true &&
-    state.colimaAvailable === false;
-  const showsEngineSetup =
-    diagnosis.kind === 'setup' ||
-    (otherEngine === null &&
-      (lacksColima || (isSetupUnfinished && diagnosis.kind !== 'running')));
+  const sections = visibleSections({
+    options: engineOptions.options,
+    optionsAreUnreadable: engineOptions.readError !== null,
+    colimaIsSupported: state.colimaSupported === true,
+    colimaIsMissing:
+      showsEngineConfiguration &&
+      state.colimaSupported === true &&
+      state.colimaAvailable === false,
+    usesOtherEngine: otherEngine !== null,
+    setupGoesOn: isSetupGoingOn(engineSetup),
+    diagnosis: diagnosis.kind,
+  });
+  const detectedEngineInUse =
+    engineOptions.options?.choice === EngineChoice.DetectedEngine
+      ? engineOptions.options.detected_engine
+      : null;
   const managedColimaVm =
     showsEngineConfiguration &&
-    !showsEngineSetup &&
+    sections.configuration &&
     reachesColimaOrNothing &&
     state.colimaSupported === true &&
     state.colimaAvailable === true &&
@@ -284,14 +318,39 @@ export function EngineSettings() {
         engineState={engineState}
       />
 
-      {showsEngineSetup && <NookatEngineSetup {...engineSetup} />}
+      {sections.choice && (
+        <EngineChoiceSection
+          control={engineOptions}
+          isEngineBusy={engineSetup.isBusy || isInstalling || isStopping}
+          isSetupVisible={sections.setup}
+          onSetUpNookatEngine={setUpNookatEngine}
+          onSwitchedToDetectedEngine={showTheDetectedEngine}
+        />
+      )}
+
+      {sections.setup && (
+        <NookatEngineSetup
+          {...engineSetup}
+          start={setUpNookatEngine}
+          wayBack={
+            detectedEngineInUse
+              ? {
+                  engineName: detectedEngineInUse.name,
+                  isPending: engineOptions.operation === 'switch',
+                  onStay: () =>
+                    engineOptions.stayOnDetectedEngine(showTheDetectedEngine),
+                }
+              : undefined
+          }
+        />
+      )}
 
       {showsEngineConfiguration &&
-        !showsEngineSetup &&
+        sections.configuration &&
         !otherEngine &&
         configuration}
 
-      {!showsEngineSetup && otherEngine && state.colimaAvailable && (
+      {sections.configuration && otherEngine && state.colimaAvailable && (
         <CollapsibleSection
           title={`Use Colima instead of ${otherEngine.name}`}
           isOpen={state.showEngineConfig}

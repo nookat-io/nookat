@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { emit } from '@tauri-apps/api/event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineSettings } from './engine-settings';
@@ -9,7 +10,14 @@ import {
   announceSetup,
   ENGINE_PROGRAMS_PLAN,
   engineSetup,
+  later,
 } from '../../../tests/engine-setup';
+import {
+  CONFIG_COMMANDS,
+  usingDetectedEngine,
+  usingNookatEngine,
+} from '../../../tests/engine-options';
+import { EngineChoice } from '../../../types/config';
 import { EngineSetup } from '../../../types/engine-setup';
 import { EngineState } from '../../../types/engine-state';
 import { EngineStatus, OperatingSystem } from '../../../types/engine-status';
@@ -128,6 +136,10 @@ interface Backend {
   runningSetup?: EngineSetup | null;
   dockerContext?: typeof ORBSTACK_CONTEXT | null;
   operatingSystem?: { beforeSwitch: string; afterSwitch: string };
+  engineOptions?: () => unknown;
+  chooseEngine?: () => unknown;
+  startSetup?: () => unknown;
+  currentSetup?: () => EngineSetup | null;
 }
 
 function mockBackend({
@@ -142,10 +154,15 @@ function mockBackend({
   runningSetup = null,
   dockerContext = null,
   operatingSystem,
+  engineOptions = () => null,
+  chooseEngine = () => null,
+  startSetup = () => engineSetup(),
+  currentSetup = () => runningSetup,
 }: Backend = {}) {
   const startRequests: unknown[] = [];
   const restartRequests: unknown[] = [];
   const contextSwitches: unknown[] = [];
+  const choices: unknown[] = [];
   const calls: string[] = [];
   mockIPC(
     (cmd, args) => {
@@ -167,9 +184,17 @@ function mockBackend({
         case 'get_binary_install_plan':
           return ENGINE_PROGRAMS_PLAN;
         case 'get_engine_setup':
-          return runningSetup;
+          return currentSetup();
         case 'set_up_nookat_engine':
-          return engineSetup();
+          return startSetup();
+        case 'get_engine_options':
+          return engineOptions();
+        case 'update_engine_choice':
+          choices.push(args);
+          return chooseEngine();
+        case 'get_config':
+        case 'plugin:autostart|is_enabled':
+          return CONFIG_COMMANDS[cmd]?.({});
         case 'use_colima_docker_context_command':
           contextSwitches.push(args);
           return null;
@@ -209,6 +234,8 @@ function mockBackend({
     startRequests,
     restartRequests,
     contextSwitches,
+    choices,
+    stops: () => calls.filter(call => /stop/.test(call)),
     count: (cmd: string) => calls.filter(call => call === cmd).length,
   };
 }
@@ -792,5 +819,413 @@ describe('EngineSettings', () => {
     expect(
       screen.queryByRole('button', { name: 'Use Colima for docker commands' })
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('EngineSettings with a choice of the engine', () => {
+  const RUNNING: EngineStatus = { Running: 'Docker' };
+  const ORBSTACK_IS_STOPPED: EngineStatus = {
+    Unreachable: {
+      kind: 'Endpoint',
+      engine: 'OrbStack',
+      endpoint: ORBSTACK_ENGINE.endpoint,
+      failure: { kind: 'NothingThere' },
+    },
+  };
+  const FAILED = engineSetup({ status: 'Failed', error: 'no network' });
+
+  const settle = () =>
+    act(() => new Promise(resolve => setTimeout(resolve, 0)));
+  const option = (name: string) => screen.findByRole('radio', { name });
+  const button = (name: string) => screen.getByRole('button', { name });
+  const steps = () => screen.queryByRole('list', { name: 'Setup steps' });
+  const confirmSwitchTo = async (name: string) => {
+    const user = userEvent.setup();
+    await user.click(await option(name));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: /switch$/i,
+      })
+    );
+  };
+
+  function openSettingsOn(
+    first: EngineChoice,
+    overrides: Backend = {},
+    status: EngineStatus = RUNNING
+  ) {
+    engineStatus.current = status;
+    engineStatus.refetch.mockClear();
+    const connected: { beforeSwitch: ConnectedEngine | null } = {
+      beforeSwitch: null,
+    };
+    const mac = { choice: first };
+    const connectTo = (choice: EngineChoice) => {
+      mac.choice = choice;
+      connected.beforeSwitch =
+        choice === EngineChoice.NookatEngine ? NOOKAT_ENGINE : ORBSTACK_ENGINE;
+    };
+    if (status === RUNNING) {
+      connectTo(first);
+    }
+    const backend = mockBackend({
+      connectedEngine: connected,
+      isColimaInstalled: () => mac.choice === EngineChoice.NookatEngine,
+      profileStatus: 'Running',
+      engineOptions: () =>
+        mac.choice === EngineChoice.NookatEngine
+          ? usingNookatEngine()
+          : usingDetectedEngine(),
+      chooseEngine: () => {
+        connectTo(EngineChoice.DetectedEngine);
+        return null;
+      },
+      ...overrides,
+    });
+    const page = render(<EngineSettings />);
+    return { backend, connectTo, page };
+  }
+
+  it('goes from OrbStack to Nookat Engine, back, and shows the steps of a second switch', async () => {
+    const second = later<EngineSetup>();
+    const answers = [() => engineSetup(), () => second.promise];
+    const { backend, connectTo } = openSettingsOn(EngineChoice.DetectedEngine, {
+      startSetup: () => answers.shift()!(),
+    });
+    await confirmSwitchTo('Nookat Engine');
+
+    expect(backend.count('set_up_nookat_engine')).toBe(1);
+    await announceSetup({ step: 'StartVm' });
+    expect(steps()).toBeInTheDocument();
+    expect(await option('OrbStack')).toBeChecked();
+    expect(await option('OrbStack')).toBeDisabled();
+    expect(await option('Nookat Engine')).toBeDisabled();
+    expect(await engineHeading('OrbStack')).toBeInTheDocument();
+
+    connectTo(EngineChoice.NookatEngine);
+    await announceSetup({ status: 'Complete', step: 'StartVm' });
+
+    expect(await engineHeading('VM resources')).toBeInTheDocument();
+    expect(steps()).not.toBeInTheDocument();
+    expect(await option('Nookat Engine')).toBeChecked();
+    expect(await engineHeading('Nookat Engine')).toBeInTheDocument();
+    expect(await screen.findByText('OrbStack is running too')).toBeVisible();
+
+    await confirmSwitchTo('OrbStack');
+    expect(await engineHeading('OrbStack')).toBeInTheDocument();
+    expect(await option('OrbStack')).toBeChecked();
+
+    await confirmSwitchTo('Nookat Engine');
+    expect(steps()).toBeInTheDocument();
+    expect(button('Setting up...')).toBeDisabled();
+    expect(backend.stops()).toEqual([]);
+  });
+
+  it.each([
+    ['are still being read', () => new Promise(() => {})],
+    ['cannot be read', () => Promise.reject('no home directory')],
+  ])(
+    'selects Nookat Engine after a completed setup while the options %s',
+    async (_, answerAfterSetup) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const answers = {
+        current: (): unknown => usingDetectedEngine('Running'),
+      };
+      const { connectTo } = openSettingsOn(EngineChoice.DetectedEngine, {
+        engineOptions: () => answers.current(),
+      });
+      await confirmSwitchTo('Nookat Engine');
+
+      answers.current = answerAfterSetup;
+      connectTo(EngineChoice.NookatEngine);
+      await announceSetup({ status: 'Complete', step: 'StartVm' });
+      await settle();
+
+      expect(steps()).not.toBeInTheDocument();
+      expect(await option('Nookat Engine')).toBeChecked();
+      expect(await option('OrbStack')).toBeEnabled();
+      expect(screen.getByText('OrbStack is running too')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Stop Nookat Engine' })
+      ).not.toBeInTheDocument();
+    }
+  );
+
+  it('goes back to OrbStack and leaves nothing of Nookat Engine on the page', async () => {
+    const { backend } = openSettingsOn(EngineChoice.NookatEngine);
+    const user = userEvent.setup();
+    const cpuCores = await screen.findByLabelText('CPU cores');
+    await user.clear(cpuCores);
+    await user.type(cpuCores, '4');
+    const machineReads = backend.count('get_colima_vm');
+    const optionReads = backend.count('get_engine_options');
+    const connectionReads = backend.count('get_connected_engine');
+
+    await confirmSwitchTo('OrbStack');
+
+    expect(await engineHeading('OrbStack')).toBeInTheDocument();
+    await settle();
+    expect(backend.choices).toEqual([{ choice: 'detected_engine' }]);
+    expect(await option('OrbStack')).toBeChecked();
+    expect(engineStatus.refetch).toHaveBeenCalledTimes(1);
+    expect(backend.count('get_connected_engine')).toBe(connectionReads + 1);
+    expect(backend.count('get_engine_options')).toBeGreaterThan(optionReads);
+    expect(backend.count('get_colima_vm')).toBe(machineReads);
+    expect(screen.queryByText('VM resources')).not.toBeInTheDocument();
+    expect(screen.queryByText(/apply these changes/)).not.toBeInTheDocument();
+    expect(steps()).not.toBeInTheDocument();
+    expect(backend.stops()).toEqual([]);
+  });
+
+  it('goes back although the programs of Nookat Engine are deleted', async () => {
+    const { backend } = openSettingsOn(
+      EngineChoice.NookatEngine,
+      { isColimaInstalled: () => false },
+      { Unreachable: { kind: 'NoDockerCli' } }
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Set up Nookat Engine' })
+    ).toBeEnabled();
+
+    await confirmSwitchTo('OrbStack');
+    engineStatus.current = RUNNING;
+    await settle();
+
+    expect(backend.choices).toEqual([{ choice: 'detected_engine' }]);
+    expect(await option('OrbStack')).toBeChecked();
+    expect(
+      screen.queryByRole('button', { name: 'Set up Nookat Engine' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('stays on Colima after a failed setup and shows its page again', async () => {
+    const { backend } = openSettingsOn(EngineChoice.DetectedEngine, {
+      connectedEngine: { beforeSwitch: NOOKAT_COLIMA_ENGINE },
+      isColimaInstalled: () => true,
+      engineOptions: () =>
+        usingDetectedEngine('NotSetUp', {
+          ...NOOKAT_COLIMA_ENGINE,
+          state: 'Running',
+        }),
+    });
+    expect(
+      await screen.findByRole('button', { name: 'Stop Engine' })
+    ).toBeEnabled();
+    await confirmSwitchTo('Nookat Engine');
+    await announceSetup(FAILED);
+    expect(button('Continue setup')).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: 'Stop Engine' })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('VM resources')).not.toBeInTheDocument();
+
+    await userEvent.setup().click(button('Stay on Colima'));
+
+    expect(
+      await screen.findByRole('button', { name: 'Stop Engine' })
+    ).toBeEnabled();
+    expect(await engineHeading('VM resources')).toBeInTheDocument();
+    expect(backend.choices).toEqual([{ choice: 'detected_engine' }]);
+    expect(steps()).not.toBeInTheDocument();
+    expect(await option('Colima')).toBeChecked();
+    expect(backend.stops()).toEqual([]);
+  });
+
+  it('offers to stay on OrbStack when the setup did not start, and says why that failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const answers = [() => Promise.reject('disk is full'), () => null];
+    openSettingsOn(EngineChoice.DetectedEngine, {
+      startSetup: () => Promise.reject('no home directory'),
+      chooseEngine: () => answers.shift()!(),
+    });
+    const user = userEvent.setup();
+    await confirmSwitchTo('Nookat Engine');
+    expect(await screen.findByText('no home directory')).toBeInTheDocument();
+    expect(screen.getByText('The setup did not start')).toBeInTheDocument();
+
+    await user.click(button('Stay on OrbStack'));
+    expect(await screen.findByText('disk is full')).toBeInTheDocument();
+    expect(screen.getByText('Could not switch the engine')).toBeInTheDocument();
+    expect(screen.getByText('no home directory')).toBeInTheDocument();
+
+    await user.click(button('Stay on OrbStack'));
+    await waitFor(() =>
+      expect(screen.queryByText('no home directory')).not.toBeInTheDocument()
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Set up Nookat Engine' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('drops a failed setup that the backend forgot when the engine stopped', async () => {
+    const known = { setup: FAILED as EngineSetup | null };
+    const { page } = openSettingsOn(EngineChoice.DetectedEngine, {
+      currentSetup: () => known.setup,
+    });
+    await screen.findByRole('button', { name: 'Continue setup' });
+
+    known.setup = null;
+    engineStatus.current = ORBSTACK_IS_STOPPED;
+    page.rerender(<EngineSettings />);
+
+    await waitFor(() => expect(steps()).not.toBeInTheDocument());
+    expect(
+      screen.queryByRole('button', { name: 'Stay on OrbStack' })
+    ).not.toBeInTheDocument();
+    expect(await option('OrbStack')).toBeChecked();
+  });
+
+  it('drops a failed setup that the backend forgot when Nookat reconnected to a running engine', async () => {
+    const known = { setup: FAILED as EngineSetup | null };
+    openSettingsOn(EngineChoice.DetectedEngine, {
+      currentSetup: () => known.setup,
+    });
+    await screen.findByRole('button', { name: 'Continue setup' });
+
+    known.setup = null;
+    await act(() => emit('engine-connected'));
+
+    await waitFor(() => expect(steps()).not.toBeInTheDocument());
+    expect(
+      screen.queryByRole('button', { name: 'Stay on OrbStack' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows neither a setup nor Colima when the chosen OrbStack is stopped', async () => {
+    const answer = later<unknown>();
+    const { backend } = openSettingsOn(
+      EngineChoice.DetectedEngine,
+      { engineOptions: () => answer.promise },
+      ORBSTACK_IS_STOPPED
+    );
+    const showsOnlyTheChoice = () => {
+      expect(
+        screen.queryByRole('button', { name: 'Set up Nookat Engine' })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Checking engine setup|Reading the Colima/)
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('VM resources')).not.toBeInTheDocument();
+    };
+    await waitFor(() =>
+      expect(backend.count('check_colima_availability')).toBe(1)
+    );
+    await settle();
+    showsOnlyTheChoice();
+
+    await act(async () => answer.answer(usingDetectedEngine('NotSetUp')));
+
+    expect(await option('OrbStack')).toBeChecked();
+    showsOnlyTheChoice();
+    expect(backend.count('get_colima_vm')).toBe(0);
+  });
+
+  describe('with an interrupted setup and a stopped OrbStack', () => {
+    const SETUP_IS_ON_OFFER: EngineStatus = {
+      Unreachable: {
+        kind: 'UnchosenEndpoint',
+        engine: 'OrbStack',
+        endpoint: ORBSTACK_ENGINE.endpoint,
+        failure: { kind: 'NothingThere' },
+      },
+    };
+    const offeredSetup = () =>
+      screen.queryByRole('button', { name: 'Set up Nookat Engine' });
+
+    it.each([
+      ['without Colima', false],
+      ['with Colima', true],
+    ])(
+      'offers no setup before and after the options are read %s',
+      async (_, colimaInstalled) => {
+        const answer = later<unknown>();
+        const { backend } = openSettingsOn(
+          EngineChoice.DetectedEngine,
+          {
+            engineOptions: () => answer.promise,
+            isColimaInstalled: () => colimaInstalled,
+          },
+          SETUP_IS_ON_OFFER
+        );
+        await waitFor(() =>
+          expect(backend.count('check_colima_availability')).toBe(1)
+        );
+        await settle();
+        expect(
+          screen.getByText('Checking the engines on this Mac...')
+        ).toBeInTheDocument();
+        expect(offeredSetup()).not.toBeInTheDocument();
+        expect(screen.queryByText('VM resources')).not.toBeInTheDocument();
+
+        await act(async () => answer.answer(usingDetectedEngine('NotSetUp')));
+
+        expect(await option('OrbStack')).toBeChecked();
+        expect(offeredSetup()).not.toBeInTheDocument();
+      }
+    );
+
+    it.each([
+      ['are not available', () => null],
+      ['offer no choice', () => ({ ...usingDetectedEngine(), choice: null })],
+      ['cannot be read', () => Promise.reject('no home directory')],
+    ])('offers the setup when the options %s', async (_, engineOptions) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      openSettingsOn(
+        EngineChoice.DetectedEngine,
+        { engineOptions },
+        SETUP_IS_ON_OFFER
+      );
+
+      await waitFor(() => expect(offeredSetup()).toBeEnabled());
+    });
+  });
+
+  it('disables both options while the engine restarts', async () => {
+    openSettingsOn(EngineChoice.NookatEngine);
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'Restart Engine' }));
+
+    expect(await option('Nookat Engine')).toBeDisabled();
+    expect(await option('OrbStack')).toBeDisabled();
+  });
+
+  it.each([
+    [
+      'there is no choice yet',
+      { ...usingDetectedEngine(), choice: null },
+      true,
+    ],
+    ['no engine was detected', usingDetectedEngine('Stopped', null), true],
+    ['the backend names no options', null, true],
+    ['the platform has no Colima', null, false],
+  ])('shows no choice when %s', async (_, options, colimaSupported) => {
+    const { backend } = openSettingsOn(EngineChoice.DetectedEngine, {
+      engineOptions: () => options,
+      colimaSupported,
+    });
+    expect(await engineHeading('OrbStack')).toBeInTheDocument();
+    await waitFor(() => expect(backend.count('get_engine_options')).toBe(1));
+    await settle();
+
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(screen.queryByText('Choose the engine')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Checking the engines on this Mac...')
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the rest of the page working when the engines cannot be checked', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    openSettingsOn(EngineChoice.NookatEngine, {
+      engineOptions: () => Promise.reject('no home directory'),
+    });
+
+    expect(
+      await screen.findByText('Could not check the engines on this Mac')
+    ).toBeInTheDocument();
+    expect(await engineHeading('VM resources')).toBeInTheDocument();
+    expect(button('Stop Engine')).toBeEnabled();
   });
 });
