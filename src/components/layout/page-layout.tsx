@@ -17,7 +17,9 @@ export function PageLayout({ header, controls, table }: PageLayoutProps) {
       </div>
 
       <div className="flex-1 overflow-hidden">
-        <div className="p-6 max-w-full h-full overflow-auto">{table}</div>
+        <div className="relative p-6 max-w-full h-full overflow-auto">
+          {table}
+        </div>
       </div>
     </div>
   );
