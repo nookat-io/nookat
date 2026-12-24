@@ -1,9 +1,13 @@
-import { Fragment, ReactNode } from 'react';
+import { Fragment, ReactNode, useEffect } from 'react';
 import { useEngineStatus } from '../../../hooks/use-engine-status';
 import { useEngineState } from '../../../hooks/use-engine-state';
 import { Layers, RefreshCw } from 'lucide-react';
 import { Button } from '../../ui/button';
-import { useEngineOptions, useEngineSettingsState } from './hooks';
+import {
+  useEngineOptions,
+  useEngineRemoval,
+  useEngineSettingsState,
+} from './hooks';
 import { CollapsibleSection } from './collapsible-section';
 import { isSetupGoingOn, visibleSections } from './engine-options';
 import { EngineStatusSection } from './engine-status-section';
@@ -14,6 +18,7 @@ import {
   EngineHeader,
   EngineLicenses,
   EngineProgress,
+  EngineRemovalSection,
 } from './components';
 import { EngineHeaderStatus } from './components/engine-header';
 import { Callout } from '../../ui/callout';
@@ -174,6 +179,20 @@ export function EngineSettings() {
     engineSetup.forget();
     readTheEngineAgain();
   };
+  const setupFailed = engineSetup.setup?.status === 'Failed';
+  const { readAgain: readOptionsAgain } = engineOptions;
+  useEffect(() => {
+    if (setupFailed) {
+      readOptionsAgain();
+    }
+  }, [setupFailed, readOptionsAgain]);
+  const engineRemoval = useEngineRemoval({
+    onSetupStarted: engineSetup.show,
+    onRemoved: () => {
+      showTheDetectedEngine();
+      readOptionsAgain();
+    },
+  });
   const setUpNookatEngine = () => {
     engineOptions.dismissFailure();
     return engineSetup.start();
@@ -213,8 +232,16 @@ export function EngineSettings() {
       state.colimaAvailable === false,
     usesOtherEngine: otherEngine !== null,
     setupGoesOn: isSetupGoingOn(engineSetup),
+    setupIsRunning: engineSetup.isBusy,
     diagnosis: diagnosis.kind,
   });
+  const usesNookatEngine =
+    engineOptions.options?.choice === EngineChoice.NookatEngine;
+  const isEngineBusy =
+    engineSetup.isBusy ||
+    isInstalling ||
+    isStopping ||
+    engineRemoval.operation !== null;
   const detectedEngineInUse =
     engineOptions.options?.choice === EngineChoice.DetectedEngine
       ? engineOptions.options.detected_engine
@@ -292,7 +319,7 @@ export function EngineSettings() {
             managedColimaVm && (
               <EngineActions
                 isEngineRunning={isEngineRunning}
-                isBusy={isInstalling || isStopping}
+                isBusy={isEngineBusy}
                 isStopping={isStopping}
                 isRestarting={isRestarting}
                 onStartEngine={actions.handleStartEngine}
@@ -323,7 +350,7 @@ export function EngineSettings() {
       {sections.choice && (
         <EngineChoiceSection
           control={engineOptions}
-          isEngineBusy={engineSetup.isBusy || isInstalling || isStopping}
+          isEngineBusy={isEngineBusy}
           isSetupVisible={sections.setup}
           onSetUpNookatEngine={setUpNookatEngine}
           onSwitchedToDetectedEngine={showTheDetectedEngine}
@@ -333,6 +360,7 @@ export function EngineSettings() {
       {sections.setup && (
         <NookatEngineSetup
           {...engineSetup}
+          isBusy={engineSetup.isBusy || engineRemoval.operation === 'reset'}
           start={setUpNookatEngine}
           wayBack={
             detectedEngineInUse
@@ -373,6 +401,20 @@ export function EngineSettings() {
               ? engineConnection.engine.endpoint
               : null
           }
+        />
+      )}
+
+      {sections.removal && (
+        <EngineRemovalSection
+          control={engineRemoval}
+          isInUse={usesNookatEngine}
+          contents={
+            usesNookatEngine && diagnosis.kind === 'running'
+              ? engineState
+              : null
+          }
+          otherEngineName={engineOptions.options?.detected_engine?.name ?? null}
+          isEngineBusy={isEngineBusy}
         />
       )}
 

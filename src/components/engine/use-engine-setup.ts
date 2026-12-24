@@ -17,6 +17,7 @@ export interface EngineSetupControl {
 
 export interface ForgettableEngineSetup extends EngineSetupControl {
   forget: () => void;
+  show: (setup: EngineSetup) => void;
 }
 
 const readCurrentSetup = () => invoke<EngineSetup | null>('get_engine_setup');
@@ -166,5 +167,6 @@ export function useEngineSetup(
     commandError,
     start,
     forget,
+    show: applyUpdate,
   };
 }

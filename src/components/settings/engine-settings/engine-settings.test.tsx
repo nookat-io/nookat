@@ -1392,13 +1392,14 @@ describe('EngineSettings with a choice of the engine', () => {
         .getAllByRole('heading', { level: 2 })
         .map(heading => heading.textContent);
 
-    it.each<[string, EngineChoice, Backend, EngineStatus, string]>([
+    it.each<[string, EngineChoice, Backend, EngineStatus, string, string[]]>([
       [
         'Nookat Engine is in use',
         EngineChoice.NookatEngine,
         {},
         RUNNING,
         'VM resources',
+        ['Reset or remove Nookat Engine'],
       ],
       [
         'another engine is in use',
@@ -1406,6 +1407,7 @@ describe('EngineSettings with a choice of the engine', () => {
         {},
         RUNNING,
         'OrbStack',
+        ['Remove Nookat Engine'],
       ],
       [
         'Nookat Engine is not set up yet',
@@ -1413,10 +1415,18 @@ describe('EngineSettings with a choice of the engine', () => {
         { engineOptions: () => null, isColimaInstalled: () => false },
         { Unreachable: { kind: 'NoDockerCli' } },
         'Nookat Engine',
+        [],
       ],
     ])(
       'shows them last on the page when %s',
-      async (_, choice, situation, status, titleOfTheSituation) => {
+      async (
+        _,
+        choice,
+        situation,
+        status,
+        titleOfTheSituation,
+        removalTitles
+      ) => {
         openSettingsOn(
           choice,
           {
@@ -1433,8 +1443,10 @@ describe('EngineSettings with a choice of the engine', () => {
         await engineHeading(TERMINAL_TITLE);
         await engineHeading(titleOfTheSituation);
 
-        expect(sectionTitles().slice(-2)).toEqual([
+        const titles = sectionTitles();
+        expect(titles.slice(titles.indexOf(TERMINAL_TITLE))).toEqual([
           TERMINAL_TITLE,
+          ...removalTitles,
           LICENSES_TITLE,
         ]);
         expect(section.parentElement?.lastElementChild).toBe(section);

@@ -16,6 +16,13 @@ use tracing::{debug, instrument, warn};
 
 const ENGINE_CONNECTED_EVENT: &str = "engine-connected";
 
+#[cfg(any(target_os = "macos", test))]
+const ENGINE_IS_BEING_SET_UP: &str = "Nookat Engine is being set up. Try again when it is ready.";
+#[cfg(any(target_os = "macos", test))]
+const ENGINE_IS_STARTING: &str = "Nookat Engine is starting. Try again when it runs.";
+#[cfg(any(target_os = "macos", test))]
+const ENGINE_IS_BEING_DELETED: &str = "Nookat Engine is being deleted, so it cannot start.";
+
 #[derive(Clone)]
 pub struct SharedEngineState {
     connection: Arc<EngineConnection>,
@@ -247,7 +254,31 @@ pub struct CurrentEngineSetup {
     #[cfg(any(target_os = "macos", test))]
     latest_answer: Arc<Mutex<Option<EngineSetup>>>,
     #[cfg(any(target_os = "macos", test))]
-    vm_starts: Arc<watch::Sender<Vec<EngineChoice>>>,
+    vm_operations: Arc<watch::Sender<VmOperations>>,
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Default)]
+struct VmOperations {
+    starts: Vec<EngineChoice>,
+    deletes_the_nookat_engine: bool,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl VmOperations {
+    fn begin_start(&mut self, engine: EngineChoice) -> bool {
+        let can_start = engine != EngineChoice::NookatEngine || !self.deletes_the_nookat_engine;
+        if can_start {
+            self.starts.push(engine);
+        }
+        can_start
+    }
+
+    fn begin_deletion(&mut self) -> bool {
+        let can_be_deleted = !self.starts.contains(&EngineChoice::NookatEngine);
+        self.deletes_the_nookat_engine |= can_be_deleted;
+        can_be_deleted
+    }
 }
 
 impl CurrentEngineSetup {
@@ -336,10 +367,13 @@ impl CurrentEngineSetup {
     ) -> Result<VmStart, String> {
         loop {
             let engine = read_engine_in_use()?;
-            self.vm_starts.send_modify(|starts| starts.push(engine));
+            let begins = |operations: &mut VmOperations| operations.begin_start(engine);
+            if !self.vm_operations.send_if_modified(begins) {
+                return Err(ENGINE_IS_BEING_DELETED.to_string());
+            }
             let start = VmStart {
                 engine,
-                vm_starts: Arc::clone(&self.vm_starts),
+                vm_operations: Arc::clone(&self.vm_operations),
             };
             if read_engine_in_use()? == engine {
                 return Ok(start);
@@ -348,12 +382,29 @@ impl CurrentEngineSetup {
     }
 
     pub fn vm_is_starting(&self, engine: EngineChoice) -> bool {
-        self.vm_starts.borrow().contains(&engine)
+        self.vm_operations.borrow().starts.contains(&engine)
     }
 
     pub async fn vm_start_ended(&self, engine: EngineChoice) {
-        let mut vm_starts = self.vm_starts.subscribe();
-        let _ = vm_starts.wait_for(|starts| !starts.contains(&engine)).await;
+        let mut operations = self.vm_operations.subscribe();
+        let _ = operations
+            .wait_for(|operations| !operations.starts.contains(&engine))
+            .await;
+    }
+
+    pub fn begin_vm_deletion(&self) -> Result<VmDeletion, String> {
+        if self.running().is_some() {
+            return Err(ENGINE_IS_BEING_SET_UP.to_string());
+        }
+        if !self
+            .vm_operations
+            .send_if_modified(VmOperations::begin_deletion)
+        {
+            return Err(ENGINE_IS_STARTING.to_string());
+        }
+        Ok(VmDeletion {
+            vm_operations: Arc::clone(&self.vm_operations),
+        })
     }
 
     pub fn begin(&self, first_state: &EngineSetup) -> Result<(), EngineSetup> {
@@ -400,7 +451,7 @@ impl Drop for RequestedEngineSetup {
 #[cfg(any(target_os = "macos", test))]
 pub struct VmStart {
     engine: EngineChoice,
-    vm_starts: Arc<watch::Sender<Vec<EngineChoice>>>,
+    vm_operations: Arc<watch::Sender<VmOperations>>,
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -413,11 +464,25 @@ impl VmStart {
 #[cfg(any(target_os = "macos", test))]
 impl Drop for VmStart {
     fn drop(&mut self) {
-        self.vm_starts.send_modify(|starts| {
-            if let Some(ended) = starts.iter().position(|engine| *engine == self.engine) {
-                starts.swap_remove(ended);
-            }
-        });
+        self.vm_operations
+            .send_modify(|VmOperations { starts, .. }| {
+                if let Some(ended) = starts.iter().position(|engine| *engine == self.engine) {
+                    starts.swap_remove(ended);
+                }
+            });
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub struct VmDeletion {
+    vm_operations: Arc<watch::Sender<VmOperations>>,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Drop for VmDeletion {
+    fn drop(&mut self) {
+        self.vm_operations
+            .send_modify(|operations| operations.deletes_the_nookat_engine = false);
     }
 }
 
