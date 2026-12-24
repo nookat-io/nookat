@@ -59,9 +59,9 @@ mod tests {
     fn sends_a_running_download_in_the_shape_the_frontend_reads() {
         let setup = EngineSetup {
             download: Some(EngineSetupDownload {
-                component: "Lima 2.2.1".to_string(),
+                component: "Lima 2.3.2".to_string(),
                 received_bytes: 21_400_000,
-                total_bytes: 161_234_729,
+                total_bytes: 176_097_011,
             }),
             logs: vec!["[INFO] Downloading https://example.invalid/lima".to_string()],
             ..EngineSetup::starting_at(EngineSetupStep::DownloadPrograms)
@@ -73,9 +73,9 @@ mod tests {
                 "status": "Running",
                 "step": "DownloadPrograms",
                 "download": {
-                    "component": "Lima 2.2.1",
+                    "component": "Lima 2.3.2",
                     "received_bytes": 21_400_000,
-                    "total_bytes": 161_234_729
+                    "total_bytes": 176_097_011
                 },
                 "error": null,
                 "logs": ["[INFO] Downloading https://example.invalid/lima"]

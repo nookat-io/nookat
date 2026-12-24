@@ -7,12 +7,12 @@ export const ENGINE_PROGRAMS_PLAN: BinaryInstallPlan = {
   install_dir: '/Users/me/.nookat/engine',
   components: [
     { name: 'Colima', version: '0.10.3' },
-    { name: 'Lima', version: '2.2.1' },
+    { name: 'Lima', version: '2.3.2' },
     { name: 'Docker CLI', version: '29.10.0' },
     { name: 'Docker Compose', version: '5.8.1' },
     { name: 'Docker Buildx', version: '0.39.1' },
   ],
-  download_bytes: 161_234_729,
+  download_bytes: 176_097_011,
   installed_bytes: 400_000_000,
 };
 

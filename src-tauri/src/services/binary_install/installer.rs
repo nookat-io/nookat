@@ -302,7 +302,7 @@ mod tests {
     const COLIMA_SCRIPT: &[u8] =
         b"#!/bin/sh\n[ \"$*\" = --version ] || exit 1\necho \"colima version v0.10.3\"\n";
     const LIMACTL_SCRIPT: &[u8] =
-        b"#!/bin/sh\n[ \"$*\" = --version ] || exit 1\necho \"limactl version 2.2.1\"\n";
+        b"#!/bin/sh\n[ \"$*\" = --version ] || exit 1\necho \"limactl version 2.3.2\"\n";
     const DOCKER_SCRIPT: &[u8] =
         b"#!/bin/sh\n[ \"$*\" = --version ] || exit 1\necho \"Docker version 29.10.0\"\n";
     const COMPOSE_SCRIPT: &[u8] =
@@ -513,7 +513,7 @@ mod tests {
                 },
                 InstallEvent::Checked {
                     artifact: &releases[1],
-                    version_output: "limactl version 2.2.1".to_string()
+                    version_output: "limactl version 2.3.2".to_string()
                 },
                 InstallEvent::Checked {
                     artifact: &releases[2],
@@ -839,12 +839,12 @@ mod tests {
 
         let error =
             ensure_enough_space(required - 1, required, Path::new("/home")).expect_err("must fail");
-        assert!(error.contains("needs 389 MB"), "{error}");
-        assert!(error.contains("388 MB are free"), "{error}");
+        assert!(error.contains("needs 441 MB"), "{error}");
+        assert!(error.contains("440 MB are free"), "{error}");
     }
 
     #[tokio::test]
-    #[ignore = "downloads about 160 MB from GitHub and download.docker.com"]
+    #[ignore = "downloads about 180 MB from GitHub and download.docker.com"]
     async fn installs_the_pinned_releases_for_this_mac() {
         let architecture = match std::env::consts::ARCH {
             "aarch64" => ColimaArchitecture::Aarch64,
@@ -871,7 +871,7 @@ mod tests {
             String::from_utf8_lossy(&output.stdout).to_string()
         };
         assert!(run("bin/colima", "version").contains("colima version v0.10.3"));
-        assert!(run("bin/limactl", "--version").contains("limactl version 2.2.1"));
+        assert!(run("bin/limactl", "--version").contains("limactl version 2.3.2"));
         assert!(run("bin/docker", "--version").contains("Docker version 29.10.0"));
         assert!(
             run("cli-plugins/docker-compose", "version").contains("Docker Compose version v5.8.1")

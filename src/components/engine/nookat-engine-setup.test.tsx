@@ -70,7 +70,7 @@ describe('NookatEngineSetup', () => {
 
     expect(
       await screen.findByText(
-        'Colima 0.10.3, Lima 2.2.1, Docker CLI 29.10.0, Docker Compose 5.8.1 and Docker Buildx 0.39.1 into /Users/me/.nookat/engine, and a Linux virtual machine that only Nookat uses. Downloads up to 162 MB of programs and a virtual machine image of about 330 MB.'
+        'Colima 0.10.3, Lima 2.3.2, Docker CLI 29.10.0, Docker Compose 5.8.1 and Docker Buildx 0.39.1 into /Users/me/.nookat/engine, and a Linux virtual machine that only Nookat uses. Downloads up to 177 MB of programs and a virtual machine image of about 330 MB.'
       )
     ).toBeInTheDocument();
     expect(screen.getByText('What will be installed')).toBeInTheDocument();
@@ -120,20 +120,20 @@ describe('NookatEngineSetup', () => {
     await renderSetup({
       current: engineSetup({
         download: {
-          component: 'Lima 2.2.1',
+          component: 'Lima 2.3.2',
           received_bytes: 21_400_000,
-          total_bytes: 161_234_729,
+          total_bytes: 176_097_011,
         },
       }),
     });
 
     expect(
-      await screen.findByText('Lima 2.2.1, 21.4 of 161.2 MB')
+      await screen.findByText('Lima 2.3.2, 21.4 of 176.1 MB')
     ).toBeInTheDocument();
-    expect(screen.getByText('13%')).toBeInTheDocument();
+    expect(screen.getByText('12%')).toBeInTheDocument();
     expect(
       screen.getByRole('progressbar', { name: 'Download the programs' })
-    ).toHaveAttribute('aria-valuenow', '13');
+    ).toHaveAttribute('aria-valuenow', '12');
   });
 
   it.each([
@@ -271,9 +271,9 @@ describe('NookatEngineSetup', () => {
     const status = screen.getByRole('status');
     const downloading = (received_bytes: number) => ({
       download: {
-        component: 'Lima 2.2.1',
+        component: 'Lima 2.3.2',
         received_bytes,
-        total_bytes: 161_234_729,
+        total_bytes: 176_097_011,
       },
     });
 

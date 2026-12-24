@@ -123,7 +123,7 @@ describe('EngineGate', () => {
         })
       ).toBeInTheDocument();
       expect(
-        await screen.findByText(/Lima 2\.2\.1.* into \/Users\/me/)
+        await screen.findByText(/Lima 2\.3\.2.* into \/Users\/me/)
       ).toBeInTheDocument();
       expect(screen.queryByText('Containers page')).not.toBeInTheDocument();
       expect(screen.queryByText(/error/i)).not.toBeInTheDocument();

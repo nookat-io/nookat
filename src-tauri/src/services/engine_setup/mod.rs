@@ -515,7 +515,7 @@ mod tests {
             .iter()
             .find_map(|setup| setup.download.as_ref())
             .map(|download| download.total_bytes);
-        assert_eq!(total_bytes, Some(161_234_729));
+        assert_eq!(total_bytes, Some(176_097_011));
         assert_eq!(finished.last().status, EngineSetupStatus::Complete);
     }
 
