@@ -107,6 +107,13 @@ export interface BinaryInstallPlan {
   installed_bytes: number;
 }
 
+export interface EngineLicense {
+  name: string;
+  version: string;
+  license: string;
+  url: string;
+}
+
 export interface CollapsibleSectionProps {
   title: string;
   children: React.ReactNode;

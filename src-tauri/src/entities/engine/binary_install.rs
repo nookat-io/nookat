@@ -7,6 +7,14 @@ pub struct BinaryComponent {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct EngineLicense {
+    pub name: String,
+    pub version: String,
+    pub license: String,
+    pub url: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct BinaryInstallPlan {
     pub install_dir: String,
     pub components: Vec<BinaryComponent>,

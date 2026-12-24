@@ -89,6 +89,7 @@ async function renderSettings(
       get_binary_install_plan: () => ENGINE_PROGRAMS_PLAN,
       get_engine_setup: () => null,
       get_terminal_setup: () => null,
+      get_engine_licenses: () => [],
       get_docker_info: () => null,
       is_colima_supported: () => true,
       check_colima_availability: () => true,

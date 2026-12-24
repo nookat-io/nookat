@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineSettings } from './engine-settings';
 import { ConnectedEngine } from './types';
 import { ContainerState } from '../../containers/container-types';
+import { TerminalSetup } from '../terminal-settings/types';
 import {
   announceSetup,
   ENGINE_PROGRAMS_PLAN,
   engineSetup,
   later,
 } from '../../../tests/engine-setup';
+import { ENGINE_LICENSES } from '../../../tests/engine-licenses';
 import {
   COLIMA_OPTION,
   CONFIG_COMMANDS,
@@ -26,6 +28,7 @@ import { EngineStatus, OperatingSystem } from '../../../types/engine-status';
 const engineStatus = vi.hoisted(() => ({
   current: 'Unknown' as EngineStatus,
   operatingSystem: 'macos' as OperatingSystem,
+  isChecking: false,
   refetch: vi.fn(async () => {}),
 }));
 
@@ -33,7 +36,7 @@ vi.mock('../../../hooks/use-engine-status', () => ({
   useEngineStatus: () => ({
     status: engineStatus.current,
     refetch: engineStatus.refetch,
-    isChecking: false,
+    isChecking: engineStatus.isChecking,
     colimaManaged: true,
     operatingSystem: engineStatus.operatingSystem,
     timeline: null,
@@ -52,6 +55,7 @@ afterEach(() => {
   engineSnapshot.current = null;
   engineStatus.current = 'Unknown';
   engineStatus.operatingSystem = 'macos';
+  engineStatus.isChecking = false;
 });
 
 const snapshotOfContainers = (
@@ -150,6 +154,8 @@ interface Backend {
   chooseEngine?: () => unknown;
   startSetup?: () => unknown;
   currentSetup?: () => EngineSetup | null;
+  engineLicenses?: () => unknown;
+  terminalSetup?: TerminalSetup | null;
 }
 
 function mockBackend({
@@ -170,6 +176,8 @@ function mockBackend({
   chooseEngine = () => null,
   startSetup = () => engineSetup(),
   currentSetup = () => runningSetup,
+  engineLicenses = () => [],
+  terminalSetup = null,
 }: Backend = {}) {
   const startRequests: unknown[] = [];
   const restartRequests: unknown[] = [];
@@ -190,7 +198,9 @@ function mockBackend({
             ? connectedEngine.afterSwitch
             : connectedEngine.beforeSwitch;
         case 'get_terminal_setup':
-          return null;
+          return terminalSetup;
+        case 'get_engine_licenses':
+          return engineLicenses();
         case 'check_colima_availability':
           return isColimaInstalled();
         case 'get_binary_install_plan':
@@ -1366,5 +1376,116 @@ describe('EngineSettings with a choice of the engine', () => {
     ).toBeInTheDocument();
     expect(await engineHeading('VM resources')).toBeInTheDocument();
     expect(button('Stop Engine')).toBeEnabled();
+  });
+
+  describe('with the licenses of the programs in Nookat Engine', () => {
+    const LICENSES_TITLE = 'Open source licenses';
+    const TERMINAL_TITLE = 'Docker in the terminal';
+    const TERMINAL_SETUP: TerminalSetup = {
+      nookat_engine_chosen: true,
+      files: { connected: false, shell_files: [], plugins: [] },
+      shell_files_to_change: [],
+      docker: null,
+    };
+    const sectionTitles = () =>
+      screen
+        .getAllByRole('heading', { level: 2 })
+        .map(heading => heading.textContent);
+
+    it.each<[string, EngineChoice, Backend, EngineStatus, string, string[]]>([
+      [
+        'Nookat Engine is in use',
+        EngineChoice.NookatEngine,
+        {},
+        RUNNING,
+        'VM resources',
+        ['Reset or remove Nookat Engine'],
+      ],
+      [
+        'another engine is in use',
+        EngineChoice.DetectedEngine,
+        {},
+        RUNNING,
+        'OrbStack',
+        ['Remove Nookat Engine'],
+      ],
+      [
+        'Nookat Engine is not set up yet',
+        EngineChoice.DetectedEngine,
+        { engineOptions: () => null, isColimaInstalled: () => false },
+        { Unreachable: { kind: 'NoDockerCli' } },
+        'Nookat Engine',
+        [],
+      ],
+    ])(
+      'shows them last on the page when %s',
+      async (
+        _,
+        choice,
+        situation,
+        status,
+        titleOfTheSituation,
+        removalTitles
+      ) => {
+        openSettingsOn(
+          choice,
+          {
+            ...situation,
+            engineLicenses: () => ENGINE_LICENSES,
+            terminalSetup: TERMINAL_SETUP,
+          },
+          status
+        );
+
+        const section = await screen.findByRole('region', {
+          name: LICENSES_TITLE,
+        });
+        await engineHeading(TERMINAL_TITLE);
+        await engineHeading(titleOfTheSituation);
+
+        const titles = sectionTitles();
+        expect(titles.slice(titles.indexOf(TERMINAL_TITLE))).toEqual([
+          TERMINAL_TITLE,
+          ...removalTitles,
+          LICENSES_TITLE,
+        ]);
+        expect(section.parentElement?.lastElementChild).toBe(section);
+        expect(
+          within(section).getAllByRole('button', { name: /^View license of / })
+        ).toHaveLength(ENGINE_LICENSES.length);
+      }
+    );
+
+    it.each([
+      ['there are none', () => []],
+      ['they cannot be read', () => Promise.reject('no answer')],
+    ])(
+      'keeps the rest of the page working when %s',
+      async (_, engineLicenses) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { backend } = openSettingsOn(EngineChoice.NookatEngine, {
+          engineLicenses,
+        });
+
+        expect(await engineHeading('VM resources')).toBeInTheDocument();
+        await settle();
+
+        expect(backend.count('get_engine_licenses')).toBe(1);
+        expect(screen.queryByText(LICENSES_TITLE)).not.toBeInTheDocument();
+        expect(screen.queryByText(/no answer/)).not.toBeInTheDocument();
+        expect(button('Stop Engine')).toBeEnabled();
+      }
+    );
+
+    it('shows only the loading text while the page checks the engine', async () => {
+      engineStatus.isChecking = true;
+      openSettingsOn(EngineChoice.NookatEngine, {
+        engineLicenses: () => ENGINE_LICENSES,
+      });
+      await settle();
+
+      expect(screen.getByText('Checking engine status...')).toBeInTheDocument();
+      expect(screen.queryByText(LICENSES_TITLE)).not.toBeInTheDocument();
+    });
   });
 });

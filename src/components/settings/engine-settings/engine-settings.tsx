@@ -16,6 +16,7 @@ import {
   EngineChoiceSection,
   EngineConfiguration,
   EngineHeader,
+  EngineLicenses,
   EngineProgress,
   EngineRemovalSection,
 } from './components';
@@ -416,6 +417,8 @@ export function EngineSettings() {
           isEngineBusy={isEngineBusy}
         />
       )}
+
+      <EngineLicenses />
     </div>
   );
 }
