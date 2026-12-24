@@ -5,7 +5,6 @@ import { EngineSetup } from '../types/engine-setup';
 
 export const ENGINE_PROGRAMS_PLAN: BinaryInstallPlan = {
   install_dir: '/Users/me/.nookat/engine',
-  bin_dir: '/Users/me/.nookat/engine/bin',
   components: [
     { name: 'Colima', version: '0.10.3' },
     { name: 'Lima', version: '2.2.1' },

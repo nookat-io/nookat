@@ -35,7 +35,6 @@ const ENGINE_STATUS_TONES: Record<EngineTone, StatusTone> = {
 };
 
 const OPERATION_LABELS: Record<InstallationOperation, string> = {
-  install: 'Installing',
   start: 'Starting',
   restart: 'Restarting',
 };
@@ -152,7 +151,6 @@ export function EngineSettings() {
 
   const isEngineRunning = state.colimaVm?.profile.status === 'Running';
   const isInstalling =
-    state.installationStep === 'installing' ||
     state.installationStep === 'starting-vm' ||
     state.installationStep === 'restarting' ||
     state.installationStep === 'validating';
@@ -233,9 +231,6 @@ export function EngineSettings() {
       error={state.error}
       onRetry={actions.handleRetry}
       onStopEngine={actions.handleStopEngine}
-      startPromptOpen={state.startPromptOpen}
-      onStartFromPrompt={actions.startEngineFromPrompt}
-      onDismissStartPrompt={actions.dismissStartPrompt}
       isSwitchingDockerContext={state.isSwitchingDockerContext}
       dockerContextError={state.dockerContextError}
       onSwitchDockerToColima={actions.switchDockerToColima}

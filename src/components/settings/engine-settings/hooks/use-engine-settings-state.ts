@@ -6,8 +6,6 @@ import { toast } from 'sonner';
 import { DockerInfo } from '../../../../types/docker-info';
 import { errorMessage } from '../../../../utils/error-message';
 import {
-  BinaryInstallPlan,
-  InstallationMethod,
   InstallationOperation,
   InstallationStep,
   InstallationProgress,
@@ -49,9 +47,6 @@ const validatingEngine =
     logs: [...previous.logs, completedLog],
   });
 
-const withoutHomebrew = (method: InstallationMethod): InstallationMethod =>
-  method === 'homebrew' ? 'binary' : method;
-
 function connectionTo(engine: ConnectedEngine | null): EngineConnection {
   return engine ? { kind: 'connected', engine } : { kind: 'disconnected' };
 }
@@ -59,11 +54,9 @@ function connectionTo(engine: ConnectedEngine | null): EngineConnection {
 export interface EngineSettingsState {
   colimaSupported: boolean | typeof SUPPORT_UNKNOWN;
   colimaSupportError: string | null;
-  method: InstallationMethod;
   installationOperation: InstallationOperation;
   installationStep: InstallationStep;
   stopStep: StopStep;
-  homebrewAvailable: boolean | null;
   colimaAvailable: boolean | null;
   colimaVm: ColimaVm | null;
   colimaVmError: string | null;
@@ -74,21 +67,16 @@ export interface EngineSettingsState {
   dockerInfo: DockerInfo | null;
   engineConnection: EngineConnection;
   showEngineConfig: boolean;
-  binaryInstallPlan: BinaryInstallPlan | null;
-  binaryInstallPlanError: string | null;
-  startPromptOpen: boolean;
   isSwitchingDockerContext: boolean;
   dockerContextError: string | null;
 }
 
 export interface EngineSettingsActions {
-  setMethod: (method: InstallationMethod) => void;
   setInstallationStep: (step: InstallationStep) => void;
   setStopStep: (step: StopStep) => void;
   changeSetting: ChangeColimaVmSetting;
   setError: (error: string | null) => void;
   setShowEngineConfig: (show: boolean) => void;
-  handleInstall: () => Promise<void>;
   handleStartEngine: () => Promise<void>;
   handleRetry: () => void;
   fetchEngineDetails: () => Promise<void>;
@@ -97,8 +85,6 @@ export interface EngineSettingsActions {
   handleStopEngine: () => Promise<void>;
   handleRestartEngine: () => Promise<void>;
   checkColimaSupport: () => Promise<void>;
-  dismissStartPrompt: () => void;
-  startEngineFromPrompt: () => Promise<void>;
   switchDockerToColima: () => Promise<void>;
 }
 
@@ -111,15 +97,11 @@ export function useEngineSettingsState(): [
   const [colimaSupportError, setColimaSupportError] = useState<string | null>(
     null
   );
-  const [method, setMethod] = useState<InstallationMethod>('homebrew');
   const [installationOperation, setInstallationOperation] =
-    useState<InstallationOperation>('install');
+    useState<InstallationOperation>('start');
   const [installationStep, setInstallationStep] =
     useState<InstallationStep>('idle');
   const [stopStep, setStopStep] = useState<StopStep>('idle');
-  const [homebrewAvailable, setHomebrewAvailable] = useState<boolean | null>(
-    null
-  );
   const [colimaAvailable, setColimaAvailable] = useState<boolean | null>(null);
   const [colimaVm, setColimaVm] = useState<ColimaVm | null>(null);
   const [colimaVmError, setColimaVmError] = useState<string | null>(null);
@@ -149,12 +131,6 @@ export function useEngineSettingsState(): [
   const { status: engineStatus } = useEngineStatus();
   const engineAnswers =
     typeof engineStatus === 'object' && 'Running' in engineStatus;
-  const [binaryInstallPlan, setBinaryInstallPlan] =
-    useState<BinaryInstallPlan | null>(null);
-  const [binaryInstallPlanError, setBinaryInstallPlanError] = useState<
-    string | null
-  >(null);
-  const [startPromptOpen, setStartPromptOpen] = useState(false);
   const [isSwitchingDockerContext, setIsSwitchingDockerContext] =
     useState(false);
   const [dockerContextError, setDockerContextError] = useState<string | null>(
@@ -251,46 +227,13 @@ export function useEngineSettingsState(): [
   }, [colimaAvailable, fetchColimaVm]);
 
   useEffect(() => {
-    if (colimaAvailable !== false) {
-      return;
-    }
-    invoke<BinaryInstallPlan>('get_binary_install_plan').then(
-      plan => {
-        setBinaryInstallPlan(plan);
-        setBinaryInstallPlanError(null);
-      },
+    invoke<boolean>('check_colima_availability').then(
+      setColimaAvailable,
       err => {
-        console.error('Error describing the binary installation:', err);
-        setBinaryInstallPlanError(errorMessage(err));
+        console.error('Error checking availability:', err);
+        setColimaAvailable(false);
       }
     );
-  }, [colimaAvailable]);
-
-  useEffect(() => {
-    const checkAvailability = async () => {
-      try {
-        const isHomebrewAvailable = await invoke<boolean>(
-          'check_homebrew_availability'
-        );
-        setHomebrewAvailable(isHomebrewAvailable);
-
-        const isColimaAvailable = await invoke<boolean>(
-          'check_colima_availability'
-        );
-        setColimaAvailable(isColimaAvailable);
-
-        if (!isHomebrewAvailable) {
-          setMethod(withoutHomebrew);
-        }
-      } catch (error) {
-        console.error('Error checking availability:', error);
-        setHomebrewAvailable(false);
-        setColimaAvailable(false);
-        setMethod(withoutHomebrew);
-      }
-    };
-
-    checkAvailability();
   }, []);
 
   useEffect(() => {
@@ -305,73 +248,31 @@ export function useEngineSettingsState(): [
   }, [fetchEngineDetails]);
 
   useEffect(() => {
-    if (
-      installationStep === 'installing' ||
-      installationStep === 'starting-vm'
-    ) {
-      const unlistenPromises: Promise<() => void>[] = [];
-
-      if (installationStep === 'installing') {
-        const unlistenInstall = listen('installation-progress', event => {
-          const progressData = event.payload as InstallationProgress;
-          setInstallationProgress(progressData);
-        });
-        unlistenPromises.push(unlistenInstall);
-
-        const unlistenComplete = listen('installation-complete', async () => {
-          setInstallationStep('complete');
-          setColimaAvailable(true);
-          setStartPromptOpen(true);
-          setInstallationProgress(prev => ({
-            step: 'Installation Complete!',
-            message:
-              'Colima has been successfully installed. You can now start the engine.',
-            percentage: 100,
-            logs: [
-              ...prev.logs,
-              '[INFO] Colima installation completed successfully',
-            ],
-          }));
-        });
-        unlistenPromises.push(unlistenComplete);
-
-        const unlistenError = listen('installation-error', event => {
-          const errorMsg = event.payload as string;
-          setError(errorMsg);
-          setInstallationStep('error');
-        });
-        unlistenPromises.push(unlistenError);
-      }
-
-      if (installationStep === 'starting-vm') {
-        const unlistenVMProgress = listen('vm-startup-progress', event => {
-          const progressData = event.payload as InstallationProgress;
-          setInstallationProgress(progressData);
-        });
-        unlistenPromises.push(unlistenVMProgress);
-
-        const unlistenVMComplete = listen('vm-startup-complete', () => {
-          setInstallationStep('validating');
-          setInstallationProgress(
-            validatingEngine('[INFO] Engine startup completed successfully')
-          );
-        });
-        unlistenPromises.push(unlistenVMComplete);
-
-        const unlistenVMError = listen('vm-startup-error', event => {
-          const errorMsg = event.payload as string;
-          setError(errorMsg);
-          setInstallationStep('error');
-        });
-        unlistenPromises.push(unlistenVMError);
-      }
-
-      return () => {
-        unlistenPromises.forEach(unlisten => {
-          unlisten.then(cleanup => cleanup());
-        });
-      };
+    if (installationStep !== 'starting-vm') {
+      return;
     }
+
+    const unlistenPromises = [
+      listen<InstallationProgress>('vm-startup-progress', event =>
+        setInstallationProgress(event.payload)
+      ),
+      listen('vm-startup-complete', () => {
+        setInstallationStep('validating');
+        setInstallationProgress(
+          validatingEngine('[INFO] Engine startup completed successfully')
+        );
+      }),
+      listen<string>('vm-startup-error', event => {
+        setError(event.payload);
+        setInstallationStep('error');
+      }),
+    ];
+
+    return () => {
+      unlistenPromises.forEach(unlisten => {
+        unlisten.then(cleanup => cleanup());
+      });
+    };
   }, [installationStep]);
 
   useEffect(() => {
@@ -480,27 +381,6 @@ export function useEngineSettingsState(): [
     return () => clearTimeout(backToIdle);
   }, [stopStep, fetchEngineDetails, fetchColimaVm]);
 
-  const handleInstall = async () => {
-    setInstallationOperation('install');
-    setInstallationStep('installing');
-    setError(null);
-    setInstallationProgress({
-      step: 'Starting installation...',
-      message: 'Preparing to install Colima',
-      percentage: null,
-      logs: ['[INFO] Starting Colima installation...'],
-    });
-
-    try {
-      const methodEnum = method === 'homebrew' ? 'Homebrew' : 'Binary';
-      await invoke('install_colima_command', { method: methodEnum });
-    } catch (error) {
-      console.error('Installation failed:', error);
-      setError(errorMessage(error));
-      setInstallationStep('error');
-    }
-  };
-
   const handleStartEngine = async () => {
     setInstallationOperation('start');
     setInstallationStep('starting-vm');
@@ -567,13 +447,6 @@ export function useEngineSettingsState(): [
     }
   };
 
-  const dismissStartPrompt = () => setStartPromptOpen(false);
-
-  const startEngineFromPrompt = () => {
-    setStartPromptOpen(false);
-    return handleStartEngine();
-  };
-
   const switchDockerToColima = () => {
     setIsSwitchingDockerContext(true);
     setDockerContextError(null);
@@ -617,11 +490,9 @@ export function useEngineSettingsState(): [
   const state: EngineSettingsState = {
     colimaSupported,
     colimaSupportError,
-    method,
     installationOperation,
     installationStep,
     stopStep,
-    homebrewAvailable,
     colimaAvailable,
     colimaVm,
     colimaVmError,
@@ -632,21 +503,16 @@ export function useEngineSettingsState(): [
     dockerInfo,
     engineConnection,
     showEngineConfig,
-    binaryInstallPlan,
-    binaryInstallPlanError,
-    startPromptOpen,
     isSwitchingDockerContext,
     dockerContextError,
   };
 
   const actions: EngineSettingsActions = {
-    setMethod,
     setInstallationStep,
     setStopStep,
     changeSetting,
     setError,
     setShowEngineConfig,
-    handleInstall,
     handleStartEngine,
     handleRetry,
     fetchEngineDetails,
@@ -655,8 +521,6 @@ export function useEngineSettingsState(): [
     handleStopEngine,
     handleRestartEngine,
     checkColimaSupport,
-    dismissStartPrompt,
-    startEngineFromPrompt,
     switchDockerToColima,
   };
 

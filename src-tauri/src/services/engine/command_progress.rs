@@ -35,13 +35,6 @@ impl CommandProgress {
         self.begin(step, command, &format!("Running: {command}"));
     }
 
-    pub fn begin_homebrew_install(&mut self, package: &str, position: usize, total: usize) {
-        self.begin_command(
-            &format!("Installing {package} with Homebrew ({position} of {total})..."),
-            &format!("brew install {package}"),
-        );
-    }
-
     pub fn output_line(&mut self, line: &str) {
         self.progress.message = line.to_string();
         self.log(line.to_string());
@@ -73,97 +66,84 @@ impl CommandProgress {
 mod tests {
     use super::*;
 
-    fn installing_colima() -> CommandProgress {
+    const STARTING_COLIMA: &str = r#"time="..." level=info msg="starting colima""#;
+    const CREATING_THE_VM: &str = r#"time="..." level=info msg="creating and starting ...""#;
+
+    fn starting_colima() -> CommandProgress {
         let mut progress = CommandProgress::new(
-            "Installing Colima...",
-            "Installing Colima with Homebrew",
-            "Installing Colima with Homebrew",
+            "Checking Colima status...",
+            "Verifying current VM status",
+            "Checking Colima status",
         );
-        progress.begin_homebrew_install("colima", 1, 2);
+        progress.begin_command("Starting VM...", "colima start default");
         progress
     }
 
     #[test]
     fn shows_each_output_line_as_the_message_and_logs_it() {
-        let mut progress = installing_colima();
+        let mut progress = starting_colima();
 
-        progress.output_line("==> Fetching colima");
-        progress.output_line("==> Pouring colima--0.8.1.arm64_sonoma.bottle.tar.gz");
+        progress.output_line(STARTING_COLIMA);
+        progress.output_line(CREATING_THE_VM);
 
         let current = progress.current();
-        assert_eq!(
-            current.message,
-            "==> Pouring colima--0.8.1.arm64_sonoma.bottle.tar.gz"
-        );
+        assert_eq!(current.message, CREATING_THE_VM);
         assert_eq!(
             current.logs[current.logs.len() - 2..],
-            [
-                "==> Fetching colima",
-                "==> Pouring colima--0.8.1.arm64_sonoma.bottle.tar.gz"
-            ]
+            [STARTING_COLIMA, CREATING_THE_VM]
         );
     }
 
     #[test]
-    fn logs_the_command_it_runs() {
-        let progress = installing_colima();
+    fn names_the_step_and_shows_and_logs_the_command_it_runs() {
+        let progress = starting_colima();
 
+        let current = progress.current();
+        assert_eq!(current.step, "Starting VM...");
+        assert_eq!(current.message, "colima start default");
         assert_eq!(
-            progress.current().logs.last().unwrap(),
-            "[INFO] Running: brew install colima"
+            current.logs.last().unwrap(),
+            "[INFO] Running: colima start default"
         );
     }
 
     #[test]
     fn reports_no_percentage_while_a_command_runs_and_100_once_it_ends() {
-        let mut succeeding = installing_colima();
-        succeeding.output_line("==> Pouring colima");
+        let mut succeeding = starting_colima();
+        succeeding.output_line(STARTING_COLIMA);
         assert_eq!(succeeding.current().percentage, None);
 
-        succeeding.succeed("Installation complete", "Colima installed");
+        succeeding.succeed("VM startup complete", "Colima VM started successfully");
         assert_eq!(succeeding.current().percentage, Some(100));
         assert_eq!(
             succeeding.current().logs.last().unwrap(),
-            "[INFO] Colima installed"
+            "[INFO] Colima VM started successfully"
         );
 
-        let mut failing = installing_colima();
-        failing.output_line("Error: Download failed");
+        let mut failing = starting_colima();
+        failing.output_line(STARTING_COLIMA);
         assert_eq!(failing.current().percentage, None);
 
         failing.fail(
-            "Installation failed",
-            "Failed to install Colima",
-            "Failed to install colima: Error: Download failed",
+            "VM startup failed",
+            "Failed to start Colima",
+            "Failed to start Colima: exit status 1",
         );
         assert_eq!(failing.current().percentage, Some(100));
         assert_eq!(
             failing.current().logs.last().unwrap(),
-            "[ERROR] Failed to install colima: Error: Download failed"
+            "[ERROR] Failed to start Colima: exit status 1"
         );
     }
 
     #[test]
     fn starts_each_step_without_a_percentage() {
-        let mut progress = installing_colima();
-        progress.succeed("Colima installed", "Colima installed");
+        let mut progress = starting_colima();
+        progress.succeed("VM startup complete", "Colima VM started successfully");
 
-        progress.begin_homebrew_install("docker", 2, 2);
+        progress.begin_command("Starting VM...", "colima start work");
 
         assert_eq!(progress.current().percentage, None);
-    }
-
-    #[test]
-    fn names_the_homebrew_package_and_its_position() {
-        let mut progress = installing_colima();
-
-        progress.begin_homebrew_install("docker", 2, 2);
-
-        assert_eq!(
-            progress.current().step,
-            "Installing docker with Homebrew (2 of 2)..."
-        );
-        assert_eq!(progress.current().message, "brew install docker");
     }
 
     #[test]

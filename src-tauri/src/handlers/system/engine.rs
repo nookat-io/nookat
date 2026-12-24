@@ -1,13 +1,10 @@
-use crate::entities::{
-    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineSetup, InstallationMethod,
-};
+use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineSetup};
 use crate::entities::{ConnectedEngine, EngineStatus};
 use crate::services::engine::{
-    binary_install_plan, describe_connected_engine, install_colima, is_managed_colima_available,
+    binary_install_plan, describe_connected_engine, is_managed_colima_available,
     managed_colima_endpoint, read_colima_vm, restart_colima_vm, start_colima_vm,
     start_nookat_engine_setup, stop_colima_vm, use_colima_docker_context, COLIMA_MANAGED,
 };
-use crate::services::shell::is_homebrew_available;
 use crate::state::{CurrentEngineSetup, SharedEngineState};
 use tauri::State;
 use tracing::{debug, info, instrument};
@@ -45,22 +42,6 @@ pub async fn get_connected_engine(
         info.name.as_deref(),
         managed_colima_endpoint().as_deref(),
     )))
-}
-
-#[tauri::command]
-#[instrument(skip_all, err)]
-pub async fn check_homebrew_availability(app: tauri::AppHandle) -> Result<bool, String> {
-    is_homebrew_available(&app).await
-}
-
-#[tauri::command]
-#[instrument(skip_all, err)]
-pub async fn install_colima_command(
-    app: tauri::AppHandle,
-    method: InstallationMethod,
-) -> Result<(), String> {
-    info!("Installing Colima via {:?}", method);
-    install_colima(&app, method).await
 }
 
 #[tauri::command]

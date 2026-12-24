@@ -1,15 +1,7 @@
-export type InstallationMethod = 'homebrew' | 'binary';
-
 export type InstallationStep =
-  | 'idle'
-  | 'installing'
-  | 'starting-vm'
-  | 'restarting'
-  | 'validating'
-  | 'complete'
-  | 'error';
+  'idle' | 'starting-vm' | 'restarting' | 'validating' | 'complete' | 'error';
 
-export type InstallationOperation = 'install' | 'start' | 'restart';
+export type InstallationOperation = 'start' | 'restart';
 
 export type EngineOperation = InstallationOperation | 'stop';
 
@@ -107,7 +99,6 @@ export interface BinaryComponent {
 
 export interface BinaryInstallPlan {
   install_dir: string;
-  bin_dir: string;
   components: BinaryComponent[];
   download_bytes: number;
   installed_bytes: number;

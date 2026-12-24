@@ -1,6 +1,5 @@
 use crate::entities::{
-    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineChoice, EngineSetup,
-    InstallationMethod, TerminalSetup,
+    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineChoice, EngineSetup, TerminalSetup,
 };
 use crate::services::engine::{colima_unmanaged, InstalledColima};
 use crate::state::CurrentEngineSetup;
@@ -42,11 +41,6 @@ pub async fn installed_managed_colima(_app: &AppHandle) -> Result<Option<Install
 #[instrument(skip_all, err)]
 pub async fn is_managed_colima_available(_app: &AppHandle) -> Result<bool, String> {
     Ok(false)
-}
-
-#[instrument(skip_all, err)]
-pub async fn install_colima(_app: &AppHandle, _method: InstallationMethod) -> Result<(), String> {
-    colima_unmanaged()
 }
 
 #[instrument(skip_all, err)]

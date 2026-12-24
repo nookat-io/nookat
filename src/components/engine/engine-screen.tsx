@@ -44,7 +44,6 @@ const KIND_ICONS: Record<EngineScreenKind, LucideIcon> = {
 };
 
 const BUSY_STEPS: InstallationStep[] = [
-  'installing',
   'starting-vm',
   'restarting',
   'validating',

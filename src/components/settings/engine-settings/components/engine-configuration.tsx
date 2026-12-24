@@ -14,7 +14,6 @@ import {
 import { Callout } from '../../../ui/callout';
 import { VmResources } from './vm-resources';
 import { EngineActions, EngineProgress } from './engine-actions';
-import { StartEnginePrompt } from './start-engine-prompt';
 import { DockerContextNotice } from './docker-context-notice';
 import { colimaStartEffect } from './colima-start-effect';
 import { colimaName } from '../../../engine/engine-diagnosis';
@@ -78,9 +77,6 @@ interface EngineConfigurationProps {
   error: string | null;
   onRetry?: () => void;
   onStopEngine: () => void;
-  startPromptOpen: boolean;
-  onStartFromPrompt: () => void;
-  onDismissStartPrompt: () => void;
   isSwitchingDockerContext: boolean;
   dockerContextError: string | null;
   onSwitchDockerToColima: () => void;
@@ -112,9 +108,6 @@ export function EngineConfiguration({
   error,
   onRetry,
   onStopEngine,
-  startPromptOpen,
-  onStartFromPrompt,
-  onDismissStartPrompt,
   isSwitchingDockerContext,
   dockerContextError,
   onSwitchDockerToColima,
@@ -234,13 +227,6 @@ export function EngineConfiguration({
           />
         </SettingsSection>
       )}
-      <StartEnginePrompt
-        open={startPromptOpen && !isEngineRunning}
-        otherEngineName={otherEngine?.name ?? null}
-        activatesDockerContext={activatesDockerContext}
-        onStart={onStartFromPrompt}
-        onDismiss={onDismissStartPrompt}
-      />
     </>
   );
 }

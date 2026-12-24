@@ -1,11 +1,9 @@
 use crate::entities::{
     BinaryInstallPlan, ColimaEngineStopProgress, ColimaHost, ColimaProfileStatus, ColimaVm,
-    ColimaVmSettingsChanges, DockerCliContext, EngineChoice, EngineSetup, InstallationMethod,
-    TerminalSetup,
+    ColimaVmSettingsChanges, DockerCliContext, EngineChoice, EngineSetup, TerminalSetup,
 };
 use crate::services::binary_install::{
-    install_plan, install_releases, pinned_releases, Downloader, InstallEvent, InstallProgress,
-    ReleaseArtifact,
+    install_plan, install_releases, pinned_releases, Downloader, InstallEvent, ReleaseArtifact,
 };
 use crate::services::colima::{
     colima_docker_context_name, colima_home, colima_profile_name, docker_responds_on,
@@ -15,9 +13,9 @@ use crate::services::colima::{
 use crate::services::engine::{should_stop_vm, CommandProgress, InstalledColima};
 use crate::services::engine_setup::{start_setup, SetupOperations};
 use crate::services::shell::{
-    colima_profile_status, inspect_current_docker_context, install_package_via_homebrew,
-    installed_colima_profile_status, is_colima_available, list_colima_instances, read_colima_host,
-    start_colima, stop_colima, use_docker_context, DockerOfTheLoginShell,
+    colima_profile_status, inspect_current_docker_context, installed_colima_profile_status,
+    is_colima_available, list_colima_instances, read_colima_host, start_colima, stop_colima,
+    use_docker_context, DockerOfTheLoginShell,
 };
 use crate::services::terminal_setup::{
     read_docker_in_terminal, remove_nookat_context, use_nookat_context,
@@ -25,15 +23,12 @@ use crate::services::terminal_setup::{
 use crate::services::{store_engine_choice_if_undecided, terminal_setup, ConfigService};
 use crate::state::{CurrentEngineSetup, SharedEngineState};
 use serde::Serialize;
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::{debug, instrument, warn};
 
-const INSTALLATION_PROGRESS: &str = "installation-progress";
 const ENGINE_SETUP_UPDATE: &str = "engine-setup-update";
-const HOMEBREW_PACKAGES: [&str; 2] = ["colima", "docker"];
 
 const STATUS_POLL_INTERVAL: Duration = Duration::from_millis(500);
 const DOCKER_READY_TIMEOUT: Duration = Duration::from_secs(60);
@@ -267,109 +262,6 @@ pub async fn binary_install_plan(app_handle: &AppHandle) -> Result<BinaryInstall
 
 async fn is_colima_running(app_handle: &AppHandle, colima: &ManagedColima) -> Result<bool, String> {
     Ok(colima_profile_status(app_handle, colima).await? == ColimaProfileStatus::Running)
-}
-
-#[instrument(skip_all, err)]
-pub async fn install_colima(
-    app_handle: &AppHandle,
-    method: InstallationMethod,
-) -> Result<(), String> {
-    debug!("Starting Colima installation via {:?}", method);
-
-    match method {
-        InstallationMethod::Homebrew => {
-            run_installation(app_handle, install_via_homebrew(app_handle.clone())).await
-        }
-        InstallationMethod::Binary => {
-            run_installation(app_handle, install_pinned_releases(app_handle.clone())).await
-        }
-    }
-}
-
-async fn run_installation(
-    app_handle: &AppHandle,
-    installation: impl Future<Output = Result<(), String>> + Send + 'static,
-) -> Result<(), String> {
-    let result = tokio::spawn(installation)
-        .await
-        .map_err(|e| format!("Installation task failed: {}", e))?;
-
-    match &result {
-        Ok(()) => emit(app_handle, "installation-complete", ()),
-        Err(e) => emit(app_handle, "installation-error", e),
-    }
-
-    result
-}
-
-#[instrument(skip_all, err)]
-async fn install_via_homebrew(app_handle: AppHandle) -> Result<(), String> {
-    debug!("Installing Colima via Homebrew");
-
-    let report = |progress: &CommandProgress| {
-        emit(&app_handle, INSTALLATION_PROGRESS, progress.current());
-    };
-
-    let mut progress = CommandProgress::new(
-        "Installing Colima...",
-        "Installing Colima with Homebrew",
-        "Installing Colima with Homebrew",
-    );
-
-    for (index, package) in HOMEBREW_PACKAGES.iter().enumerate() {
-        progress.begin_homebrew_install(package, index + 1, HOMEBREW_PACKAGES.len());
-        report(&progress);
-
-        let installed = install_package_via_homebrew(&app_handle, package, |line| {
-            progress.output_line(line);
-            report(&progress);
-        })
-        .await;
-
-        if let Err(e) = installed {
-            progress.fail(
-                "Installation failed",
-                &format!("Failed to install Colima: {}", e),
-                &e,
-            );
-            report(&progress);
-            return Err(e);
-        }
-    }
-
-    progress.succeed(
-        "Installation complete",
-        "Colima installation completed successfully",
-    );
-    report(&progress);
-
-    Ok(())
-}
-
-#[instrument(skip_all, err)]
-async fn install_pinned_releases(app_handle: AppHandle) -> Result<(), String> {
-    let host = read_colima_host(&app_handle).await?;
-    let releases = pinned_releases(host.architecture);
-    let prefix = NookatEngine::in_home(&home_dir()?).programs_prefix();
-    let downloader = Downloader::new()?;
-    debug!("Installing {} releases into {:?}", releases.len(), prefix);
-
-    let mut progress = InstallProgress::new(&releases, &prefix);
-    emit(&app_handle, INSTALLATION_PROGRESS, progress.current());
-
-    let result = install_releases(&downloader, &releases, &prefix, |event| {
-        if progress.record(&event) {
-            emit(&app_handle, INSTALLATION_PROGRESS, progress.current());
-        }
-    })
-    .await;
-
-    if let Err(e) = &result {
-        progress.record_failure(e);
-        emit(&app_handle, INSTALLATION_PROGRESS, progress.current());
-    }
-
-    result
 }
 
 struct NookatEngineOnThisMac {

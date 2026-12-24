@@ -4,7 +4,6 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineStatus } from '../../../../types/engine-status';
 import {
-  BinaryInstallPlan,
   ColimaEngineStopProgressType,
   ColimaVm,
   ConnectedEngine,
@@ -65,20 +64,10 @@ const runningProfile = (cpus = 8): ColimaVm => {
   return { ...vm, profile: { ...vm.profile, status: 'Running' } };
 };
 
-const PLAN: BinaryInstallPlan = {
-  install_dir: '/Users/me/.nookat/engine',
-  bin_dir: '/Users/me/.nookat/engine/bin',
-  components: [{ name: 'Colima', version: '0.10.3' }],
-  download_bytes: 15_656_320,
-  installed_bytes: 15_656_320,
-};
-
 interface Backend {
   colimaSupported?: () => Promise<boolean>;
-  homebrewAvailable?: boolean | (() => Promise<boolean>);
-  colimaAvailable?: boolean;
+  colimaAvailable?: () => Promise<boolean>;
   colimaVm?: () => Promise<ColimaVm>;
-  installColima?: () => Promise<null>;
   startEngine?: () => Promise<null>;
   restartEngine?: () => Promise<null>;
   dockerInfo?: () => Promise<unknown>;
@@ -88,10 +77,8 @@ interface Backend {
 
 function mockBackend({
   colimaSupported = async () => true,
-  homebrewAvailable = true,
-  colimaAvailable = true,
+  colimaAvailable = async () => true,
   colimaVm = async () => stoppedProfile(),
-  installColima = async () => null,
   startEngine = async () => null,
   restartEngine = async () => null,
   dockerInfo = async () => ({ server_version: '28.0.0' }),
@@ -101,28 +88,18 @@ function mockBackend({
   const calls: string[] = [];
   const startRequests: unknown[] = [];
   const restartRequests: unknown[] = [];
-  const installRequests: unknown[] = [];
   mockIPC(
     (cmd, args) => {
       calls.push(cmd);
       switch (cmd) {
         case 'is_colima_supported':
           return colimaSupported();
-        case 'check_homebrew_availability':
-          return typeof homebrewAvailable === 'function'
-            ? homebrewAvailable()
-            : homebrewAvailable;
         case 'check_colima_availability':
-          return colimaAvailable;
+          return colimaAvailable();
         case 'get_docker_info':
           return dockerInfo();
         case 'get_connected_engine':
           return connectedEngine();
-        case 'install_colima_command':
-          installRequests.push(args);
-          return installColima();
-        case 'get_binary_install_plan':
-          return PLAN;
         case 'use_colima_docker_context_command':
           return switchDockerContext();
         case 'get_colima_vm':
@@ -142,10 +119,10 @@ function mockBackend({
     { shouldMockEvents: true }
   );
   return {
+    calls,
     count: (cmd: string) => calls.filter(call => call === cmd).length,
     startRequests,
     restartRequests,
-    installRequests,
   };
 }
 
@@ -202,45 +179,39 @@ describe('useEngineSettingsState', () => {
     expect(backend.count('is_colima_supported')).toBe(1);
   });
 
-  it('checks Homebrew and Colima once and not again when the method changes', async () => {
+  it('checks Colima once and asks only about the engine when it opens', async () => {
     const backend = mockBackend();
-    const { state, actions } = renderEngineSettings();
-    await waitFor(() => expect(state().colimaAvailable).toBe(true));
-
-    act(() => actions().setMethod('binary'));
-    act(() => actions().setMethod('homebrew'));
-    await act(flushPromises);
-
-    expect(backend.count('check_homebrew_availability')).toBe(1);
-    expect(backend.count('check_colima_availability')).toBe(1);
-    expect(backend.count('is_colima_supported')).toBe(1);
-  });
-
-  it('checks once on a Mac without Homebrew and selects the binary installation', async () => {
-    const backend = mockBackend({ homebrewAvailable: false });
     const { state } = renderEngineSettings();
-    await waitFor(() => expect(state().method).toBe('binary'));
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
     await act(flushPromises);
 
-    expect(backend.count('check_homebrew_availability')).toBe(1);
+    expect(state().colimaAvailable).toBe(true);
     expect(backend.count('check_colima_availability')).toBe(1);
+    expect(new Set(backend.calls)).toEqual(
+      new Set([
+        'is_colima_supported',
+        'check_colima_availability',
+        'get_docker_info',
+        'get_connected_engine',
+        'get_colima_vm',
+      ])
+    );
   });
 
-  it('checks once and selects the binary installation when a check fails', async () => {
+  it('counts Colima as not installed when the check fails, and does not check again', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const backend = mockBackend({
-      homebrewAvailable: () => Promise.reject('which brew: exit status 1'),
+      colimaAvailable: () => Promise.reject('which colima: exit status 1'),
     });
     const { state } = renderEngineSettings();
-    await waitFor(() => expect(state().method).toBe('binary'));
+    await waitFor(() => expect(state().colimaAvailable).toBe(false));
     await act(flushPromises);
 
-    expect(state().homebrewAvailable).toBe(false);
-    expect(state().colimaAvailable).toBe(false);
-    expect(backend.count('check_homebrew_availability')).toBe(1);
+    expect(backend.count('check_colima_availability')).toBe(1);
+    expect(backend.count('get_colima_vm')).toBe(0);
   });
 
-  it('keeps support unknown, not unsupported, when the probe fails, so the install and start controls stay reachable on macOS', async () => {
+  it('keeps support unknown, not unsupported, when the probe fails, so the start controls stay reachable on macOS', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockBackend({
       colimaSupported: async () => {
@@ -281,14 +252,13 @@ describe('useEngineSettingsState', () => {
   });
 
   it('reads engine info even without Colima, since the engine may be Docker Desktop or a Linux daemon', async () => {
-    mockBackend({ homebrewAvailable: false, colimaAvailable: false });
+    mockBackend({ colimaAvailable: async () => false });
     const { state } = renderEngineSettings();
 
     await waitFor(() =>
       expect(state().dockerInfo).toEqual({ server_version: '28.0.0' })
     );
     expect(state().colimaAvailable).toBe(false);
-    expect(state().method).toBe('binary');
   });
 
   it('reloads the engine info when the engine stops answering and again when it is back', async () => {
@@ -464,7 +434,7 @@ describe('useEngineSettingsState', () => {
     expect(state().error).toBe('colima stop: exit status 1');
   });
 
-  it('remembers that the engine start failed, not the installation, so the failure is titled after the start', async () => {
+  it('remembers that the engine start failed, so the failure is titled after the start', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockBackend({
       startEngine: () => Promise.reject('colima start: exit status 1'),
@@ -479,22 +449,6 @@ describe('useEngineSettingsState', () => {
     expect(state().error).toBe('colima start: exit status 1');
   });
 
-  it('remembers that the installation failed when the install command rejects', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockBackend({
-      colimaAvailable: false,
-      installColima: () => Promise.reject('brew install colima: exit status 1'),
-    });
-    const { state, actions } = renderEngineSettings();
-    await waitFor(() => expect(state().dockerInfo).not.toBeNull());
-
-    await act(() => actions().handleInstall());
-
-    expect(state().installationOperation).toBe('install');
-    expect(state().installationStep).toBe('error');
-    expect(state().error).toBe('brew install colima: exit status 1');
-  });
-
   it('reads the Colima profile once Colima is available, so the form shows its real values', async () => {
     mockBackend();
     const { state } = renderEngineSettings();
@@ -504,7 +458,7 @@ describe('useEngineSettingsState', () => {
   });
 
   it('does not read a Colima profile while Colima is not installed', async () => {
-    const backend = mockBackend({ colimaAvailable: false });
+    const backend = mockBackend({ colimaAvailable: async () => false });
     const { state } = renderEngineSettings();
 
     await waitFor(() => expect(state().colimaAvailable).toBe(false));
@@ -839,71 +793,6 @@ describe('useEngineSettingsState', () => {
     await vi.advanceTimersByTimeAsync(2000);
 
     expect(engineLoads(backend)).toEqual(loadsWhileOpen);
-  });
-
-  it('describes the binary installation while Colima is not installed', async () => {
-    mockBackend({ homebrewAvailable: false, colimaAvailable: false });
-    const { state } = renderEngineSettings();
-
-    await waitFor(() => expect(state().binaryInstallPlan).toEqual(PLAN));
-    expect(state().method).toBe('binary');
-  });
-
-  it('does not describe the binary installation once Colima is installed', async () => {
-    const backend = mockBackend();
-    const { state } = renderEngineSettings();
-
-    await waitFor(() => expect(state().colimaVm).not.toBeNull());
-
-    expect(backend.count('get_binary_install_plan')).toBe(0);
-  });
-
-  it('installs with the binary method', async () => {
-    const backend = mockBackend({
-      homebrewAvailable: false,
-      colimaAvailable: false,
-    });
-    const { state, actions } = renderEngineSettings();
-    await waitFor(() => expect(state().binaryInstallPlan).not.toBeNull());
-
-    await act(() => actions().handleInstall());
-
-    expect(backend.installRequests).toEqual([{ method: 'Binary' }]);
-  });
-
-  it('offers to start the engine once the installation completes', async () => {
-    const backend = mockBackend({
-      homebrewAvailable: false,
-      colimaAvailable: false,
-    });
-    const { state, actions } = renderEngineSettings();
-    await waitFor(() => expect(state().binaryInstallPlan).not.toBeNull());
-    await act(() => actions().handleInstall());
-    await act(flushPromises);
-
-    await act(() => emit('installation-complete'));
-
-    expect(state().startPromptOpen).toBe(true);
-    expect(state().colimaAvailable).toBe(true);
-
-    await act(() => actions().startEngineFromPrompt());
-
-    expect(state().startPromptOpen).toBe(false);
-    expect(backend.startRequests).toEqual([{ changes: {} }]);
-  });
-
-  it('closes the start prompt without starting when the user declines', async () => {
-    const backend = mockBackend({ colimaAvailable: false });
-    const { state, actions } = renderEngineSettings();
-    await waitFor(() => expect(state().binaryInstallPlan).not.toBeNull());
-    await act(() => actions().handleInstall());
-    await act(flushPromises);
-    await act(() => emit('installation-complete'));
-
-    act(() => actions().dismissStartPrompt());
-
-    expect(state().startPromptOpen).toBe(false);
-    expect(backend.startRequests).toEqual([]);
   });
 
   it('switches docker to Colima and reads the context again', async () => {

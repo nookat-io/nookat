@@ -14,7 +14,6 @@ interface ConfirmDialogProps {
   showCancel?: boolean;
   confirmText?: string;
   confirmVariant?: ButtonProps['variant'];
-  cancelText?: string;
   onConfirm: () => void;
   onCancel?: () => void;
   confirmDisabled?: boolean;
@@ -27,7 +26,6 @@ export function ConfirmDialog({
   showCancel = true,
   confirmText = 'Confirm',
   confirmVariant = 'destructive',
-  cancelText = 'Cancel',
   onConfirm,
   onCancel,
   confirmDisabled = false,
@@ -48,7 +46,7 @@ export function ConfirmDialog({
       <DialogFooter className="pt-2">
         {showCancel && (
           <Button variant="outline" onClick={onCancel}>
-            {cancelText}
+            Cancel
           </Button>
         )}
         <Button
