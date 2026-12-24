@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { recordCommands } from '../../tests/containers';
 import { announceSetup, engineSetup, later } from '../../tests/engine-setup';
 import { EngineSetup } from '../../types/engine-setup';
+import { EngineStatus } from '../../types/engine-status';
 import { useEngineSetup } from './use-engine-setup';
 
 function renderSetup({
@@ -143,5 +144,74 @@ describe('useEngineSetup', () => {
     await announceSetup({ status: 'Complete', step: 'StartVm' });
 
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it.each(['Failed', 'Complete'] as const)(
+    'forgets a setup with the status %s and can start again',
+    async status => {
+      const { control, ready, count } = renderSetup();
+      await ready();
+      await announceSetup({ status, step: 'StartVm', error: 'timeout' });
+
+      act(() => control().forget());
+      expect(control()).toMatchObject({ setup: null, isBusy: false });
+      await act(() => control().start());
+
+      expect(control()).toMatchObject({ setup: engineSetup(), isBusy: true });
+      expect(count('set_up_nookat_engine')).toBe(1);
+    }
+  );
+
+  describe('when the engine status changes', () => {
+    const FAILED = engineSetup({ status: 'Failed', error: 'no network' });
+
+    async function renderNextToAnEngine(shown: EngineSetup) {
+      const answers: { current: () => unknown } = { current: () => shown };
+      recordCommands(
+        { get_engine_setup: () => answers.current() },
+        { shouldMockEvents: true }
+      );
+      const { result, rerender } = renderHook(
+        ({ status }) => useEngineSetup(() => {}, status),
+        { initialProps: { status: { Running: 'Docker' } as EngineStatus } }
+      );
+      await waitFor(() => expect(result.current.setup).toEqual(shown));
+      return {
+        setup: () => result.current.setup,
+        stopTheEngine: (answer: () => unknown) => {
+          answers.current = answer;
+          return act(async () =>
+            rerender({ status: { Unreachable: { kind: 'NoEngine' } } })
+          );
+        },
+      };
+    }
+
+    const RUNNING = engineSetup({ step: 'StartVm' });
+    const COMPLETE = engineSetup({ status: 'Complete', step: 'StartVm' });
+
+    it.each([
+      ['drops a failed setup that the backend forgot', FAILED, null, null],
+      ['keeps a failed setup the backend knows', FAILED, FAILED, FAILED],
+      ['keeps a running setup', RUNNING, null, RUNNING],
+      ['keeps a complete setup', COMPLETE, null, COMPLETE],
+    ])('%s', async (_, shown, answer, expected) => {
+      const { setup, stopTheEngine } = await renderNextToAnEngine(shown);
+
+      await stopTheEngine(() => answer);
+
+      expect(setup()).toEqual(expected);
+    });
+
+    it('keeps an event that arrives during the read', async () => {
+      const answer = later<null>();
+      const { setup, stopTheEngine } = await renderNextToAnEngine(FAILED);
+      await stopTheEngine(() => answer.promise);
+
+      await announceSetup({ ...FAILED, step: 'StartVm' });
+      await act(async () => answer.answer(null));
+
+      expect(setup()).toEqual({ ...FAILED, step: 'StartVm' });
+    });
   });
 });

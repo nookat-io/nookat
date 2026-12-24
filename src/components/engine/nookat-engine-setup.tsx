@@ -110,6 +110,10 @@ function useBinaryInstallPlan(): BinaryInstallPlan | null {
   return plan;
 }
 
+export function InstallationSummary() {
+  return whatWillBeInstalled(useBinaryInstallPlan());
+}
+
 function StepProgress({
   setup,
   whileRunning,
@@ -204,15 +208,25 @@ function buttonLabel(setup: EngineSetup | null, isBusy: boolean): string {
   return setup ? 'Continue setup' : 'Set up Nookat Engine';
 }
 
+interface NookatEngineSetupProps extends EngineSetupControl {
+  wayBack?: {
+    engineName: string;
+    isPending: boolean;
+    onStay: () => void;
+  };
+}
+
 export function NookatEngineSetup({
   setup,
   isBusy,
   commandError,
   start,
-}: EngineSetupControl) {
+  wayBack,
+}: NookatEngineSetupProps) {
   const plan = useBinaryInstallPlan();
   const [showLogs, setShowLogs] = useState(false);
   const showsSteps = setup !== null || isBusy;
+  const didNotFinish = setup?.status === 'Failed' || commandError !== null;
 
   return (
     <SettingsSection
@@ -258,14 +272,25 @@ export function NookatEngineSetup({
         </Callout>
       )}
 
-      <Button onClick={start} disabled={isBusy}>
-        {isBusy ? (
-          <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
-        ) : (
-          <Download className="h-4 w-4 mr-2" aria-hidden="true" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={start} disabled={isBusy || wayBack?.isPending}>
+          {isBusy ? (
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+          ) : (
+            <Download className="h-4 w-4 mr-2" aria-hidden="true" />
+          )}
+          {buttonLabel(setup, isBusy)}
+        </Button>
+        {wayBack && didNotFinish && !isBusy && (
+          <Button
+            variant="outline"
+            onClick={wayBack.onStay}
+            disabled={wayBack.isPending}
+          >
+            Stay on {wayBack.engineName}
+          </Button>
         )}
-        {buttonLabel(setup, isBusy)}
-      </Button>
+      </div>
 
       {setup && setup.logs.length > 0 && (
         <CollapsibleSection

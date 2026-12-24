@@ -286,4 +286,27 @@ describe('NookatEngineSetup', () => {
     await announceSetup({ step: 'InstallPrograms' });
     expect(status).toHaveTextContent('Step 2 of 4: Install the programs');
   });
+
+  it('offers no way back during a setup and blocks its buttons while going back', () => {
+    recordCommands({ get_binary_install_plan: () => ENGINE_PROGRAMS_PLAN });
+    const stay = { name: 'Stay on OrbStack' };
+    const setupWithAWayBack = (setup: EngineSetup, isPending: boolean) => (
+      <NookatEngineSetup
+        setup={setup}
+        isBusy={setup.status === 'Running'}
+        commandError={null}
+        start={async () => {}}
+        wayBack={{ engineName: 'OrbStack', isPending, onStay: () => {} }}
+      />
+    );
+    const { rerender } = render(setupWithAWayBack(engineSetup(), false));
+    expect(screen.queryByRole('button', stay)).not.toBeInTheDocument();
+
+    rerender(setupWithAWayBack(engineSetup({ status: 'Failed' }), true));
+
+    expect(screen.getByRole('button', stay)).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Continue setup' })
+    ).toBeDisabled();
+  });
 });

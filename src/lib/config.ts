@@ -129,11 +129,13 @@ export class ConfigService {
   async updateEngineChoice(choice: EngineChoice): Promise<void> {
     try {
       await invoke('update_engine_choice', { choice });
-      await this.refreshConfig();
     } catch (error) {
       console.error('Failed to update engine choice:', error);
       throw error;
     }
+    await this.refreshConfig().catch(error =>
+      console.warn('Could not read the config after an engine switch:', error)
+    );
   }
 
   async updateTelemetrySettings(settings: TelemetrySettings): Promise<void> {

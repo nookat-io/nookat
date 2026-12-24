@@ -145,8 +145,6 @@ pub async fn read_colima_installation(app_handle: &AppHandle) -> ColimaInstallat
     ColimaInstallation {
         installed,
         has_only_nookat_programs: has_only_nookat_programs(),
-        nookat_engine_has_a_vm: home_dir()
-            .is_ok_and(|home| has_colima_profile(&NookatEngine::in_home(&home).colima_home())),
     }
 }
 

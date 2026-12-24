@@ -125,6 +125,8 @@ export function useEngineSettingsState(): [
   const [engineConnection, setEngineConnection] = useState<EngineConnection>({
     kind: 'checking',
   });
+  const latestColimaCheck = useRef(0);
+  const latestColimaVmRequest = useRef(0);
   const latestEngineDetailsRequest = useRef(0);
   const holdsEngineDetailsWhileRestarting = useRef(false);
   const [showEngineConfig, setShowEngineConfig] = useState(false);
@@ -190,51 +192,65 @@ export function useEngineSettingsState(): [
     ]).then(() => undefined);
   }, []);
 
-  const fetchColimaVm = useCallback(
-    () =>
-      invoke<ColimaVm>('get_colima_vm').then(
-        vm => {
+  const fetchColimaVm = useCallback(() => {
+    const request = ++latestColimaVmRequest.current;
+    const isLatest = () => request === latestColimaVmRequest.current;
+
+    return invoke<ColimaVm>('get_colima_vm').then(
+      vm => {
+        if (isLatest()) {
           setColimaVm(vm);
           setColimaVmError(null);
-        },
-        err => {
-          console.error('Error reading the Colima profile:', err);
+        }
+      },
+      err => {
+        console.error('Error reading the Colima profile:', err);
+        if (isLatest()) {
           setColimaVmError(errorMessage(err));
         }
-      ),
-    []
-  );
+      }
+    );
+  }, []);
 
   const refreshColimaVmAfterStart = useCallback(
     () => fetchColimaVm().then(() => setChanges({})),
     [fetchColimaVm]
   );
 
+  const readColima = useCallback(() => {
+    const check = ++latestColimaCheck.current;
+    return invoke<boolean>('check_colima_availability')
+      .catch(err => {
+        console.error('Error checking availability:', err);
+        return false;
+      })
+      .then(async isAvailable => {
+        if (check !== latestColimaCheck.current) {
+          return;
+        }
+        setColimaAvailable(isAvailable);
+        if (isAvailable) {
+          await fetchColimaVm();
+        }
+      });
+  }, [fetchColimaVm]);
+
   const readColimaAgain = async () => {
+    latestColimaVmRequest.current += 1;
+    setColimaAvailable(null);
     setColimaVm(null);
-    try {
-      setColimaAvailable(await invoke<boolean>('check_colima_availability'));
-    } catch (err) {
-      console.error('Error checking Colima after the engine setup:', err);
-    }
-    await Promise.all([refreshColimaVmAfterStart(), fetchEngineDetails()]);
+    setColimaVmError(null);
+    setChanges({});
+    setDockerContextError(null);
+    setDockerInfo(null);
+    setEngineConnection({ kind: 'checking' });
+    handleRetry();
+    await Promise.all([readColima(), fetchEngineDetails()]);
   };
 
   useEffect(() => {
-    if (colimaAvailable) {
-      fetchColimaVm();
-    }
-  }, [colimaAvailable, fetchColimaVm]);
-
-  useEffect(() => {
-    invoke<boolean>('check_colima_availability').then(
-      setColimaAvailable,
-      err => {
-        console.error('Error checking availability:', err);
-        setColimaAvailable(false);
-      }
-    );
-  }, []);
+    readColima();
+  }, [readColima]);
 
   useEffect(() => {
     fetchEngineDetails();

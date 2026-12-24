@@ -225,6 +225,20 @@ describe('ConfigService', () => {
     expect(service.getConfig()?.engine.choice).toBe(EngineChoice.NookatEngine);
   });
 
+  it('counts an engine choice as saved although the config cannot be read after it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const backend = mockBackend({
+      readConfig: () => Promise.reject(new Error('unreadable')),
+    });
+    const service = await freshService();
+
+    await expect(
+      service.updateEngineChoice(EngineChoice.DetectedEngine)
+    ).resolves.toBeUndefined();
+
+    expect(backend.count('update_engine_choice')).toBe(1);
+  });
+
   it('switches OS autostart only when start on system startup changes', async () => {
     const backend = mockBackend();
     const service = await freshService();
