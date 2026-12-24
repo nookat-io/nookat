@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { emit } from '@tauri-apps/api/event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineSettings } from './engine-settings';
@@ -920,6 +921,36 @@ describe('EngineSettings with a choice of the engine', () => {
     expect(backend.stops()).toEqual([]);
   });
 
+  it.each([
+    ['are still being read', () => new Promise(() => {})],
+    ['cannot be read', () => Promise.reject('no home directory')],
+  ])(
+    'selects Nookat Engine after a completed setup while the options %s',
+    async (_, answerAfterSetup) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const answers = {
+        current: (): unknown => usingDetectedEngine('Running'),
+      };
+      const { connectTo } = openSettingsOn(EngineChoice.DetectedEngine, {
+        engineOptions: () => answers.current(),
+      });
+      await confirmSwitchTo('Nookat Engine');
+
+      answers.current = answerAfterSetup;
+      connectTo(EngineChoice.NookatEngine);
+      await announceSetup({ status: 'Complete', step: 'StartVm' });
+      await settle();
+
+      expect(steps()).not.toBeInTheDocument();
+      expect(await option('Nookat Engine')).toBeChecked();
+      expect(await option('OrbStack')).toBeEnabled();
+      expect(screen.getByText('OrbStack is running too')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Stop Nookat Engine' })
+      ).not.toBeInTheDocument();
+    }
+  );
+
   it('goes back to OrbStack and leaves nothing of Nookat Engine on the page', async () => {
     const { backend } = openSettingsOn(EngineChoice.NookatEngine);
     const user = userEvent.setup();
@@ -1042,6 +1073,22 @@ describe('EngineSettings with a choice of the engine', () => {
       screen.queryByRole('button', { name: 'Stay on OrbStack' })
     ).not.toBeInTheDocument();
     expect(await option('OrbStack')).toBeChecked();
+  });
+
+  it('drops a failed setup that the backend forgot when Nookat reconnected to a running engine', async () => {
+    const known = { setup: FAILED as EngineSetup | null };
+    openSettingsOn(EngineChoice.DetectedEngine, {
+      currentSetup: () => known.setup,
+    });
+    await screen.findByRole('button', { name: 'Continue setup' });
+
+    known.setup = null;
+    await act(() => emit('engine-connected'));
+
+    await waitFor(() => expect(steps()).not.toBeInTheDocument());
+    expect(
+      screen.queryByRole('button', { name: 'Stay on OrbStack' })
+    ).not.toBeInTheDocument();
   });
 
   it('shows neither a setup nor Colima when the chosen OrbStack is stopped', async () => {

@@ -86,6 +86,9 @@ function Options({
     nookat_engine: nookatEngine,
     detected_engine: detectedEngine,
   } = options;
+  if (isConfirming && !detectedEngine) {
+    setIsConfirming(false);
+  }
   const usesNookatEngine = choice === EngineChoice.NookatEngine;
   const isDisabled = isEngineBusy || operation !== null;
   const runningEngine = isSetupVisible ? null : runningUnusedEngine(options);

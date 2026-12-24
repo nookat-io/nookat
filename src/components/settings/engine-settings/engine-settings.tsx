@@ -166,7 +166,7 @@ export function EngineSettings() {
   const engineSetup = useEngineSetup(forget => {
     forget();
     readTheEngineAgain();
-    engineOptions.read();
+    engineOptions.showNookatEngineInUse();
   }, status);
   const showTheDetectedEngine = () => {
     engineSetup.forget();

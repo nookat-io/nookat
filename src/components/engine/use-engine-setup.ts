@@ -6,6 +6,7 @@ import { EngineStatus } from '../../types/engine-status';
 import { errorMessage } from '../../utils/error-message';
 
 const ENGINE_SETUP_UPDATE = 'engine-setup-update';
+const ENGINE_CONNECTED = 'engine-connected';
 
 export interface EngineSetupControl {
   setup: EngineSetup | null;
@@ -100,12 +101,8 @@ export function useEngineSetup(
     };
   }, [applyUpdate]);
 
-  const engineStatusKey = JSON.stringify(engineStatus);
-  const checkedStatusKey = useRef(engineStatusKey);
-  useEffect(() => {
-    const statusChanged = checkedStatusKey.current !== engineStatusKey;
-    checkedStatusKey.current = engineStatusKey;
-    if (!statusChanged || requestIsPending.current) {
+  const dropFailureTheBackendForgot = useCallback(() => {
+    if (requestIsPending.current) {
       return;
     }
 
@@ -117,7 +114,30 @@ export function useEngineSetup(
         forget();
       }
     }, warnAboutUnreadSetup);
-  }, [engineStatusKey, forget]);
+  }, [forget]);
+
+  const engineStatusKey = JSON.stringify(engineStatus);
+  const checkedStatusKey = useRef(engineStatusKey);
+  useEffect(() => {
+    const statusChanged = checkedStatusKey.current !== engineStatusKey;
+    checkedStatusKey.current = engineStatusKey;
+    if (statusChanged) {
+      dropFailureTheBackendForgot();
+    }
+  }, [engineStatusKey, dropFailureTheBackendForgot]);
+
+  useEffect(() => {
+    const listening = listen(
+      ENGINE_CONNECTED,
+      dropFailureTheBackendForgot
+    ).catch(err => {
+      console.warn('Could not listen for engine connections:', err);
+      return () => {};
+    });
+    return () => {
+      listening.then(stopListening => stopListening());
+    };
+  }, [dropFailureTheBackendForgot]);
 
   const start = useCallback(async () => {
     requestIsPending.current = true;

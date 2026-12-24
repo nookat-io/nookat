@@ -96,12 +96,24 @@ export function useEngineOptions(connectedEndpoint: string | null | undefined) {
       read();
     });
 
+  const showNookatEngineInUse = () => {
+    setOptions(
+      known =>
+        known && {
+          ...known,
+          choice: EngineChoice.NookatEngine,
+          nookat_engine: { state: 'Running' },
+        }
+    );
+    read();
+  };
+
   return {
     options,
     readError,
     operation,
     failure,
-    read,
+    showNookatEngineInUse,
     retry: () => {
       setReadError(null);
       return read();

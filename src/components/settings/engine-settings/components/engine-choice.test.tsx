@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandHandlers, recordCommands } from '../../../../tests/containers';
@@ -213,6 +213,29 @@ describe('EngineChoiceSection', () => {
       expect(setUp).not.toHaveBeenCalled();
     }
   );
+
+  it('opens the dialog only after a click when the detected engine went away and came back', async () => {
+    const answers = { current: usingNookatEngine() };
+    const { user } = renderChoice(answers.current, {
+      get_engine_options: () => answers.current,
+    });
+    const returnToTheWindow = (options: EngineOptions) => {
+      answers.current = options;
+      return act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
+    };
+    await user.click(await option('OrbStack'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await returnToTheWindow(usingNookatEngine(null));
+    expect(await option('Another engine')).toBeDisabled();
+    await returnToTheWindow(usingNookatEngine());
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(await option('OrbStack'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
 
   it('keeps Nookat Engine selected and says why the switch failed', async () => {
     const stored = later<null>();
