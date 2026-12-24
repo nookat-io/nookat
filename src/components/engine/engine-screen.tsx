@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CirclePause,
@@ -49,6 +49,29 @@ const BUSY_STEPS: InstallationStep[] = [
   'validating',
 ];
 
+const STEPS_THAT_KEEP_THE_START_VISIBLE: InstallationStep[] = [
+  ...BUSY_STEPS,
+  'error',
+];
+
+function useDiagnosisFromBeforeTheStart(current: EngineDiagnosis) {
+  const [beforeTheStart, setBeforeTheStart] = useState<EngineDiagnosis | null>(
+    null
+  );
+
+  const onStepChange = useCallback(
+    (step: InstallationStep) =>
+      setBeforeTheStart(kept =>
+        STEPS_THAT_KEEP_THE_START_VISIBLE.includes(step)
+          ? (kept ?? current)
+          : null
+      ),
+    [current]
+  );
+
+  return { diagnosis: beforeTheStart ?? current, onStepChange };
+}
+
 interface EngineScreenProps {
   diagnosis: EngineDiagnosis;
   timeline: EngineTimeline | null;
@@ -57,11 +80,13 @@ interface EngineScreenProps {
 }
 
 export function EngineScreen({
-  diagnosis,
+  diagnosis: currentDiagnosis,
   timeline,
   isChecking,
   onRetry,
 }: EngineScreenProps) {
+  const { diagnosis, onStepChange } =
+    useDiagnosisFromBeforeTheStart(currentDiagnosis);
   const timelineText = describeTimeline(diagnosis, timeline, new Date());
   const Icon =
     diagnosis.tone === 'error' ? TriangleAlert : KIND_ICONS[diagnosis.kind];
@@ -112,7 +137,7 @@ export function EngineScreen({
           <EngineSetupPanel isChecking={isChecking} onRetry={onRetry} />
         )}
         {diagnosis.kind === 'colima-stopped' && (
-          <ColimaStart onStarted={onRetry} />
+          <ColimaStart onStarted={onRetry} onStepChange={onStepChange} />
         )}
         {diagnosis.kind === 'unreachable' && (
           <Actions>
@@ -205,9 +230,18 @@ function EngineSetupPanel({
   );
 }
 
-function ColimaStart({ onStarted }: { onStarted: () => Promise<void> }) {
+function ColimaStart({
+  onStarted,
+  onStepChange,
+}: {
+  onStarted: () => Promise<void>;
+  onStepChange: (step: InstallationStep) => void;
+}) {
   const [state, actions] = useEngineSettingsState();
   useCheckAgainWhenDone(state.installationStep, onStarted);
+  useEffect(() => {
+    onStepChange(state.installationStep);
+  }, [state.installationStep, onStepChange]);
   const isStarting = BUSY_STEPS.includes(state.installationStep);
 
   return (

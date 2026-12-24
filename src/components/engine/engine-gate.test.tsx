@@ -22,6 +22,26 @@ const NEVER_REACHED: EngineTimeline = {
   last_reachable_at: null,
 };
 
+const COLIMA_STOPPED: EngineStatus = {
+  Unreachable: { kind: 'ColimaNotRunning', profile: 'default', vm: 'Stopped' },
+};
+
+const COLIMA_DOES_NOT_ANSWER: EngineStatus = {
+  Unreachable: {
+    kind: 'Endpoint',
+    engine: 'Colima',
+    endpoint: 'unix:///Users/me/.colima/default/docker.sock',
+    failure: { kind: 'NoAnswer' },
+  },
+};
+
+const BOOTING = {
+  step: 'Booting the VM',
+  message: 'Colima is starting its Linux VM',
+  percentage: 40,
+  logs: [],
+};
+
 function snapshot(
   status: EngineStatus,
   timeline: EngineTimeline = NEVER_REACHED
@@ -206,6 +226,51 @@ describe('EngineGate', () => {
     expect(sent.map(({ cmd }) => cmd)).toContain('start_colima_vm_command');
     expect(await screen.findByText('Booting the VM')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Starting...' })).toBeDisabled();
+  });
+
+  it('keeps showing the start of Colima while its virtual machine runs and Docker does not answer yet', async () => {
+    const user = userEvent.setup();
+    let status: EngineStatus = COLIMA_STOPPED;
+    mockBackend(() => status);
+    renderApp();
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Start Colima' })
+    );
+    await emit('vm-startup-progress', BOOTING);
+    status = COLIMA_DOES_NOT_ANSWER;
+    await emit('engine_state_update', { ...snapshot(status), version: 2 });
+
+    expect(await screen.findByText('Booting the VM')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Starting...' })).toBeDisabled();
+    expect(
+      screen.getByRole('heading', { name: 'Colima is stopped' })
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the reason of a failed start of Colima until the user retries', async () => {
+    const user = userEvent.setup();
+    let status: EngineStatus = COLIMA_STOPPED;
+    mockBackend(() => status);
+    renderApp();
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Start Colima' })
+    );
+    await emit('vm-startup-progress', BOOTING);
+    status = COLIMA_DOES_NOT_ANSWER;
+    await emit('engine_state_update', { ...snapshot(status), version: 2 });
+    await emit('vm-startup-error', 'Docker did not start in the VM');
+
+    expect(
+      await screen.findByText(/Docker did not start in the VM/)
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /retry|try again/i }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Colima does not answer' })
+    ).toBeInTheDocument();
   });
 
   it('explains why another engine is unreachable, since when, and retries', async () => {

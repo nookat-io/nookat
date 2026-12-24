@@ -221,12 +221,8 @@ async fn detect_engine(
     let reason = if offers_the_setup(choice, is_setup_unfinished(app)) {
         reason_before_a_choice(search.docker_cli, search.failures)
     } else {
-        let stopped_colima = installed_managed_colima(app)
-            .await
-            .ok()
-            .flatten()
-            .filter(|colima| colima.vm != ColimaProfileStatus::Running);
-        unreachable_reason(search.docker_cli, search.failures, stopped_colima)
+        let colima = installed_managed_colima(app).await.ok().flatten();
+        unreachable_reason(search.docker_cli, search.failures, colima)
     };
     debug!("The engine is unreachable: {:?}", reason);
     Engine::unreachable(reason)
@@ -264,9 +260,9 @@ fn reason_before_a_choice(
 fn unreachable_reason(
     docker_cli: bool,
     failures: Vec<(String, EndpointFailure)>,
-    stopped_colima: Option<InstalledColima>,
+    colima: Option<InstalledColima>,
 ) -> EngineUnreachable {
-    let endpoints_to_blame = if stopped_colima.is_some() {
+    let endpoints_to_blame = if colima.is_some() {
         ENDPOINT_THE_DOCKER_CLI_USES
     } else {
         failures.len()
@@ -278,18 +274,18 @@ fn unreachable_reason(
             endpoint != DEFAULT_DOCKER_HOST || *failure != EndpointFailure::NothingThere
         })
         .map(|(endpoint, failure)| {
-            let colima_endpoint = stopped_colima
-                .as_ref()
-                .map(|colima| colima.endpoint.as_str());
+            let colima_endpoint = colima.as_ref().map(|colima| colima.endpoint.as_str());
             (
                 describe_connected_engine(&endpoint, None, None, colima_endpoint),
                 failure,
             )
         });
 
-    match (stopped_colima, reported) {
-        (Some(colima), None) => colima_not_running(colima),
-        (Some(colima), Some((engine, _))) if engine.is_managed_colima => colima_not_running(colima),
+    match (colima, reported) {
+        (Some(colima), None) => colima_unreachable(colima, EndpointFailure::NoAnswer),
+        (Some(colima), Some((engine, failure))) if engine.is_managed_colima => {
+            colima_unreachable(colima, failure)
+        }
         (_, Some((engine, failure))) => EngineUnreachable::Endpoint {
             engine: engine.name,
             endpoint: engine.endpoint,
@@ -310,19 +306,21 @@ fn nookat_engine_unreachable(
     }
     Ok(match installed? {
         None => EngineUnreachable::NoDockerCli,
-        Some(colima) if colima.vm == ColimaProfileStatus::Running => EngineUnreachable::Endpoint {
+        Some(colima) => colima_unreachable(colima, failure),
+    })
+}
+
+fn colima_unreachable(colima: InstalledColima, failure: EndpointFailure) -> EngineUnreachable {
+    match colima.vm {
+        ColimaProfileStatus::Running => EngineUnreachable::Endpoint {
             engine: describe_connected_engine(&colima.endpoint, None, None, None).name,
             endpoint: colima.endpoint,
             failure,
         },
-        Some(colima) => colima_not_running(colima),
-    })
-}
-
-fn colima_not_running(colima: InstalledColima) -> EngineUnreachable {
-    EngineUnreachable::ColimaNotRunning {
-        profile: colima.profile,
-        vm: colima.vm,
+        vm => EngineUnreachable::ColimaNotRunning {
+            profile: colima.profile,
+            vm,
+        },
     }
 }
 
@@ -356,6 +354,22 @@ mod tests {
             profile: "default".to_string(),
             vm: ColimaProfileStatus::Stopped,
         })
+    }
+
+    fn running_colima() -> Option<InstalledColima> {
+        Some(InstalledColima {
+            endpoint: COLIMA.to_string(),
+            profile: "default".to_string(),
+            vm: ColimaProfileStatus::Running,
+        })
+    }
+
+    fn colima_does_not_answer(failure: EndpointFailure) -> EngineUnreachable {
+        EngineUnreachable::Endpoint {
+            engine: "Colima".to_string(),
+            endpoint: COLIMA.to_string(),
+            failure,
+        }
     }
 
     fn colima_not_running() -> EngineUnreachable {
@@ -526,6 +540,48 @@ mod tests {
         );
 
         assert_eq!(reason, colima_not_running());
+    }
+
+    #[test]
+    fn a_colima_that_runs_before_its_docker_answers_does_not_look_like_a_mac_without_an_engine() {
+        for docker_cli in [true, false] {
+            assert_eq!(
+                unreachable_reason(
+                    docker_cli,
+                    nothing_at_the_default_socket(),
+                    running_colima()
+                ),
+                colima_does_not_answer(EndpointFailure::NoAnswer)
+            );
+        }
+    }
+
+    #[test]
+    fn a_running_colima_reports_how_its_own_socket_failed() {
+        let reason = unreachable_reason(
+            true,
+            failures(&[
+                (COLIMA, EndpointFailure::Refused),
+                (DEFAULT_DOCKER_HOST, EndpointFailure::NothingThere),
+            ]),
+            running_colima(),
+        );
+
+        assert_eq!(reason, colima_does_not_answer(EndpointFailure::Refused));
+    }
+
+    #[test]
+    fn a_running_colima_wins_over_a_context_that_is_not_the_current_one() {
+        let reason = unreachable_reason(
+            true,
+            failures(&[
+                (DEFAULT_DOCKER_HOST, EndpointFailure::NothingThere),
+                (DOCKER_DESKTOP, EndpointFailure::NothingThere),
+            ]),
+            running_colima(),
+        );
+
+        assert_eq!(reason, colima_does_not_answer(EndpointFailure::NoAnswer));
     }
 
     #[test]
