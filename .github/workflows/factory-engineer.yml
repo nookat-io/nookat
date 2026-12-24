@@ -147,16 +147,11 @@ jobs:
         with:
           save-cache: 'false'
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-              libwebkit2gtk-4.1-dev \
-              libappindicator3-dev \
-              librsvg2-dev \
-              patchelf \
-              bubblewrap \
-              socat
+      - name: Install Linux packages
+        timeout-minutes: 10
+        uses: ./.github/actions/install-linux-packages
+        with:
+          save-cache: 'false'
 
       - name: Create the directories the sandbox may write to
         run: mkdir -p ~/.cargo ~/.npm ~/.cache/pre-commit
