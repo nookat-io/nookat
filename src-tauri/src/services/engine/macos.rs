@@ -82,8 +82,12 @@ pub fn user_has_colima_profile() -> bool {
     home_dir().is_ok_and(|home| has_colima_profile(&colima_home_of_the_user(&home)))
 }
 
-pub fn are_nookat_engine_programs_installed() -> bool {
-    home_dir().is_ok_and(|home| NookatEngine::in_home(&home).colima().is_file())
+pub fn is_setup_remembered() -> bool {
+    ConfigService::get_config().is_ok_and(|config| config.engine.setup_unfinished)
+}
+
+pub fn remember_setup(unfinished: bool) -> Result<(), String> {
+    ConfigService::update_config(|config| config.engine.setup_unfinished = unfinished)
 }
 
 pub fn nookat_engine_endpoint() -> Option<String> {
@@ -433,6 +437,9 @@ pub async fn start_nookat_engine_setup(
     };
     let app_handle = app_handle.clone();
 
+    if let Err(e) = remember_setup(true) {
+        warn!("Nookat will not offer to continue this setup after a restart: {e}");
+    }
     Ok(start_setup(
         operations,
         engine,
