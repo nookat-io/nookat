@@ -1,11 +1,10 @@
-use super::{bin_dir, ReleaseArtifact};
+use super::ReleaseArtifact;
 use crate::entities::{BinaryComponent, BinaryInstallPlan};
 use std::path::Path;
 
 pub fn install_plan(releases: &[ReleaseArtifact], prefix: &Path) -> BinaryInstallPlan {
     BinaryInstallPlan {
         install_dir: prefix.display().to_string(),
-        bin_dir: bin_dir(prefix).display().to_string(),
         components: releases
             .iter()
             .map(|release| BinaryComponent {
@@ -36,7 +35,6 @@ mod tests {
             serde_json::to_value(plan).unwrap(),
             json!({
                 "install_dir": "/Users/me/.nookat/engine",
-                "bin_dir": "/Users/me/.nookat/engine/bin",
                 "components": [
                     { "name": "Colima", "version": "0.10.3" },
                     { "name": "Lima", "version": "2.2.1" },

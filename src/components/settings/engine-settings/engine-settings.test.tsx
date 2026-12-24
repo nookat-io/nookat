@@ -162,8 +162,6 @@ function mockBackend({
             : connectedEngine.beforeSwitch;
         case 'get_terminal_setup':
           return null;
-        case 'check_homebrew_availability':
-          return true;
         case 'check_colima_availability':
           return isColimaInstalled();
         case 'get_binary_install_plan':

@@ -50,7 +50,6 @@ function mockBackend(
       get_engine_state: () => snapshot(status(), timeline),
       is_colima_supported: () => true,
       operating_system: () => 'macos',
-      check_homebrew_availability: () => true,
       check_colima_availability: () => true,
       get_binary_install_plan: () => ENGINE_PROGRAMS_PLAN,
       get_engine_setup: () => null,
@@ -93,7 +92,7 @@ describe('EngineGate', () => {
   it.each(['NoDockerCli', 'NoEngine'] as const)(
     'offers one button to set up Nookat Engine on a Mac without an engine and does not call it an error (%s)',
     async kind => {
-      const sent = mockBackend({ Unreachable: { kind } });
+      mockBackend({ Unreachable: { kind } });
 
       renderApp();
 
@@ -113,9 +112,6 @@ describe('EngineGate', () => {
         /Install and start Nookat Engine to run containers\./
       );
       expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-      expect(sent.map(({ cmd }) => cmd)).not.toContain(
-        'check_homebrew_availability'
-      );
     }
   );
 
@@ -177,8 +173,6 @@ describe('EngineGate', () => {
 
     expect(await screen.findByText('Containers page')).toBeInTheDocument();
     expect(count('engine_status')).toBe(checksBeforeTheEnd + 1);
-    expect(count('check_homebrew_availability')).toBe(0);
-    expect(count('install_colima_command')).toBe(0);
   });
 
   it('starts a stopped Colima from the screen and shows its progress', async () => {

@@ -66,12 +66,6 @@ impl Engine {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub enum InstallationMethod {
-    Homebrew,
-    Binary,
-}
-
 #[cfg(any(target_os = "macos", test))]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct InstallationProgress {

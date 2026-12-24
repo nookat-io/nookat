@@ -15,8 +15,8 @@ const progressAt = (step: string): ColimaEngineStopProgressType => ({
 });
 
 const running = (overrides: Partial<Progress>): Progress => ({
-  step: 'Installing colima with Homebrew (1 of 2)...',
-  message: 'brew install colima',
+  step: 'Starting VM...',
+  message: 'colima start default',
   percentage: null,
   logs: [],
   ...overrides,
@@ -26,8 +26,8 @@ describe('InstallationProgress while it runs', () => {
   it('shows an indeterminate bar and no percentage while the backend cannot tell how far it is', () => {
     render(
       <InstallationProgress
-        operation="install"
-        step="installing"
+        operation="start"
+        step="starting-vm"
         progress={running({ percentage: null })}
         error={null}
       />
@@ -39,11 +39,11 @@ describe('InstallationProgress while it runs', () => {
     expect(screen.queryByText(/%$/)).not.toBeInTheDocument();
   });
 
-  it('shows the percentage when the backend knows it, as the binary installation does', () => {
+  it('shows the percentage when the backend knows it', () => {
     render(
       <InstallationProgress
-        operation="install"
-        step="installing"
+        operation="start"
+        step="starting-vm"
         progress={running({ percentage: 42 })}
         error={null}
       />
@@ -76,9 +76,9 @@ describe('InstallationProgress while it runs', () => {
   it('keeps the newest log line in view', () => {
     const { rerender } = render(
       <InstallationProgress
-        operation="install"
-        step="installing"
-        progress={running({ logs: ['==> Fetching colima', '==> Pouring'] })}
+        operation="start"
+        step="starting-vm"
+        progress={running({ logs: ['starting colima', 'creating the VM'] })}
         error={null}
       />
     );
@@ -90,10 +90,10 @@ describe('InstallationProgress while it runs', () => {
 
     rerender(
       <InstallationProgress
-        operation="install"
-        step="installing"
+        operation="start"
+        step="starting-vm"
         progress={running({
-          logs: ['==> Fetching colima', '==> Pouring', '==> Summary'],
+          logs: ['starting colima', 'creating the VM', 'starting docker'],
         })}
         error={null}
       />
@@ -105,11 +105,10 @@ describe('InstallationProgress while it runs', () => {
 
 describe('InstallationProgress', () => {
   it.each<[EngineOperation, string]>([
-    ['install', 'Installation failed'],
     ['start', 'Engine start failed'],
     ['stop', 'Engine stop failed'],
   ])(
-    'titles a failed %s after that operation, so a failed stop is not reported as a failed installation',
+    'titles a failed %s after that operation, so a failed stop is not reported as a failed start',
     (operation, title) => {
       render(
         <InstallationProgress

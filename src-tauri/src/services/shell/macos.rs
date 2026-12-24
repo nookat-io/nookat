@@ -51,19 +51,6 @@ where
     login_shell_command(app, program, args).output().await
 }
 
-async fn stream_in_login_shell<I, S>(
-    app: &AppHandle,
-    program: &str,
-    args: I,
-    on_line: impl FnMut(&str),
-) -> Result<(), String>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    stream(login_shell_command(app, program, args), program, on_line).await
-}
-
 async fn stream(
     command: Command,
     program: &str,
@@ -236,18 +223,6 @@ pub async fn is_docker_command_available(app: &AppHandle) -> Result<bool, String
 }
 
 #[instrument(skip_all, err)]
-pub async fn is_homebrew_available(app: &AppHandle) -> Result<bool, String> {
-    if !is_command_available(app, "brew").await? {
-        return Ok(false);
-    }
-
-    let output = run_in_login_shell(app, "brew", ["--version"])
-        .await
-        .map_err(|e| format!("Failed to check brew version: {}", e))?;
-    Ok(output.status.success())
-}
-
-#[instrument(skip_all, err)]
 pub async fn is_colima_available(app: &AppHandle, colima: &ManagedColima) -> Result<bool, String> {
     debug!("Checking if Colima is available on the system");
 
@@ -273,22 +248,6 @@ async fn is_colima_installed(app: &AppHandle, colima: &ManagedColima) -> Result<
         ManagedColima::OfTheUser { .. } => is_command_available(app, "colima").await,
         ManagedColima::NookatEngine(engine) => Ok(engine.colima().is_file()),
     }
-}
-
-#[instrument(skip_all, err)]
-pub async fn install_package_via_homebrew(
-    app: &AppHandle,
-    package: &str,
-    on_line: impl FnMut(&str),
-) -> Result<(), String> {
-    debug!("Installing {} via Homebrew", package);
-
-    stream_in_login_shell(app, "brew", ["install", package], on_line)
-        .await
-        .map_err(|stderr| format!("Failed to install {}: {}", package, stderr))?;
-
-    debug!("Successfully installed package: {}", package);
-    Ok(())
 }
 
 #[instrument(skip_all, err)]
