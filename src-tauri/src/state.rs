@@ -4,6 +4,7 @@ use crate::entities::{
 use crate::services::engine;
 use chrono::Utc;
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
 #[cfg(any(target_os = "macos", test))]
@@ -15,20 +16,14 @@ const ENGINE_CONNECTED_EVENT: &str = "engine-connected";
 
 #[derive(Clone)]
 pub struct SharedEngineState {
-    engine: Arc<Mutex<Option<Arc<Engine>>>>,
-    status_history: Arc<std::sync::Mutex<EngineStatusHistory>>,
-    connection_forgotten: Arc<Notify>,
+    connection: Arc<EngineConnection>,
     app_handle: Arc<AppHandle>,
 }
 
 impl SharedEngineState {
     pub fn new(app_handle: AppHandle) -> Self {
         Self {
-            engine: Arc::new(Mutex::new(None)),
-            status_history: Arc::new(std::sync::Mutex::new(EngineStatusHistory::starting_at(
-                Utc::now(),
-            ))),
-            connection_forgotten: Arc::new(Notify::new()),
+            connection: Arc::new(EngineConnection::new()),
             app_handle: Arc::new(app_handle),
         }
     }
@@ -37,32 +32,27 @@ impl SharedEngineState {
     pub async fn get_engine(&self) -> Result<Arc<Engine>, String> {
         debug!("Getting engine");
 
-        if let Some(engine) = engine_to_keep(&*self.engine.lock().await, self.setup_runs()) {
-            debug!("Keeping the known engine, no search is needed");
-            self.record_status_of(&engine);
-            return Ok(engine);
+        let found = self
+            .connection
+            .known_or_found_by(
+                || engine::create_engine(&self.app_handle),
+                || self.setup_runs(),
+            )
+            .await?;
+
+        match found {
+            FoundEngine::Known(engine) => Ok(engine),
+            FoundEngine::New(engine) => {
+                if engine.is_running() {
+                    self.announce_connection();
+                }
+                Ok(engine)
+            }
         }
+    }
 
-        debug!("Creating new engine instance");
-        let new_engine = Arc::new(engine::create_engine(&self.app_handle).await?);
-
-        let mut cached_engine = self.engine.lock().await;
-        if let Some(engine) = engine_to_keep(&cached_engine, self.setup_runs()) {
-            debug!("Another task connected or a setup began meanwhile, keeping the known engine");
-            self.record_status_of(&engine);
-            return Ok(engine);
-        }
-
-        debug!("Caching newly created engine instance");
-        *cached_engine = Some(new_engine.clone());
-        self.record_status_of(&new_engine);
-        drop(cached_engine);
-
-        if new_engine.is_running() {
-            self.announce_connection();
-        }
-
-        Ok(new_engine)
+    pub async fn connected_engine(&self) -> Option<Arc<Engine>> {
+        self.connection.connected_engine().await
     }
 
     fn setup_runs(&self) -> bool {
@@ -72,18 +62,7 @@ impl SharedEngineState {
     }
 
     pub fn engine_timeline(&self) -> EngineTimeline {
-        self.status_history().timeline()
-    }
-
-    fn record_status_of(&self, engine: &Engine) {
-        self.status_history()
-            .record(&engine.engine_status, Utc::now());
-    }
-
-    fn status_history(&self) -> std::sync::MutexGuard<'_, EngineStatusHistory> {
-        self.status_history
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.connection.status_history().timeline()
     }
 
     fn announce_connection(&self) {
@@ -95,12 +74,109 @@ impl SharedEngineState {
     #[instrument(skip_all)]
     pub async fn forget_connection(&self) {
         debug!("Forgetting the engine connection, the next request reconnects");
-        *self.engine.lock().await = None;
-        self.connection_forgotten.notify_waiters();
+        self.connection
+            .forget(|| engine::forget_unfinished_setup(&self.app_handle))
+            .await;
     }
 
     pub fn connection_forgotten(&self) -> Notified<'_> {
-        self.connection_forgotten.notified()
+        self.connection.forgotten.notified()
+    }
+}
+
+#[derive(Default)]
+struct KnownEngine {
+    engine: Option<Arc<Engine>>,
+    times_forgotten: u64,
+}
+
+enum FoundEngine {
+    Known(Arc<Engine>),
+    New(Arc<Engine>),
+}
+
+struct EngineConnection {
+    known: Mutex<KnownEngine>,
+    status_history: std::sync::Mutex<EngineStatusHistory>,
+    forgotten: Notify,
+}
+
+impl EngineConnection {
+    fn new() -> Self {
+        Self {
+            known: Mutex::default(),
+            status_history: std::sync::Mutex::new(EngineStatusHistory::starting_at(Utc::now())),
+            forgotten: Notify::new(),
+        }
+    }
+
+    async fn known_or_found_by<Search>(
+        &self,
+        mut search: impl FnMut() -> Search,
+        setup_runs: impl Fn() -> bool,
+    ) -> Result<FoundEngine, String>
+    where
+        Search: Future<Output = Result<Engine, String>>,
+    {
+        loop {
+            let known = self.known.lock().await;
+            if let Some(engine) = engine_to_keep(&known.engine, setup_runs()) {
+                debug!("Keeping the known engine, no search is needed");
+                self.record_status_of(&engine);
+                return Ok(FoundEngine::Known(engine));
+            }
+            let times_forgotten_before = known.times_forgotten;
+            drop(known);
+
+            debug!("Creating new engine instance");
+            let found = search().await;
+
+            let mut known = self.known.lock().await;
+            if known.times_forgotten != times_forgotten_before {
+                debug!("The connection was forgotten during the search, searching again");
+                continue;
+            }
+            if let Some(engine) = engine_to_keep(&known.engine, setup_runs()) {
+                debug!(
+                    "Another task connected or a setup began meanwhile, keeping the known engine"
+                );
+                self.record_status_of(&engine);
+                return Ok(FoundEngine::Known(engine));
+            }
+
+            debug!("Caching newly created engine instance");
+            let engine = Arc::new(found?);
+            known.engine = Some(engine.clone());
+            self.record_status_of(&engine);
+            return Ok(FoundEngine::New(engine));
+        }
+    }
+
+    async fn connected_engine(&self) -> Option<Arc<Engine>> {
+        let known = self.known.lock().await;
+        known.engine.clone().filter(|engine| engine.is_running())
+    }
+
+    async fn forget(&self, when_connected: impl FnOnce()) {
+        let mut known = self.known.lock().await;
+        known.times_forgotten += 1;
+        let forgotten = known.engine.take();
+        if forgotten.is_some_and(|engine| engine.is_running()) {
+            when_connected();
+        }
+        drop(known);
+        self.forgotten.notify_waiters();
+    }
+
+    fn record_status_of(&self, engine: &Engine) {
+        self.status_history()
+            .record(&engine.engine_status, Utc::now());
+    }
+
+    fn status_history(&self) -> std::sync::MutexGuard<'_, EngineStatusHistory> {
+        self.status_history
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -229,15 +305,146 @@ fn running_setup(current: &mut Option<EngineSetup>) -> Option<&mut EngineSetup> 
 
 #[cfg(test)]
 mod tests {
-    use super::{engine_to_keep, CurrentEngineSetup, RunningPulls};
+    use super::{engine_to_keep, CurrentEngineSetup, EngineConnection, FoundEngine, RunningPulls};
     use crate::entities::{
         Engine, EngineSetup, EngineSetupStatus, EngineSetupStep, EngineUnreachable,
     };
     use bollard::Docker;
+    use std::cell::{Cell, RefCell};
+    use std::collections::VecDeque;
     use std::sync::Arc;
     use std::time::Duration;
 
     const WAIT: Duration = Duration::from_secs(1);
+    const OLD_ENGINE: &str = "tcp://127.0.0.1:2375";
+    const NEW_ENGINE: &str = "tcp://127.0.0.1:2376";
+
+    fn engine_at(endpoint: &str) -> Engine {
+        let docker = Docker::connect_with_host(endpoint).expect("valid endpoint");
+        Engine::running(docker, endpoint.to_string())
+    }
+
+    fn no_engine() -> Engine {
+        Engine::unreachable(EngineUnreachable::NoEngine)
+    }
+
+    async fn find(connection: &EngineConnection, engine: Engine) {
+        let engine = RefCell::new(Some(engine));
+        connection
+            .known_or_found_by(
+                || std::future::ready(Ok(engine.take().expect("one search"))),
+                || false,
+            )
+            .await
+            .expect("a found engine");
+    }
+
+    async fn forgotten_during_the_first_search(
+        results: [Result<Engine, String>; 2],
+    ) -> (EngineConnection, Result<FoundEngine, String>, usize) {
+        let connection = EngineConnection::new();
+        let results = RefCell::new(VecDeque::from(results));
+        let searches = Cell::new(0);
+
+        let found = connection
+            .known_or_found_by(
+                || async {
+                    let result = results.borrow_mut().pop_front().expect("two searches");
+                    searches.set(searches.get() + 1);
+                    if searches.get() == 1 {
+                        connection.forget(|| {}).await;
+                    }
+                    result
+                },
+                || false,
+            )
+            .await;
+
+        (connection, found, searches.get())
+    }
+
+    #[tokio::test]
+    async fn a_search_from_before_the_connection_was_forgotten_is_dropped_and_repeated() {
+        for stale in [
+            Ok(engine_at(OLD_ENGINE)),
+            Ok(no_engine()),
+            Err("the old engine failed".to_string()),
+        ] {
+            let (connection, found, searches) =
+                forgotten_during_the_first_search([stale, Ok(engine_at(NEW_ENGINE))]).await;
+
+            assert_eq!(searches, 2);
+            assert!(matches!(
+                found,
+                Ok(FoundEngine::New(engine)) if engine.endpoint.as_deref() == Some(NEW_ENGINE)
+            ));
+            let connected = connection.connected_engine().await.expect("a connection");
+            assert_eq!(connected.endpoint.as_deref(), Some(NEW_ENGINE));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_undisturbed_search_runs_once_and_its_engine_is_kept() {
+        let connection = EngineConnection::new();
+        find(&connection, engine_at(NEW_ENGINE)).await;
+
+        let known = connection
+            .known_or_found_by(
+                || async { panic!("a connected engine is never searched for again") },
+                || false,
+            )
+            .await;
+
+        assert!(matches!(
+            known,
+            Ok(FoundEngine::Known(engine)) if engine.endpoint.as_deref() == Some(NEW_ENGINE)
+        ));
+    }
+
+    #[tokio::test]
+    async fn only_a_running_engine_counts_as_connected() {
+        let connection = EngineConnection::new();
+        assert!(connection.connected_engine().await.is_none());
+
+        find(&connection, no_engine()).await;
+        assert!(connection.connected_engine().await.is_none());
+
+        find(&connection, engine_at(NEW_ENGINE)).await;
+        assert!(connection.connected_engine().await.is_some());
+    }
+
+    fn failed_setup() -> CurrentEngineSetup {
+        let setup = CurrentEngineSetup::default();
+        let first_state = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
+        assert_eq!(setup.begin(&first_state), Ok(()));
+        setup.fail_if_running("no network");
+        setup
+    }
+
+    #[tokio::test]
+    async fn a_failed_setup_is_forgotten_together_with_a_connected_engine() {
+        let connection = EngineConnection::new();
+        let setup = failed_setup();
+        find(&connection, engine_at(OLD_ENGINE)).await;
+
+        connection.forget(|| setup.forget_failure()).await;
+
+        assert_eq!(setup.current(), None);
+        assert!(connection.connected_engine().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_failed_setup_stays_when_no_engine_was_connected() {
+        let connection = EngineConnection::new();
+        let setup = failed_setup();
+
+        connection.forget(|| setup.forget_failure()).await;
+        assert!(setup.current().is_some());
+
+        find(&connection, no_engine()).await;
+        connection.forget(|| setup.forget_failure()).await;
+        assert!(setup.current().is_some());
+    }
 
     #[tokio::test]
     async fn a_pull_cancelled_before_it_waits_still_sees_the_cancellation() {

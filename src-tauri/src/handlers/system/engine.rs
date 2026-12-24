@@ -1,9 +1,10 @@
 use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineSetup};
-use crate::entities::{ConnectedEngine, EngineStatus};
+use crate::entities::{ConnectedEngine, EngineChoice, EngineOptions, EngineStatus};
 use crate::services::engine::{
     binary_install_plan, describe_connected_engine, is_managed_colima_available,
-    managed_colima_endpoint, read_colima_vm, restart_colima_vm, start_colima_vm,
-    start_nookat_engine_setup, stop_colima_vm, use_colima_docker_context, COLIMA_MANAGED,
+    managed_colima_endpoint, read_colima_vm, read_engine_options, restart_colima_vm,
+    start_colima_vm, start_nookat_engine_setup, stop_colima_vm, stop_engine_not_in_use,
+    use_colima_docker_context, COLIMA_MANAGED,
 };
 use crate::state::{CurrentEngineSetup, SharedEngineState};
 use tauri::State;
@@ -42,6 +43,28 @@ pub async fn get_connected_engine(
         info.name.as_deref(),
         managed_colima_endpoint().as_deref(),
     )))
+}
+
+#[tauri::command]
+#[instrument(skip_all, err)]
+pub async fn get_engine_options(
+    app: tauri::AppHandle,
+    state: State<'_, SharedEngineState>,
+) -> Result<Option<EngineOptions>, String> {
+    debug!("Describing both engines");
+    let connected = state.connected_engine().await;
+    read_engine_options(&app, connected.as_deref()).await
+}
+
+#[tauri::command]
+#[instrument(skip_all, err)]
+pub async fn stop_unused_engine(
+    app: tauri::AppHandle,
+    setup: State<'_, CurrentEngineSetup>,
+    engine: EngineChoice,
+) -> Result<(), String> {
+    info!("Stopping the unused engine: {:?}", engine);
+    stop_engine_not_in_use(&app, setup.inner(), engine).await
 }
 
 #[tauri::command]

@@ -1,7 +1,8 @@
 use crate::entities::{
-    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineChoice, EngineSetup, TerminalSetup,
+    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, Engine, EngineChoice, EngineOptions,
+    EngineSetup, TerminalSetup,
 };
-use crate::services::engine::{colima_unmanaged, InstalledColima};
+use crate::services::engine::{colima_unmanaged, ColimaInstallation, InstalledColima};
 use crate::state::CurrentEngineSetup;
 use tauri::AppHandle;
 use tracing::instrument;
@@ -34,8 +35,33 @@ pub fn nookat_engine_endpoint() -> Option<String> {
     None
 }
 
+pub fn docker_context_before_nookat() -> Option<String> {
+    None
+}
+
 pub async fn installed_managed_colima(_app: &AppHandle) -> Result<Option<InstalledColima>, String> {
     Ok(None)
+}
+
+pub async fn read_colima_installation(_app: &AppHandle) -> ColimaInstallation {
+    ColimaInstallation::default()
+}
+
+#[instrument(skip_all, err)]
+pub async fn read_engine_options(
+    _app: &AppHandle,
+    _connected: Option<&Engine>,
+) -> Result<Option<EngineOptions>, String> {
+    Ok(None)
+}
+
+#[instrument(skip_all, err)]
+pub async fn stop_engine_not_in_use(
+    _app: &AppHandle,
+    _setup: &CurrentEngineSetup,
+    _engine: EngineChoice,
+) -> Result<(), String> {
+    colima_unmanaged()
 }
 
 #[instrument(skip_all, err)]

@@ -14,6 +14,7 @@ use std::time::Duration;
 use tauri::Emitter;
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::task::{JoinError, JoinHandle, JoinSet};
+use tokio::time::Interval;
 use tracing::{debug, error, warn};
 
 type MonitorResult<T> = Result<T, MonitorError>;
@@ -195,6 +196,18 @@ fn log_monitor_loop_exit(outcome: Result<(), JoinError>) {
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
 const UNPUBLISHED_VERSION: u64 = 0;
 
+async fn wait_for_the_next_publication(
+    poll_interval: &mut Interval,
+    connection_forgotten: impl Future<Output = ()>,
+) {
+    tokio::select! {
+        _ = poll_interval.tick() => {}
+        _ = connection_forgotten => {
+            debug!("The engine connection was forgotten, publishing the new state at once");
+        }
+    }
+}
+
 pub struct EngineStateMonitor {
     state: Arc<SharedEngineState>,
     monitor_task: MonitorTask,
@@ -239,14 +252,10 @@ impl EngineStateMonitor {
         let mut docker_events = JoinSet::new();
         docker_events.spawn(follow_docker_events());
 
-        if let Err(e) = Self::publish_if_changed(&state, &last_published, &app_handle).await {
-            report_unpublished_state(&e);
-        }
-
         let mut poll_interval = tokio::time::interval(POLL_INTERVAL);
 
         loop {
-            poll_interval.tick().await;
+            let connection_forgotten = state.connection_forgotten();
 
             if let Some(exit) = docker_events.try_join_next() {
                 log_docker_events_task_exit(exit);
@@ -256,6 +265,8 @@ impl EngineStateMonitor {
             if let Err(e) = Self::publish_if_changed(&state, &last_published, &app_handle).await {
                 report_unpublished_state(&e);
             }
+
+            wait_for_the_next_publication(&mut poll_interval, connection_forgotten).await;
         }
     }
 
@@ -466,8 +477,8 @@ fn keyed_by<T>(items: Vec<T>, key_of: impl Fn(&T) -> String) -> HashMap<String, 
 mod tests {
     use super::{
         containers_by_id, follow_events_until_the_stream_breaks, keep_following_events, keyed_by,
-        report_unpublished_state, EngineStateMonitor, EventsWatchOutcome, MonitorError,
-        MonitorTask,
+        report_unpublished_state, wait_for_the_next_publication, EngineStateMonitor,
+        EventsWatchOutcome, MonitorError, MonitorTask,
     };
     use crate::entities::{
         Container, EngineInfo, EngineState, EngineStatus, EngineTimeline, Image, Network, Volume,
@@ -534,6 +545,42 @@ mod tests {
         let error = MonitorError::from("the webview is gone");
 
         assert_eq!(levels_logged_reporting(error).await, [Level::ERROR]);
+    }
+
+    #[tokio::test]
+    async fn the_wait_between_two_polls_ends_as_soon_as_the_connection_is_forgotten() {
+        let mut poll_interval = tokio::time::interval(Duration::from_secs(3600));
+        poll_interval.tick().await;
+        let forgotten = tokio::sync::Notify::new();
+        let connection_forgotten = forgotten.notified();
+
+        forgotten.notify_waiters();
+
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            wait_for_the_next_publication(&mut poll_interval, connection_forgotten),
+        )
+        .await
+        .expect("the wait lasts until the next poll");
+    }
+
+    #[tokio::test]
+    async fn the_wait_between_two_polls_ends_with_the_next_poll_while_the_connection_stays() {
+        let mut poll_interval = tokio::time::interval(Duration::from_millis(100));
+        poll_interval.tick().await;
+        let connection_stays = std::future::pending();
+
+        let mut wait = Box::pin(wait_for_the_next_publication(
+            &mut poll_interval,
+            connection_stays,
+        ));
+
+        assert!(tokio::time::timeout(Duration::ZERO, &mut wait)
+            .await
+            .is_err());
+        tokio::time::timeout(Duration::from_secs(5), wait)
+            .await
+            .expect("the next poll ends the wait");
     }
 
     #[tokio::test]

@@ -1,9 +1,8 @@
 use crate::entities::{DockerCommandsEngine, DockerInTerminal};
+use crate::services::shell::{DOCKER_CONTEXT_LIST_FORMAT, NOOKAT_CONTEXT};
 use tracing::instrument;
 
-pub const NOOKAT_CONTEXT: &str = "nookat";
 const DESCRIPTION: &str = "Nookat Engine";
-const LIST_FORMAT: &str = "{{.Current}}\t{{.Name}}\t{{.DockerEndpoint}}";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ShellVariables {
@@ -27,7 +26,10 @@ struct DockerContexts(Vec<DockerContext>);
 impl DockerContexts {
     async fn read(docker: &impl DockerCli, variables: ShellVariables) -> Result<Self, String> {
         let list = docker
-            .run(variables, &["context", "ls", "--format", LIST_FORMAT])
+            .run(
+                variables,
+                &["context", "ls", "--format", DOCKER_CONTEXT_LIST_FORMAT],
+            )
             .await?;
         Ok(Self::parse(&list))
     }

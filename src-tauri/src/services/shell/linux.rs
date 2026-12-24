@@ -97,7 +97,10 @@ pub async fn is_docker_command_available(app: &AppHandle) -> Result<bool, String
 }
 
 #[instrument(skip_all, err)]
-pub async fn get_docker_context_endpoints(app: &AppHandle) -> Result<Vec<String>, String> {
+pub async fn get_docker_context_endpoints(
+    app: &AppHandle,
+    context_before_nookat: Option<&str>,
+) -> Result<Vec<String>, String> {
     let context_output = app
         .shell()
         .command("docker")
@@ -113,5 +116,6 @@ pub async fn get_docker_context_endpoints(app: &AppHandle) -> Result<Vec<String>
 
     Ok(endpoints_with_the_current_context_first(
         &String::from_utf8_lossy(&context_output.stdout),
+        context_before_nookat,
     ))
 }

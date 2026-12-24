@@ -19,7 +19,8 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::*;
 
-pub const DOCKER_CONTEXT_LIST_FORMAT: &str = "{{.Current}}\t{{.DockerEndpoint}}";
+pub const DOCKER_CONTEXT_LIST_FORMAT: &str = "{{.Current}}\t{{.Name}}\t{{.DockerEndpoint}}";
+pub const NOOKAT_CONTEXT: &str = "nookat";
 
 pub fn docker_exec_args<'a>(
     endpoint: &'a str,
@@ -29,18 +30,46 @@ pub fn docker_exec_args<'a>(
     ["--host", endpoint, "exec", "-it", container_id, shell]
 }
 
-pub fn endpoints_with_the_current_context_first(context_list: &str) -> Vec<String> {
-    let (current, others): (Vec<_>, Vec<_>) = context_list
-        .lines()
-        .filter_map(|line| line.split_once('\t'))
-        .map(|(is_current, endpoint)| (is_current.trim() == "true", endpoint.trim()))
-        .filter(|(_, endpoint)| !endpoint.is_empty())
-        .partition(|(is_current, _)| *is_current);
+struct ListedContext<'a> {
+    is_current: bool,
+    name: &'a str,
+    endpoint: &'a str,
+}
 
-    current
+fn listed_context(line: &str) -> Option<ListedContext<'_>> {
+    let mut columns = line.split('\t').map(str::trim);
+    let context = ListedContext {
+        is_current: columns.next()? == "true",
+        name: columns.next()?,
+        endpoint: columns.next()?,
+    };
+    (!context.endpoint.is_empty()).then_some(context)
+}
+
+pub fn endpoints_with_the_current_context_first(
+    context_list: &str,
+    context_before_nookat: Option<&str>,
+) -> Vec<String> {
+    let contexts: Vec<_> = context_list.lines().filter_map(listed_context).collect();
+    let nookat_is_current = contexts
+        .iter()
+        .any(|context| context.is_current && context.name == NOOKAT_CONTEXT);
+    let stands_in_for_nookat = context_before_nookat.filter(|before| {
+        nookat_is_current && contexts.iter().any(|context| context.name == *before)
+    });
+
+    let (first, others): (Vec<_>, Vec<_>) =
+        contexts
+            .into_iter()
+            .partition(|context| match stands_in_for_nookat {
+                Some(before) => context.name == before,
+                None => context.is_current,
+            });
+
+    first
         .into_iter()
         .chain(others)
-        .map(|(_, endpoint)| endpoint.to_string())
+        .map(|context| context.endpoint.to_string())
         .collect()
 }
 
@@ -264,27 +293,69 @@ mod tests {
 
     #[test]
     fn tries_the_current_context_before_the_others_like_the_docker_cli() {
-        let context_list = "false\tunix:///var/run/docker.sock\n\
-                            true\tunix:///Users/me/.colima/work/docker.sock\n\
-                            false\tunix:///Users/me/.orbstack/run/docker.sock\n";
+        let context_list = "false\tdefault\tunix:///var/run/docker.sock\n\
+                            true\tcolima-work\tunix:///Users/me/.colima/work/docker.sock\n\
+                            false\torbstack\tunix:///Users/me/.orbstack/run/docker.sock\n";
 
+        for context_before_nookat in [None, Some("orbstack")] {
+            assert_eq!(
+                endpoints_with_the_current_context_first(context_list, context_before_nookat),
+                [
+                    "unix:///Users/me/.colima/work/docker.sock",
+                    "unix:///var/run/docker.sock",
+                    "unix:///Users/me/.orbstack/run/docker.sock",
+                ]
+            );
+        }
+    }
+
+    const CONTEXTS_WITH_NOOKAT_CURRENT: &str =
+        "false\tcolima\tunix:///Users/me/.colima/default/docker.sock\n\
+         false\tdefault\tunix:///var/run/docker.sock\n\
+         true\tnookat\tunix:///Users/me/.nookat/vm/nookat/docker.sock\n\
+         false\torbstack\tunix:///Users/me/.orbstack/run/docker.sock\n";
+
+    #[test]
+    fn the_context_from_before_nookat_is_tried_before_all_others() {
         assert_eq!(
-            endpoints_with_the_current_context_first(context_list),
+            endpoints_with_the_current_context_first(
+                CONTEXTS_WITH_NOOKAT_CURRENT,
+                Some("orbstack")
+            ),
             [
-                "unix:///Users/me/.colima/work/docker.sock",
-                "unix:///var/run/docker.sock",
                 "unix:///Users/me/.orbstack/run/docker.sock",
+                "unix:///Users/me/.colima/default/docker.sock",
+                "unix:///var/run/docker.sock",
+                "unix:///Users/me/.nookat/vm/nookat/docker.sock",
             ]
         );
     }
 
     #[test]
+    fn without_an_existing_context_from_before_the_nookat_context_stays_first() {
+        for context_before_nookat in [None, Some("removed")] {
+            assert_eq!(
+                endpoints_with_the_current_context_first(
+                    CONTEXTS_WITH_NOOKAT_CURRENT,
+                    context_before_nookat
+                ),
+                [
+                    "unix:///Users/me/.nookat/vm/nookat/docker.sock",
+                    "unix:///Users/me/.colima/default/docker.sock",
+                    "unix:///var/run/docker.sock",
+                    "unix:///Users/me/.orbstack/run/docker.sock",
+                ]
+            );
+        }
+    }
+
+    #[test]
     fn keeps_the_listed_order_when_no_context_is_current() {
-        let context_list = "false\tnpipe:////./pipe/docker_engine\n\
-                            false\tnpipe:////./pipe/dockerDesktopLinuxEngine\n";
+        let context_list = "false\tdefault\tnpipe:////./pipe/docker_engine\n\
+                            false\tdesktop-linux\tnpipe:////./pipe/dockerDesktopLinuxEngine\n";
 
         assert_eq!(
-            endpoints_with_the_current_context_first(context_list),
+            endpoints_with_the_current_context_first(context_list, None),
             [
                 "npipe:////./pipe/docker_engine",
                 "npipe:////./pipe/dockerDesktopLinuxEngine",
@@ -294,10 +365,11 @@ mod tests {
 
     #[test]
     fn skips_contexts_without_a_docker_endpoint_and_lines_it_cannot_read() {
-        let context_list = "true\t\n\nnot a context line\nfalse\tunix:///var/run/docker.sock\n";
+        let context_list = "true\tkubernetes\t\n\nnot a context line\n\
+                            false\tdefault\tunix:///var/run/docker.sock\n";
 
         assert_eq!(
-            endpoints_with_the_current_context_first(context_list),
+            endpoints_with_the_current_context_first(context_list, None),
             ["unix:///var/run/docker.sock"]
         );
     }

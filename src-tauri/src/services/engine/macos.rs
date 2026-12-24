@@ -1,6 +1,7 @@
 use crate::entities::{
     BinaryInstallPlan, ColimaEngineStopProgress, ColimaHost, ColimaProfileStatus, ColimaVm,
-    ColimaVmSettingsChanges, DockerCliContext, EngineChoice, EngineSetup, TerminalSetup,
+    ColimaVmSettingsChanges, DockerCliContext, Engine, EngineChoice, EngineOptions, EngineSetup,
+    NookatEngineOption, TerminalSetup,
 };
 use crate::services::binary_install::{
     install_plan, install_releases, pinned_releases, Downloader, InstallEvent, ReleaseArtifact,
@@ -10,7 +11,10 @@ use crate::services::colima::{
     has_colima_profile, parse_current_docker_context, parse_profile_config, performance_warnings,
     ColimaProfileConfig, ManagedColima, NookatEngine, PROFILE_ENV_VAR,
 };
-use crate::services::engine::{should_stop_vm, CommandProgress, InstalledColima};
+use crate::services::engine::{
+    belongs_to_the_user, check_engine_is_unused, find_detected_engine, nookat_engine_state,
+    should_stop_vm, ColimaInstallation, CommandProgress, InstalledColima,
+};
 use crate::services::engine_setup::{start_setup, SetupOperations};
 use crate::services::shell::{
     colima_profile_status, inspect_current_docker_context, installed_colima_profile_status,
@@ -49,16 +53,19 @@ fn colima_home_of_the_user(home: &Path) -> PathBuf {
 }
 
 fn managed_colima() -> Result<ManagedColima, String> {
+    let choice = ConfigService::get_config()?.engine.choice;
+    colima_of(choice.unwrap_or(EngineChoice::DetectedEngine))
+}
+
+fn colima_of(choice: EngineChoice) -> Result<ManagedColima, String> {
     let home = home_dir()?;
-    match ConfigService::get_config()?.engine.choice {
-        Some(EngineChoice::NookatEngine) => {
-            Ok(ManagedColima::NookatEngine(NookatEngine::in_home(&home)))
-        }
-        Some(EngineChoice::DetectedEngine) | None => Ok(ManagedColima::OfTheUser {
+    Ok(match choice {
+        EngineChoice::NookatEngine => ManagedColima::NookatEngine(NookatEngine::in_home(&home)),
+        EngineChoice::DetectedEngine => ManagedColima::OfTheUser {
             home: colima_home_of_the_user(&home),
             profile: colima_profile_name(std::env::var(PROFILE_ENV_VAR).ok().as_deref()),
-        }),
-    }
+        },
+    })
 }
 
 pub fn managed_colima_endpoint() -> Option<String> {
@@ -93,8 +100,14 @@ pub fn nookat_engine_endpoint() -> Option<String> {
 pub async fn installed_managed_colima(
     app_handle: &AppHandle,
 ) -> Result<Option<InstalledColima>, String> {
-    let colima = managed_colima()?;
-    let vm = installed_colima_profile_status(app_handle, &colima).await?;
+    read_installed_colima(app_handle, &managed_colima()?).await
+}
+
+async fn read_installed_colima(
+    app_handle: &AppHandle,
+    colima: &ManagedColima,
+) -> Result<Option<InstalledColima>, String> {
+    let vm = installed_colima_profile_status(app_handle, colima).await?;
 
     Ok(vm.map(|vm| InstalledColima {
         endpoint: colima.docker_endpoint(),
@@ -103,9 +116,98 @@ pub async fn installed_managed_colima(
     }))
 }
 
+pub fn docker_context_before_nookat() -> Option<String> {
+    ConfigService::get_config()
+        .ok()?
+        .engine
+        .docker_context_before_nookat
+}
+
+fn has_only_nookat_programs() -> bool {
+    let nookat_programs_are_installed =
+        home_dir().is_ok_and(|home| NookatEngine::in_home(&home).colima().is_file());
+    nookat_programs_are_installed && !user_has_colima_profile()
+}
+
+pub async fn read_colima_installation(app_handle: &AppHandle) -> ColimaInstallation {
+    let installed = match colima_of(EngineChoice::DetectedEngine) {
+        Ok(colima) => read_installed_colima(app_handle, &colima)
+            .await
+            .ok()
+            .flatten(),
+        Err(_) => None,
+    };
+
+    ColimaInstallation {
+        installed,
+        has_only_nookat_programs: has_only_nookat_programs(),
+        nookat_engine_has_a_vm: home_dir()
+            .is_ok_and(|home| has_colima_profile(&NookatEngine::in_home(&home).colima_home())),
+    }
+}
+
 #[instrument(skip_all, err)]
 pub async fn is_managed_colima_available(app_handle: &AppHandle) -> Result<bool, String> {
-    is_colima_available(app_handle, &managed_colima()?).await
+    let colima = managed_colima()?;
+    if !is_colima_available(app_handle, &colima).await? {
+        return Ok(false);
+    }
+
+    match &colima {
+        ManagedColima::OfTheUser { .. } if has_only_nookat_programs() => {
+            let vm = colima_profile_status(app_handle, &colima).await;
+            Ok(vm.map_or(true, |vm| belongs_to_the_user(true, vm)))
+        }
+        _ => Ok(true),
+    }
+}
+
+#[instrument(skip_all, err)]
+pub async fn read_engine_options(
+    app_handle: &AppHandle,
+    connected: Option<&Engine>,
+) -> Result<Option<EngineOptions>, String> {
+    let choice = ConfigService::get_config()?.engine.choice;
+    let nookat_engine = colima_of(EngineChoice::NookatEngine)?;
+    let managed_colima_endpoint = colima_of(EngineChoice::DetectedEngine)?.docker_endpoint();
+
+    let (nookat_engine_vm, detected_engine) = tokio::join!(
+        installed_colima_profile_status(app_handle, &nookat_engine),
+        find_detected_engine(app_handle, connected, &managed_colima_endpoint),
+    );
+    let state = nookat_engine_vm
+        .map(nookat_engine_state)
+        .inspect_err(|e| warn!("Failed to read the state of Nookat Engine: {}", e))
+        .ok();
+
+    Ok(Some(EngineOptions {
+        choice,
+        nookat_engine: NookatEngineOption { state },
+        detected_engine,
+    }))
+}
+
+#[instrument(skip_all, err)]
+pub async fn stop_engine_not_in_use(
+    app_handle: &AppHandle,
+    setup: &CurrentEngineSetup,
+    engine: EngineChoice,
+) -> Result<(), String> {
+    let setup_runs = setup.running().is_some();
+    let choice = ConfigService::get_config()?.engine.choice;
+    check_engine_is_unused(engine, choice, setup_runs)?;
+
+    let colima = colima_of(engine)?;
+    let is_running = installed_colima_profile_status(app_handle, &colima)
+        .await
+        .map(|vm| vm == Some(ColimaProfileStatus::Running));
+    if !should_stop_vm(&is_running) {
+        debug!("The unused engine was not running, nothing to stop");
+        return Ok(());
+    }
+
+    stop_colima(app_handle, &colima).await?;
+    wait_for_colima_stopped(app_handle, &colima).await
 }
 
 fn read_profile_config(path: &Path) -> Option<ColimaProfileConfig> {
