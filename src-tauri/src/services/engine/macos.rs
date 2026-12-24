@@ -52,9 +52,13 @@ fn colima_home_of_the_user(home: &Path) -> PathBuf {
     colima_home(home, |name| std::env::var(name).ok(), |dir| dir.exists())
 }
 
-fn managed_colima() -> Result<ManagedColima, String> {
+fn engine_in_use() -> Result<EngineChoice, String> {
     let choice = ConfigService::get_config()?.engine.choice;
-    colima_of(choice.unwrap_or(EngineChoice::DetectedEngine))
+    Ok(choice.unwrap_or(EngineChoice::DetectedEngine))
+}
+
+fn managed_colima() -> Result<ManagedColima, String> {
+    colima_of(engine_in_use()?)
 }
 
 fn colima_of(choice: EngineChoice) -> Result<ManagedColima, String> {
@@ -462,9 +466,11 @@ fn start_args_for(
 #[instrument(skip_all, err)]
 pub async fn start_colima_vm(
     app_handle: &AppHandle,
+    setup: &CurrentEngineSetup,
     changes: ColimaVmSettingsChanges,
 ) -> Result<(), String> {
-    start_vm_of(app_handle, managed_colima()?, changes).await
+    let start = setup.begin_vm_start(engine_in_use)?;
+    start_vm_of(app_handle, colima_of(start.engine())?, changes).await
 }
 
 async fn start_vm_of(
@@ -738,10 +744,12 @@ async fn stop_vm_of(app_handle: &AppHandle, colima: ManagedColima) -> Result<(),
 #[instrument(skip_all, err)]
 pub async fn restart_colima_vm(
     app_handle: &AppHandle,
+    setup: &CurrentEngineSetup,
     changes: ColimaVmSettingsChanges,
 ) -> Result<(), String> {
     debug!("Restarting Colima VM with changes: {:?}", changes);
-    let colima = managed_colima()?;
+    let start = setup.begin_vm_start(engine_in_use)?;
+    let colima = colima_of(start.engine())?;
     stop_vm_of(app_handle, colima.clone()).await?;
     start_vm_of(app_handle, colima, changes).await
 }

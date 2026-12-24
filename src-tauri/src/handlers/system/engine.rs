@@ -115,10 +115,11 @@ pub async fn get_colima_vm(app: tauri::AppHandle) -> Result<ColimaVm, String> {
 pub async fn start_colima_vm_command(
     app: tauri::AppHandle,
     state: State<'_, SharedEngineState>,
+    setup: State<'_, CurrentEngineSetup>,
     changes: ColimaVmSettingsChanges,
 ) -> Result<(), String> {
     info!("Starting Colima VM with changes: {:?}", changes);
-    let started = start_colima_vm(&app, changes).await;
+    let started = start_colima_vm(&app, setup.inner(), changes).await;
     state.forget_connection().await;
     started
 }
@@ -140,10 +141,11 @@ pub async fn stop_colima_vm_command(
 pub async fn restart_colima_vm_command(
     app: tauri::AppHandle,
     state: State<'_, SharedEngineState>,
+    setup: State<'_, CurrentEngineSetup>,
     changes: ColimaVmSettingsChanges,
 ) -> Result<(), String> {
     info!("Restarting Colima VM with changes: {:?}", changes);
-    let restarted = restart_colima_vm(&app, changes).await;
+    let restarted = restart_colima_vm(&app, setup.inner(), changes).await;
     state.forget_connection().await;
     restarted
 }

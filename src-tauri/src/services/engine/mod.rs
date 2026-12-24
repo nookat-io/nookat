@@ -155,16 +155,24 @@ fn check_engine_is_unused(
 async fn stop_if_unused<Stopping>(
     engine: EngineChoice,
     setup: &CurrentEngineSetup,
-    read_choice: impl FnOnce() -> Result<Option<EngineChoice>, String>,
+    read_choice: impl Fn() -> Result<Option<EngineChoice>, String>,
     stop: impl FnOnce() -> Stopping,
 ) -> Result<(), String>
 where
     Stopping: Future<Output = Result<(), String>>,
 {
-    let _no_other_change = setup.exclude_other_engine_changes().await;
-    let setup_runs = setup.running().is_some();
-    check_engine_is_unused(engine, read_choice()?, setup_runs)?;
-    stop().await
+    loop {
+        let no_other_change = setup.exclude_other_engine_changes().await;
+        let setup_runs = setup.running().is_some();
+        check_engine_is_unused(engine, read_choice()?, setup_runs)?;
+        if !setup.vm_is_starting(engine) {
+            return stop().await;
+        }
+
+        debug!("The unused engine is still starting, stopping it after that");
+        drop(no_other_change);
+        setup.vm_start_ended(engine).await;
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -1282,13 +1290,92 @@ mod tests {
                 Ok(())
             },
         );
-        let store_choice = || {
+        let store_choice = |_| {
             assert!(stopped.get());
             Ok(())
         };
         let switch = setup.switch_engine(store_choice, || async {});
 
         assert_eq!(tokio::join!(stop, switch), (Ok(()), Ok(())));
+    }
+
+    #[tokio::test]
+    async fn a_stop_waits_for_a_start_of_the_same_vm_and_lets_the_choice_change() {
+        let setup = CurrentEngineSetup::default();
+        let start = setup
+            .begin_vm_start(|| Ok(EngineChoice::NookatEngine))
+            .expect("a start");
+        let stopped = Cell::new(false);
+        let mut stopping = std::pin::pin!(stop_if_unused(
+            EngineChoice::NookatEngine,
+            &setup,
+            || Ok(Some(EngineChoice::DetectedEngine)),
+            || async {
+                stopped.set(true);
+                Ok(())
+            },
+        ));
+
+        let waited = tokio::time::timeout(Duration::from_millis(50), &mut stopping).await;
+        assert!(waited.is_err(), "the start has not ended yet");
+        assert!(!stopped.get());
+        let switch = setup.switch_engine(|_| Ok(()), || async {});
+        let switched = tokio::time::timeout(Duration::from_secs(1), switch).await;
+        assert_eq!(switched, Ok(Ok(())));
+
+        drop(start);
+        assert_eq!(stopping.await, Ok(()));
+        assert!(stopped.get());
+    }
+
+    #[tokio::test]
+    async fn a_stop_that_waited_for_a_start_sees_the_new_choice() {
+        let setup = CurrentEngineSetup::default();
+        let choice = Cell::new(EngineChoice::DetectedEngine);
+        let start = setup
+            .begin_vm_start(|| Ok(EngineChoice::NookatEngine))
+            .expect("a start");
+        let stop = stop_if_unused(
+            EngineChoice::NookatEngine,
+            &setup,
+            || Ok(Some(choice.get())),
+            || async { panic!("the engine in use is never stopped") },
+        );
+        let switch_back = async {
+            choice.set(EngineChoice::NookatEngine);
+            drop(start);
+        };
+
+        let (stopped, ()) = tokio::join!(stop, switch_back);
+
+        assert_eq!(
+            stopped,
+            Err("Nookat uses this engine now, so it was not stopped.".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_start_of_the_other_vm_does_not_delay_a_stop() {
+        let stop = tokio::spawn(async {
+            let setup = CurrentEngineSetup::default();
+            let _start = setup
+                .begin_vm_start(|| Ok(EngineChoice::DetectedEngine))
+                .expect("a start");
+            stop_if_unused(
+                EngineChoice::NookatEngine,
+                &setup,
+                || Ok(Some(EngineChoice::DetectedEngine)),
+                || async { Ok(()) },
+            )
+            .await
+        });
+
+        let stopped = tokio::time::timeout(Duration::from_secs(1), stop)
+            .await
+            .expect("no wait for the other start")
+            .expect("a stop without a panic");
+
+        assert_eq!(stopped, Ok(()));
     }
 
     #[test]

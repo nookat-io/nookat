@@ -85,6 +85,7 @@ pub async fn read_colima_vm(_app: &AppHandle) -> Result<ColimaVm, String> {
 #[instrument(skip_all, err)]
 pub async fn start_colima_vm(
     _app: &AppHandle,
+    _setup: &CurrentEngineSetup,
     _changes: ColimaVmSettingsChanges,
 ) -> Result<(), String> {
     colima_unmanaged()
@@ -98,6 +99,7 @@ pub async fn stop_colima_vm(_app: &AppHandle) -> Result<(), String> {
 #[instrument(skip_all, err)]
 pub async fn restart_colima_vm(
     _app: &AppHandle,
+    _setup: &CurrentEngineSetup,
     _changes: ColimaVmSettingsChanges,
 ) -> Result<(), String> {
     colima_unmanaged()

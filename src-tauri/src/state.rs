@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "macos", test))]
+use crate::entities::EngineChoice;
 use crate::entities::{
     Engine, EngineSetup, EngineSetupStatus, EngineStatusHistory, EngineTimeline,
 };
@@ -7,6 +9,8 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
+#[cfg(any(target_os = "macos", test))]
+use tokio::sync::watch;
 use tokio::sync::{futures::Notified, Mutex, MutexGuard, Notify};
 use tracing::{debug, instrument, warn};
 
@@ -242,6 +246,8 @@ pub struct CurrentEngineSetup {
     engine_change: Arc<Mutex<()>>,
     #[cfg(any(target_os = "macos", test))]
     latest_answer: Arc<Mutex<Option<EngineSetup>>>,
+    #[cfg(any(target_os = "macos", test))]
+    vm_starts: Arc<watch::Sender<Vec<EngineChoice>>>,
 }
 
 impl CurrentEngineSetup {
@@ -272,17 +278,25 @@ impl CurrentEngineSetup {
 
     pub async fn switch_engine<Forgetting>(
         &self,
-        store_choice: impl FnOnce() -> Result<(), String>,
+        store_choice: impl FnOnce(bool) -> Result<(), String>,
         forget_connection: impl FnOnce() -> Forgetting,
     ) -> Result<(), String>
     where
         Forgetting: Future<Output = ()>,
     {
         let _no_other_change = self.exclude_other_engine_changes().await;
-        store_choice()?;
+        self.tell_whether_a_setup_goes_on(store_choice)?;
         self.forget_failure();
         forget_connection().await;
         Ok(())
+    }
+
+    fn tell_whether_a_setup_goes_on(
+        &self,
+        store_choice: impl FnOnce(bool) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let requests = self.requests();
+        store_choice(*requests > 0 || self.running().is_some())
     }
 
     #[cfg(any(target_os = "macos", test))]
@@ -314,6 +328,32 @@ impl CurrentEngineSetup {
             return answer;
         }
         self.latest_answer.lock().await
+    }
+
+    pub fn begin_vm_start(
+        &self,
+        read_engine_in_use: impl Fn() -> Result<EngineChoice, String>,
+    ) -> Result<VmStart, String> {
+        loop {
+            let engine = read_engine_in_use()?;
+            self.vm_starts.send_modify(|starts| starts.push(engine));
+            let start = VmStart {
+                engine,
+                vm_starts: Arc::clone(&self.vm_starts),
+            };
+            if read_engine_in_use()? == engine {
+                return Ok(start);
+            }
+        }
+    }
+
+    pub fn vm_is_starting(&self, engine: EngineChoice) -> bool {
+        self.vm_starts.borrow().contains(&engine)
+    }
+
+    pub async fn vm_start_ended(&self, engine: EngineChoice) {
+        let mut vm_starts = self.vm_starts.subscribe();
+        let _ = vm_starts.wait_for(|starts| !starts.contains(&engine)).await;
     }
 
     pub fn begin(&self, first_state: &EngineSetup) -> Result<(), EngineSetup> {
@@ -357,6 +397,30 @@ impl Drop for RequestedEngineSetup {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub struct VmStart {
+    engine: EngineChoice,
+    vm_starts: Arc<watch::Sender<Vec<EngineChoice>>>,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl VmStart {
+    pub fn engine(&self) -> EngineChoice {
+        self.engine
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Drop for VmStart {
+    fn drop(&mut self) {
+        self.vm_starts.send_modify(|starts| {
+            if let Some(ended) = starts.iter().position(|engine| *engine == self.engine) {
+                starts.swap_remove(ended);
+            }
+        });
+    }
+}
+
 fn running_setup(current: &mut Option<EngineSetup>) -> Option<&mut EngineSetup> {
     current
         .as_mut()
@@ -367,7 +431,8 @@ fn running_setup(current: &mut Option<EngineSetup>) -> Option<&mut EngineSetup> 
 mod tests {
     use super::{engine_to_keep, CurrentEngineSetup, EngineConnection, FoundEngine, RunningPulls};
     use crate::entities::{
-        Engine, EngineSetup, EngineSetupStatus, EngineSetupStep, EngineUnreachable,
+        AppConfig, Engine, EngineChoice, EngineSetup, EngineSetupStatus, EngineSetupStep,
+        EngineUnreachable,
     };
     use bollard::Docker;
     use std::cell::{Cell, RefCell};
@@ -508,7 +573,7 @@ mod tests {
 
     async fn switch(setup: &CurrentEngineSetup, connection: &EngineConnection) {
         setup
-            .switch_engine(|| Ok(()), || connection.forget(|| {}))
+            .switch_engine(|_| Ok(()), || connection.forget(|| {}))
             .await
             .expect("a stored choice");
     }
@@ -539,13 +604,87 @@ mod tests {
         assert_eq!(setup.current(), Some(running));
     }
 
+    async fn remembers_the_setup_after_a_switch(setup: &CurrentEngineSetup) -> bool {
+        let mut config = AppConfig::default();
+        config.engine.setup_unfinished = true;
+        let store_choice = |setup_goes_on| {
+            config.switch_engine(EngineChoice::DetectedEngine, setup_goes_on);
+            Ok(())
+        };
+
+        setup
+            .switch_engine(store_choice, || async {})
+            .await
+            .expect("a stored choice");
+
+        assert_eq!(config.engine.choice, Some(EngineChoice::DetectedEngine));
+        config.engine.setup_unfinished
+    }
+
+    #[tokio::test]
+    async fn a_changed_choice_keeps_a_requested_or_running_setup_remembered() {
+        let setup = failed_setup();
+        let request = setup.request();
+        assert!(remembers_the_setup_after_a_switch(&setup).await);
+
+        let first_state = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
+        assert_eq!(setup.begin(&first_state), Ok(()));
+        drop(request);
+        assert!(remembers_the_setup_after_a_switch(&setup).await);
+    }
+
+    #[tokio::test]
+    async fn a_changed_choice_ends_the_memory_of_a_failed_or_earlier_setup() {
+        for setup in [failed_setup(), CurrentEngineSetup::default()] {
+            assert!(!remembers_the_setup_after_a_switch(&setup).await);
+        }
+    }
+
+    #[test]
+    fn a_vm_is_starting_until_the_last_start_of_its_engine_ends() {
+        let setup = CurrentEngineSetup::default();
+        let begin = || {
+            setup
+                .begin_vm_start(|| Ok(EngineChoice::NookatEngine))
+                .expect("a start")
+        };
+        let first = begin();
+        let second = begin();
+        assert!(!setup.vm_is_starting(EngineChoice::DetectedEngine));
+
+        drop(first);
+        assert!(setup.vm_is_starting(EngineChoice::NookatEngine));
+        drop(second);
+        assert!(!setup.vm_is_starting(EngineChoice::NookatEngine));
+    }
+
+    #[test]
+    fn a_vm_start_follows_a_choice_that_changes_while_it_begins() {
+        let setup = CurrentEngineSetup::default();
+        let reads = Cell::new(0);
+        let read_engine_in_use = || {
+            reads.set(reads.get() + 1);
+            Ok(if reads.get() == 1 {
+                EngineChoice::NookatEngine
+            } else {
+                EngineChoice::DetectedEngine
+            })
+        };
+
+        let start = setup.begin_vm_start(read_engine_in_use).expect("a start");
+
+        assert_eq!(start.engine(), EngineChoice::DetectedEngine);
+        assert!(setup.vm_is_starting(EngineChoice::DetectedEngine));
+        assert!(!setup.vm_is_starting(EngineChoice::NookatEngine));
+    }
+
     #[tokio::test]
     async fn a_choice_that_could_not_be_stored_changes_nothing() {
         let setup = failed_setup();
 
         let switched = setup
             .switch_engine(
-                || Err("no space".to_string()),
+                |_| Err("no space".to_string()),
                 || async { panic!("the connection stays") },
             )
             .await;
@@ -560,7 +699,7 @@ mod tests {
         let setup = CurrentEngineSetup::default();
         let other_change = setup.exclude_other_engine_changes().await;
         let stored = Cell::new(false);
-        let store_choice = || {
+        let store_choice = |_| {
             stored.set(true);
             Ok(())
         };

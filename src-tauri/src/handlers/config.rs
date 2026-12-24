@@ -72,7 +72,9 @@ pub async fn update_engine_choice(
     debug!("Updating engine choice to: {:?}", choice);
     setup
         .switch_engine(
-            || ConfigService::update_config(|config| config.choose_engine(choice)),
+            |setup_goes_on| {
+                ConfigService::update_config(|config| config.switch_engine(choice, setup_goes_on))
+            },
             || state.forget_connection(),
         )
         .await
