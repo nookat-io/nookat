@@ -36,6 +36,12 @@ pub fn describe_connected_engine(
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub fn describe_managed_colima(endpoint: &str, profile: &str) -> ConnectedEngine {
+    let host_name = format!("{COLIMA_HOST_NAME_PREFIX}{profile}");
+    describe_connected_engine(endpoint, None, Some(&host_name), Some(endpoint))
+}
+
 pub fn is_same_local_socket(endpoint: &str, other_endpoint: &str) -> bool {
     match (local_socket(endpoint), local_socket(other_endpoint)) {
         (Some(socket), Some(other_socket)) => socket == other_socket,

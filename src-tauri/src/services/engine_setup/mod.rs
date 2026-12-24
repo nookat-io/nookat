@@ -5,7 +5,7 @@ use crate::services::binary_install::{
     pinned_releases, programs_are_installed, InstallEvent, ReleaseArtifact,
 };
 use crate::services::colima::NookatEngine;
-use crate::state::CurrentEngineSetup;
+use crate::state::{CurrentEngineSetup, RequestedEngineSetup};
 use recorder::EngineSetupRecorder;
 use std::future::Future;
 use tracing::warn;
@@ -55,14 +55,16 @@ impl<A: Fn(&EngineSetup)> AnnouncedProgress<A> {
 pub async fn start_setup(
     operations: impl SetupOperations,
     engine: NookatEngine,
-    current: CurrentEngineSetup,
+    requested: RequestedEngineSetup,
     announce: impl Fn(&EngineSetup) + Clone + Send + 'static,
 ) -> EngineSetup {
+    let current = requested.current().clone();
     let mut overlapping_answer = current.answer_of_an_overlapping_call().await;
     if let Some(setup) = current.running().or_else(|| overlapping_answer.clone()) {
         return setup;
     }
 
+    let no_other_change = current.exclude_other_engine_changes().await;
     let start = find_start(&operations, &engine).await;
     let first_state = match &start {
         Ok(start) => EngineSetup::starting_at(start.first_step()),
@@ -71,6 +73,7 @@ pub async fn start_setup(
     if let Err(running) = current.begin(&first_state) {
         return running;
     }
+    drop(no_other_change);
     *overlapping_answer = Some(first_state.clone());
     drop(overlapping_answer);
 
@@ -329,7 +332,7 @@ mod tests {
             let first = start_setup(
                 self.clone(),
                 self.engine(),
-                current.clone(),
+                current.request(),
                 move |setup: &EngineSetup| mac.announce(&sender, setup),
             )
             .await;
@@ -694,6 +697,50 @@ mod tests {
             assert!(updates_of_the_second.is_empty());
             assert_eq!(mac.journal(), journal);
         }
+    }
+
+    #[tokio::test]
+    async fn a_setup_is_remembered_and_excludes_other_changes_from_its_first_checks() {
+        let home = temporary_home();
+        let may_describe = Arc::new(Notify::new());
+        let mac = FakeMac {
+            vm: ColimaProfileStatus::Running,
+            held_back: Some((DESCRIBE, may_describe.clone())),
+            fails_to: Some(DOCKER),
+            ..FakeMac::new(home.path())
+        };
+        mac.put_programs_in_place(&PROGRAMS_OF_0_1_12, &PLUGINS);
+        let current = CurrentEngineSetup::default();
+        let other_change = async {
+            current.forget_unfinished(|| panic!("the requested setup stays remembered"));
+            may_describe.notify_one();
+            let _no_other_change = current.exclude_other_engine_changes().await;
+            assert!(current.current().is_some());
+        };
+
+        let ((_, updates), ()) = tokio::join!(mac.start(&current), other_change);
+
+        let updates = updates_until_the_end(updates).await;
+        assert_eq!(updates.last().unwrap().status, EngineSetupStatus::Failed);
+    }
+
+    #[tokio::test]
+    async fn a_setup_reads_the_vm_only_after_another_change_has_ended() {
+        let home = temporary_home();
+        let mac = FakeMac::new(home.path());
+        mac.put_programs_in_place(&PROGRAMS_OF_0_1_12, &PLUGINS);
+        let current = CurrentEngineSetup::default();
+        let other_change = current.exclude_other_engine_changes().await;
+        let mut starting = std::pin::pin!(mac.start(&current));
+
+        let waited = tokio::time::timeout(Duration::from_millis(50), &mut starting).await;
+        assert!(waited.is_err());
+        assert!(mac.journal().is_empty());
+
+        drop(other_change);
+        let (_, updates) = starting.await;
+        let updates = updates_until_the_end(updates).await;
+        assert_eq!(updates.last().unwrap().status, EngineSetupStatus::Complete);
     }
 
     #[tokio::test]

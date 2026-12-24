@@ -33,9 +33,14 @@ pub struct AppConfigV3 {
 }
 
 impl AppConfigV3 {
+    #[cfg(any(target_os = "macos", test))]
     pub fn choose_engine(&mut self, choice: EngineChoice) {
+        self.switch_engine(choice, false);
+    }
+
+    pub fn switch_engine(&mut self, choice: EngineChoice, setup_goes_on: bool) {
         self.engine.choice = Some(choice);
-        self.engine.setup_unfinished = false;
+        self.engine.setup_unfinished &= setup_goes_on;
     }
 
     #[cfg(any(target_os = "macos", test))]
