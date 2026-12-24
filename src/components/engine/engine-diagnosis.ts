@@ -223,7 +223,7 @@ function nookatEngineNotRunning(vm: ColimaProfileStatus): EngineDiagnosis {
         title: 'Nookat Engine is broken',
         detail: 'Nookat Engine reports its virtual machine as broken.',
         nextStep:
-          'Start Nookat Engine again. If it keeps failing, the logs of the start show the reason.',
+          'Start Nookat Engine again. If it keeps failing, reset it in the engine settings.',
       };
     default:
       return {
