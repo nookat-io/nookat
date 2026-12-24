@@ -280,11 +280,11 @@ pub async fn list_colima_instances(
 ) -> Result<Vec<ColimaInstance>, String> {
     let output = run_colima(app, colima, ["list", "--json"])
         .await
-        .map_err(|e| format!("Failed to list Colima profiles: {}", e))?;
+        .map_err(|e| format!("The state of the virtual machine could not be read: {}", e))?;
 
     if !output.status.success() {
         return Err(format!(
-            "Failed to list Colima profiles: {}",
+            "The state of the virtual machine could not be read: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
@@ -339,11 +339,14 @@ pub async fn stop_colima(app: &AppHandle, colima: &ManagedColima) -> Result<(), 
 
     let output = run_colima(app, colima, ["stop", &format!("--profile={profile}")])
         .await
-        .map_err(|e| format!("Failed to stop Colima: {}", e))?;
+        .map_err(|e| format!("The virtual machine could not be stopped: {}", e))?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("Failed to stop Colima: {}", stderr));
+        return Err(format!(
+            "The virtual machine could not be stopped: {}",
+            stderr
+        ));
     }
 
     debug!("Colima stopped successfully");

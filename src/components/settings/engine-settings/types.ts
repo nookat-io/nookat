@@ -1,3 +1,5 @@
+import { EngineChoice } from '../../../types/config';
+
 export type InstallationStep =
   'idle' | 'starting-vm' | 'restarting' | 'validating' | 'complete' | 'error';
 
@@ -58,6 +60,7 @@ export interface ColimaHost {
 }
 
 export interface ColimaProfile {
+  choice: EngineChoice;
   name: string;
   status: ColimaProfileStatus;
   settings: ColimaVmSettings;

@@ -1,3 +1,4 @@
+use crate::entities::EngineChoice;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,7 @@ pub struct ColimaHost {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct ColimaProfile {
+    pub choice: EngineChoice,
     pub name: String,
     pub status: ColimaProfileStatus,
     pub settings: ColimaVmSettings,
@@ -126,6 +128,7 @@ mod tests {
     fn sends_the_vm_in_the_shape_the_frontend_reads() {
         let vm = ColimaVm {
             profile: ColimaProfile {
+                choice: EngineChoice::DetectedEngine,
                 name: "default".to_string(),
                 status: ColimaProfileStatus::Running,
                 settings: ColimaVmSettings {
@@ -160,6 +163,7 @@ mod tests {
             serde_json::to_value(vm).expect("serializable"),
             json!({
                 "profile": {
+                    "choice": "detected_engine",
                     "name": "default",
                     "status": "Running",
                     "settings": {

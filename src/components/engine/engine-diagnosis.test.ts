@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EngineChoice } from '../../types/config';
 import {
   EndpointFailure,
   EngineStatus,
@@ -166,45 +167,133 @@ describe('diagnoseEngine', () => {
     }
   );
 
+  const STOPPED = { label: 'Stopped', tone: 'warning' };
+  const BROKEN = { label: 'Broken', tone: 'error' };
+  const COLIMA_IS_STOPPED = {
+    ...STOPPED,
+    title: 'Colima is stopped',
+    detail:
+      'Colima runs your containers in a Linux VM, and that VM is not running.',
+    nextStep: 'Start Colima to see your containers.',
+  };
+  const NOOKAT_ENGINE_IS_STOPPED = {
+    ...STOPPED,
+    title: 'Nookat Engine is stopped',
+    detail:
+      'Nookat Engine runs your containers in a small Linux virtual machine, and that virtual machine is not running.',
+    nextStep: 'Start Nookat Engine to see your containers.',
+  };
+
   it.each([
-    ['Stopped', 'Colima is stopped', 'Start Colima to see your containers.'],
-    ['Missing', 'Colima has no VM yet', 'Start Colima to create its VM.'],
-    ['Unknown', 'Colima is stopped', 'Start Colima to see your containers.'],
+    ['Stopped', COLIMA_IS_STOPPED],
+    ['Unknown', COLIMA_IS_STOPPED],
+    [
+      'Missing',
+      {
+        ...STOPPED,
+        title: 'Colima has no VM yet',
+        detail:
+          'Colima is installed, but the default profile has never been started.',
+        nextStep: 'Start Colima to create its VM.',
+      },
+    ],
+    [
+      'Broken',
+      {
+        ...BROKEN,
+        title: 'Colima is broken',
+        detail: 'Colima reports the VM of the default profile as broken.',
+        nextStep:
+          'Start Colima again, and run colima status in a terminal if it keeps failing.',
+      },
+    ],
   ] as const)(
-    'offers to start Colima when its VM is %s',
-    (vm, title, nextStep) => {
+    'offers to start the Colima of the user when its VM is %s',
+    (vm, expected) => {
       expect(
         diagnoseEngine(
-          unreachable({ kind: 'ColimaNotRunning', profile: 'default', vm }),
+          unreachable({
+            kind: 'ColimaNotRunning',
+            choice: EngineChoice.DetectedEngine,
+            profile: 'default',
+            vm,
+          }),
           onMac
         )
-      ).toMatchObject({
+      ).toEqual({
         kind: 'colima-stopped',
-        label: 'Stopped',
-        tone: 'warning',
-        title,
-        nextStep,
+        endpoint: null,
+        engineToStart: 'Colima',
+        ...expected,
       });
     }
   );
 
-  it('names a Colima profile other than the default one', () => {
-    expect(
-      diagnoseEngine(
-        unreachable({
-          kind: 'ColimaNotRunning',
-          profile: 'work',
-          vm: 'Broken',
-        }),
-        onMac
-      )
-    ).toMatchObject({
-      kind: 'colima-stopped',
-      label: 'Broken',
-      tone: 'error',
-      title: 'Colima (work) is broken',
-    });
-  });
+  it.each([
+    ['Stopped', NOOKAT_ENGINE_IS_STOPPED],
+    ['Unknown', NOOKAT_ENGINE_IS_STOPPED],
+    [
+      'Missing',
+      {
+        ...STOPPED,
+        title: 'Nookat Engine has no virtual machine yet',
+        detail:
+          'The programs of Nookat Engine are installed, but its virtual machine does not exist.',
+        nextStep: 'Start Nookat Engine to create its virtual machine.',
+      },
+    ],
+    [
+      'Broken',
+      {
+        ...BROKEN,
+        title: 'Nookat Engine is broken',
+        detail: 'Nookat Engine reports its virtual machine as broken.',
+        nextStep:
+          'Start Nookat Engine again. If it keeps failing, the logs of the start show the reason.',
+      },
+    ],
+  ] as const)(
+    'offers to start Nookat Engine when its virtual machine is %s',
+    (vm, expected) => {
+      expect(
+        diagnoseEngine(
+          unreachable({
+            kind: 'ColimaNotRunning',
+            choice: EngineChoice.NookatEngine,
+            profile: 'nookat',
+            vm,
+          }),
+          onMac
+        )
+      ).toEqual({
+        kind: 'colima-stopped',
+        endpoint: null,
+        engineToStart: 'Nookat Engine',
+        ...expected,
+      });
+    }
+  );
+
+  it.each(['work', 'nookat'])(
+    'names the Colima profile %s of the user',
+    profile => {
+      expect(
+        diagnoseEngine(
+          unreachable({
+            kind: 'ColimaNotRunning',
+            choice: EngineChoice.DetectedEngine,
+            profile,
+            vm: 'Broken',
+          }),
+          onMac
+        )
+      ).toMatchObject({
+        ...BROKEN,
+        title: `Colima (${profile}) is broken`,
+        engineToStart: 'Colima',
+      });
+    }
+  );
 
   it.each([
     [
@@ -265,6 +354,7 @@ describe('describeTimeline', () => {
   const stopped = diagnoseEngine(
     unreachable({
       kind: 'ColimaNotRunning',
+      choice: EngineChoice.DetectedEngine,
       profile: 'default',
       vm: 'Stopped',
     }),

@@ -1,7 +1,7 @@
 use super::{default_settings, gib_from_bytes, vm_type_for};
 use crate::entities::{
     ColimaArchitecture, ColimaHost, ColimaProfile, ColimaProfileStatus, ColimaVmSettings,
-    ColimaVmType,
+    ColimaVmType, EngineChoice,
 };
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -114,6 +114,7 @@ pub fn colima_profile(
 ) -> ColimaProfile {
     let Some(instance) = instance else {
         return ColimaProfile {
+            choice: EngineChoice::DetectedEngine,
             name: name.to_string(),
             status: ColimaProfileStatus::Missing,
             settings: default_settings(host),
@@ -140,6 +141,7 @@ pub fn colima_profile(
     };
 
     ColimaProfile {
+        choice: EngineChoice::DetectedEngine,
         name: name.to_string(),
         status,
         settings: ColimaVmSettings {
@@ -438,6 +440,7 @@ mod tests {
         assert_eq!(
             profile,
             ColimaProfile {
+                choice: EngineChoice::DetectedEngine,
                 name: "default".to_string(),
                 status: ColimaProfileStatus::Stopped,
                 settings: ColimaVmSettings {

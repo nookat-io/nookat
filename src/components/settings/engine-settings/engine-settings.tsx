@@ -20,10 +20,10 @@ import { LoadingSpinner } from '../../ui/loading-spinner';
 import { StatusTone } from '../../ui/status-badge';
 import { ColimaVm, EngineConnection, InstallationOperation } from './types';
 import {
-  colimaName,
   diagnoseEngine,
   EngineDiagnosis,
   EngineTone,
+  managedEngineName,
 } from '../../engine/engine-diagnosis';
 import { NookatEngineSetup } from '../../engine/nookat-engine-setup';
 import { useEngineSetup } from '../../engine/use-engine-setup';
@@ -50,7 +50,8 @@ function engineName(
     return connection.engine.name;
   }
   if (managedColimaVm) {
-    return colimaName(managedColimaVm.profile.name);
+    const { choice, name } = managedColimaVm.profile;
+    return managedEngineName(choice, name);
   }
   return 'Container engine';
 }

@@ -60,7 +60,7 @@ const DEFAULT_DOCKER_HOST: &str = "npipe:////./pipe/docker_engine";
 #[cfg(any(not(target_os = "macos"), test))]
 pub fn colima_unmanaged<T>() -> Result<T, String> {
     Err(format!(
-        "Colima is only supported on macOS. On {} Nookat connects to a Docker daemon that is already running.",
+        "Nookat Engine is only available on macOS. On {} Nookat connects to a Docker daemon that is already running.",
         std::env::consts::OS
     ))
 }
@@ -95,6 +95,7 @@ pub async fn still_answers(docker: &Docker) -> bool {
 }
 
 pub struct InstalledColima {
+    pub choice: EngineChoice,
     pub endpoint: String,
     pub profile: String,
     pub vm: ColimaProfileStatus,
@@ -502,6 +503,7 @@ fn colima_unreachable(colima: InstalledColima, failure: EndpointFailure) -> Engi
             failure,
         },
         vm => EngineUnreachable::ColimaNotRunning {
+            choice: colima.choice,
             profile: colima.profile,
             vm,
         },
@@ -543,6 +545,7 @@ mod tests {
 
     fn stopped_colima() -> Option<InstalledColima> {
         Some(InstalledColima {
+            choice: EngineChoice::DetectedEngine,
             endpoint: COLIMA.to_string(),
             profile: "default".to_string(),
             vm: ColimaProfileStatus::Stopped,
@@ -551,6 +554,7 @@ mod tests {
 
     fn running_colima() -> Option<InstalledColima> {
         Some(InstalledColima {
+            choice: EngineChoice::DetectedEngine,
             endpoint: COLIMA.to_string(),
             profile: "default".to_string(),
             vm: ColimaProfileStatus::Running,
@@ -567,6 +571,7 @@ mod tests {
 
     fn colima_not_running() -> EngineUnreachable {
         EngineUnreachable::ColimaNotRunning {
+            choice: EngineChoice::DetectedEngine,
             profile: "default".to_string(),
             vm: ColimaProfileStatus::Stopped,
         }
@@ -633,6 +638,7 @@ mod tests {
 
     fn nookat_engine(vm: ColimaProfileStatus) -> Option<InstalledColima> {
         Some(InstalledColima {
+            choice: EngineChoice::NookatEngine,
             endpoint: NOOKAT_ENGINE.to_string(),
             profile: "nookat".to_string(),
             vm,
@@ -676,11 +682,29 @@ mod tests {
                     Ok(nookat_engine(vm))
                 ),
                 Ok(EngineUnreachable::ColimaNotRunning {
+                    choice: EngineChoice::NookatEngine,
                     profile: "nookat".to_string(),
                     vm,
                 })
             );
         }
+    }
+
+    #[test]
+    fn a_stopped_colima_of_the_user_with_a_profile_called_nookat_stays_a_detected_engine() {
+        let colima = stopped_colima().map(|colima| InstalledColima {
+            profile: "nookat".to_string(),
+            ..colima
+        });
+
+        assert_eq!(
+            unreachable_reason(true, nothing_at_the_default_socket(), colima),
+            EngineUnreachable::ColimaNotRunning {
+                choice: EngineChoice::DetectedEngine,
+                profile: "nookat".to_string(),
+                vm: ColimaProfileStatus::Stopped,
+            }
+        );
     }
 
     #[test]
@@ -1406,8 +1430,13 @@ mod tests {
     #[test]
     fn the_unmanaged_answer_is_an_error_and_names_both_platforms() {
         let message = colima_unmanaged::<()>().expect_err("must not be Ok");
-        assert!(message.contains("macOS"), "{message}");
-        assert!(message.contains(std::env::consts::OS), "{message}");
+        assert_eq!(
+            message,
+            format!(
+                "Nookat Engine is only available on macOS. On {} Nookat connects to a Docker daemon that is already running.",
+                std::env::consts::OS
+            )
+        );
     }
 
     #[test]

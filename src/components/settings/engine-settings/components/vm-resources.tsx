@@ -19,9 +19,12 @@ import {
   ChangeColimaVmSetting,
   ColimaArchitecture,
   ColimaProfile,
+  ColimaProfileStatus,
   ColimaVm,
   ColimaVmSettingsChanges,
 } from '../types';
+import { EngineChoice } from '../../../../types/config';
+import { NOOKAT_ENGINE_NAME } from '../engine-options';
 import { ResourceInput } from './resource-input';
 import { PerformanceWarnings } from './performance-warnings';
 
@@ -45,13 +48,40 @@ interface VmResourcesProps {
   onRestartEngine: () => void;
 }
 
-function profileDescription(profile: ColimaProfile, isEngineRunning: boolean) {
-  const name = `Colima profile "${profile.name}"`;
+interface VmTexts {
+  name: string;
+  isMissing: string;
+  architectureIsSet: string;
+  architectureIsOpen: string;
+}
+
+function vmTexts({ choice, name }: ColimaProfile): VmTexts {
+  if (choice === EngineChoice.NookatEngine) {
+    return {
+      name: NOOKAT_ENGINE_NAME,
+      isMissing: 'has no virtual machine yet',
+      architectureIsSet: 'Set when the virtual machine was created',
+      architectureIsOpen: 'Fixed once the virtual machine exists',
+    };
+  }
+  return {
+    name: `Colima profile "${name}"`,
+    isMissing: 'does not exist yet',
+    architectureIsSet: 'Set when the profile was created',
+    architectureIsOpen: 'Fixed once the profile exists',
+  };
+}
+
+function vmDescription(
+  { name, isMissing }: VmTexts,
+  status: ColimaProfileStatus,
+  isEngineRunning: boolean
+) {
   if (isEngineRunning) {
     return `${name} is running. Changes apply when the engine restarts.`;
   }
-  if (profile.status === 'Missing') {
-    return `${name} does not exist yet. Start the engine to create it with these resources.`;
+  if (status === 'Missing') {
+    return `${name} ${isMissing}. Start the engine to create it with these resources.`;
   }
   return `${name} is stopped. Changes apply when the engine starts.`;
 }
@@ -72,6 +102,7 @@ export function VmResources({
   onRestartEngine,
 }: VmResourcesProps) {
   const { profile, host } = vm;
+  const texts = vmTexts(profile);
   const settings = { ...profile.settings, ...changes };
   const profileExists = profile.status !== 'Missing';
   const isLocked = isBusy;
@@ -81,7 +112,7 @@ export function VmResources({
   return (
     <SettingsSection
       title="VM resources"
-      description={profileDescription(profile, isEngineRunning)}
+      description={vmDescription(texts, profile.status, isEngineRunning)}
     >
       <PerformanceWarnings warnings={vm.warnings} host={host} />
       <SettingsGroup>
@@ -133,9 +164,7 @@ export function VmResources({
         <SettingsRow
           label="Architecture"
           description={
-            profileExists
-              ? 'Set when the profile was created'
-              : 'Fixed once the profile exists'
+            profileExists ? texts.architectureIsSet : texts.architectureIsOpen
           }
           controlId="architecture"
         >

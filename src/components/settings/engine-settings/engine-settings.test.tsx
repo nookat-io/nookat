@@ -13,6 +13,7 @@ import {
   later,
 } from '../../../tests/engine-setup';
 import {
+  COLIMA_OPTION,
   CONFIG_COMMANDS,
   usingDetectedEngine,
   usingNookatEngine,
@@ -82,8 +83,15 @@ const APPLE_SILICON = {
   supports_vz: true,
 };
 
-const tunedProfile = (status: string, activatesDockerContext: boolean) => ({
-  name: 'default',
+const COLIMA_PROFILE = { choice: EngineChoice.DetectedEngine, name: 'default' };
+const NOOKAT_PROFILE = { choice: EngineChoice.NookatEngine, name: 'nookat' };
+
+const tunedProfile = (
+  profile: typeof COLIMA_PROFILE,
+  status: string,
+  activatesDockerContext: boolean
+) => ({
+  ...profile,
   status,
   activates_docker_context: activatesDockerContext,
   settings: {
@@ -128,7 +136,9 @@ interface Backend {
     afterSwitch?: ConnectedEngine;
   };
   identificationError?: { current: string | null };
+  profile?: () => typeof COLIMA_PROFILE;
   profileStatus?: string;
+  readVm?: () => Promise<unknown> | null;
   activatesDockerContext?: boolean;
   otherEngineAnswers?: boolean;
   colimaInstalled?: boolean;
@@ -146,7 +156,9 @@ function mockBackend({
   colimaSupported = true,
   connectedEngine = { beforeSwitch: null },
   identificationError,
+  profile = () => COLIMA_PROFILE,
   profileStatus = 'Stopped',
+  readVm = () => null,
   activatesDockerContext = true,
   otherEngineAnswers = false,
   colimaInstalled = true,
@@ -212,12 +224,18 @@ function mockBackend({
           }
           return null;
         case 'get_colima_vm':
-          return {
-            profile: tunedProfile(profileStatus, activatesDockerContext),
-            host: APPLE_SILICON,
-            warnings: [],
-            docker_context: dockerContext,
-          };
+          return (
+            readVm() ?? {
+              profile: tunedProfile(
+                profile(),
+                profileStatus,
+                activatesDockerContext
+              ),
+              host: APPLE_SILICON,
+              warnings: [],
+              docker_context: dockerContext,
+            }
+          );
         case 'start_colima_vm_command':
           startRequests.push(args);
           return null;
@@ -389,6 +407,7 @@ describe('EngineSettings', () => {
     engineStatus.current = {
       Unreachable: {
         kind: 'ColimaNotRunning',
+        choice: EngineChoice.DetectedEngine,
         profile: 'default',
         vm: 'Stopped',
       },
@@ -401,6 +420,79 @@ describe('EngineSettings', () => {
         'Nookat is not connected to an engine. Colima is stopped.'
       )
     ).toBeInTheDocument();
+  });
+
+  it('keeps calling a stopped Colima of the user Colima, also with a profile called nookat', async () => {
+    engineStatus.current = {
+      Unreachable: {
+        kind: 'ColimaNotRunning',
+        choice: EngineChoice.DetectedEngine,
+        profile: 'nookat',
+        vm: 'Stopped',
+      },
+    };
+    mockBackend({
+      profile: () => ({ ...COLIMA_PROFILE, name: 'nookat' }),
+    });
+    render(<EngineSettings />);
+
+    expect(await engineHeading('Colima (nookat)')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Nookat is not connected to an engine. Colima (nookat) is stopped.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Colima profile "nookat" is stopped. Changes apply when the engine starts.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('combobox', { name: 'Architecture' })
+    ).toHaveAccessibleDescription('Set when the profile was created');
+  });
+
+  it.each([
+    [
+      'Stopped',
+      'Nookat Engine is not running. Start the engine to begin using Docker.',
+    ],
+    ['Running', 'Nookat Engine is running.'],
+  ])(
+    'names Nookat Engine in the engine row while its connection cannot be identified (%s)',
+    async (profileStatus, message) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockBackend({
+        identificationError: { current: 'connection reset' },
+        profile: () => NOOKAT_PROFILE,
+        profileStatus,
+      });
+      const { container } = render(<EngineSettings />);
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getByText('Nookat Engine')).toBeInTheDocument();
+      expect(container).not.toHaveTextContent(/colima/i);
+    }
+  );
+
+  it('reads the virtual machine settings without naming an engine', async () => {
+    mockBackend({ readVm: () => new Promise(() => {}) });
+    render(<EngineSettings />);
+
+    expect(
+      await screen.findByText('Reading the virtual machine settings...')
+    ).toBeInTheDocument();
+  });
+
+  it('says that the virtual machine settings could not be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockBackend({ readVm: () => Promise.reject('exit status 1') });
+    render(<EngineSettings />);
+
+    expect(
+      await screen.findByText('Could not read the virtual machine settings')
+    ).toBeInTheDocument();
+    expect(screen.getByText('exit status 1')).toBeInTheDocument();
   });
 
   it('keeps Colima management open when Nookat is connected to its own Colima', async () => {
@@ -467,7 +559,7 @@ describe('EngineSettings', () => {
         /such as Docker Engine, Docker Desktop or Rancher Desktop/
       )
     ).toHaveTextContent(
-      'Installing and running Colima from Nookat is available on macOS only for now.'
+      /Nookat Engine, which Nookat installs and runs itself, is available on macOS only for now\.$/
     );
     expect(screen.queryByText(/Use Colima instead/)).not.toBeInTheDocument();
   });
@@ -871,6 +963,10 @@ describe('EngineSettings with a choice of the engine', () => {
     const backend = mockBackend({
       connectedEngine: connected,
       isColimaInstalled: () => mac.choice === EngineChoice.NookatEngine,
+      profile: () =>
+        mac.choice === EngineChoice.NookatEngine
+          ? NOOKAT_PROFILE
+          : COLIMA_PROFILE,
       profileStatus: 'Running',
       engineOptions: () =>
         mac.choice === EngineChoice.NookatEngine
@@ -885,6 +981,47 @@ describe('EngineSettings with a choice of the engine', () => {
     const page = render(<EngineSettings />);
     return { backend, connectTo, page };
   }
+
+  it('names Colima next to a stopped Nookat Engine only where the engine is chosen', async () => {
+    openSettingsOn(
+      EngineChoice.NookatEngine,
+      {
+        profileStatus: 'Stopped',
+        engineOptions: () => usingNookatEngine(COLIMA_OPTION),
+      },
+      {
+        Unreachable: {
+          kind: 'ColimaNotRunning',
+          choice: EngineChoice.NookatEngine,
+          profile: 'nookat',
+          vm: 'Stopped',
+        },
+      }
+    );
+
+    expect(await engineHeading('Nookat Engine')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Nookat is not connected to an engine. Nookat Engine is stopped.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Nookat Engine is stopped. Changes apply when the engine starts.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('combobox', { name: 'Architecture' })
+    ).toHaveAccessibleDescription('Set when the virtual machine was created');
+
+    const choiceSection = (await engineHeading('Choose the engine')).closest(
+      'section'
+    ) as HTMLElement;
+    expect(choiceSection).toHaveTextContent('Colima');
+    choiceSection.remove();
+    expect(document.body).toHaveTextContent('VM resources');
+    expect(document.body).not.toHaveTextContent(/colima/i);
+  });
 
   it('goes from OrbStack to Nookat Engine, back, and shows the steps of a second switch', async () => {
     const second = later<EngineSetup>();
@@ -1103,7 +1240,9 @@ describe('EngineSettings with a choice of the engine', () => {
         screen.queryByRole('button', { name: 'Set up Nookat Engine' })
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByText(/Checking engine setup|Reading the Colima/)
+        screen.queryByText(
+          /Checking engine setup|Reading the virtual machine settings/
+        )
       ).not.toBeInTheDocument();
       expect(screen.queryByText('VM resources')).not.toBeInTheDocument();
     };

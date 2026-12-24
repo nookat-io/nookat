@@ -136,8 +136,12 @@ export function EngineScreen({
         {diagnosis.kind === 'setup' && (
           <EngineSetupPanel isChecking={isChecking} onRetry={onRetry} />
         )}
-        {diagnosis.kind === 'colima-stopped' && (
-          <ColimaStart onStarted={onRetry} onStepChange={onStepChange} />
+        {diagnosis.engineToStart && (
+          <ColimaStart
+            engineName={diagnosis.engineToStart}
+            onStarted={onRetry}
+            onStepChange={onStepChange}
+          />
         )}
         {diagnosis.kind === 'unreachable' && (
           <Actions>
@@ -231,9 +235,11 @@ function EngineSetupPanel({
 }
 
 function ColimaStart({
+  engineName,
   onStarted,
   onStepChange,
 }: {
+  engineName: string;
   onStarted: () => Promise<void>;
   onStepChange: (step: InstallationStep) => void;
 }) {
@@ -253,7 +259,7 @@ function ColimaStart({
           ) : (
             <Play className="h-4 w-4 mr-2" aria-hidden="true" />
           )}
-          {isStarting ? 'Starting...' : 'Start Colima'}
+          {isStarting ? 'Starting...' : `Start ${engineName}`}
         </Button>
         <EngineSettingsLink />
       </Actions>

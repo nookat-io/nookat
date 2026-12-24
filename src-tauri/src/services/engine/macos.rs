@@ -114,6 +114,7 @@ async fn read_installed_colima(
     let vm = installed_colima_profile_status(app_handle, colima).await?;
 
     Ok(vm.map(|vm| InstalledColima {
+        choice: colima.choice(),
         endpoint: colima.docker_endpoint(),
         profile: colima.profile_name().to_string(),
         vm,
@@ -486,9 +487,9 @@ async fn start_vm_of(
         };
 
         let mut progress = CommandProgress::new(
-            "Checking Colima status...",
+            "Checking the virtual machine...",
             "Verifying current VM status",
-            "Checking Colima status",
+            "Checking the virtual machine",
         );
         report(&progress);
 
@@ -497,7 +498,7 @@ async fn start_vm_of(
             Err(e) => {
                 progress.fail(
                     "VM startup failed",
-                    &format!("Failed to read the Colima profile: {}", e),
+                    &format!("Failed to read the virtual machine settings: {}", e),
                     &e,
                 );
                 report(&progress);
@@ -506,7 +507,7 @@ async fn start_vm_of(
         };
 
         if vm.profile.status == ColimaProfileStatus::Running {
-            progress.succeed("Colima already running", "Colima VM is already running");
+            progress.succeed("Already running", "The virtual machine is already running");
             report(&progress);
             return Ok(());
         }
@@ -519,7 +520,11 @@ async fn start_vm_of(
                 return Err(e);
             }
         };
-        progress.begin_command("Starting VM...", &format!("colima {}", args.join(" ")));
+        progress.begin_command(
+            "Starting VM...",
+            "Starting the virtual machine. This can take a few minutes.",
+            &format!("colima {}", args.join(" ")),
+        );
         report(&progress);
 
         let started = start_colima(&app_handle, &colima, &args, |line| {
@@ -537,7 +542,7 @@ async fn start_vm_of(
         progress.begin(
             "Validating startup...",
             "Testing Docker connectivity",
-            "Validating Colima startup",
+            "Checking that Docker answers",
         );
         report(&progress);
 
@@ -551,7 +556,10 @@ async fn start_vm_of(
             return Err(e);
         }
 
-        progress.succeed("VM startup complete", "Colima VM started successfully");
+        progress.succeed(
+            "VM startup complete",
+            "The virtual machine started successfully",
+        );
         report(&progress);
 
         Ok(())
@@ -596,7 +604,7 @@ async fn wait_for_docker_to_respond(colima_socket: &Path) -> Result<(), String> 
     }
 
     Err(format!(
-        "Docker did not respond within {} seconds of Colima starting: {}",
+        "Docker did not respond within {} seconds after the virtual machine started: {}",
         DOCKER_READY_TIMEOUT.as_secs(),
         last_validation_error
     ))
@@ -631,12 +639,12 @@ async fn wait_for_colima_stopped(
 
     Err(match last_status_check_error {
         Some(e) => format!(
-            "Colima VM did not report as stopped within {} seconds; the last status check failed: {}",
+            "The virtual machine did not report as stopped within {} seconds; the last status check failed: {}",
             VM_STOP_TIMEOUT.as_secs(),
             e
         ),
         None => format!(
-            "Colima VM did not report as stopped within {} seconds",
+            "The virtual machine did not report as stopped within {} seconds",
             VM_STOP_TIMEOUT.as_secs()
         ),
     })
@@ -658,41 +666,43 @@ async fn stop_vm_of(app_handle: &AppHandle, colima: ManagedColima) -> Result<(),
         };
 
         let mut progress = ColimaEngineStopProgress {
-            step: "Stopping Colima VM...".to_string(),
-            message: "Stopping Colima virtual machine".to_string(),
+            step: "Stopping the virtual machine...".to_string(),
+            message: "Stopping the virtual machine".to_string(),
             percentage: 10,
             logs: vec![],
         };
         report(&progress);
 
-        progress.step = "Checking Colima status...".to_string();
+        progress.step = "Checking the virtual machine...".to_string();
         progress.message = "Verifying current VM status".to_string();
         progress.percentage = 20;
         progress
             .logs
-            .push("[INFO] Checking Colima status".to_string());
+            .push("[INFO] Checking the virtual machine".to_string());
         report(&progress);
 
         if !should_stop_vm(&is_colima_running(&app_handle, &colima).await) {
-            progress.step = "Colima VM is already stopped".to_string();
-            progress.message = "Colima VM was not running, nothing to stop".to_string();
+            progress.step = "The virtual machine is already stopped".to_string();
+            progress.message = "The virtual machine was not running, nothing to stop".to_string();
             progress.percentage = 100;
             progress
                 .logs
-                .push("[INFO] Colima VM is already stopped".to_string());
+                .push("[INFO] The virtual machine is already stopped".to_string());
             report(&progress);
             return Ok(progress);
         }
 
         progress.step = "Stopping VM...".to_string();
-        progress.message = "Stopping Colima virtual machine".to_string();
+        progress.message = "Stopping the virtual machine".to_string();
         progress.percentage = 40;
-        progress.logs.push("[INFO] Stopping Colima VM".to_string());
+        progress
+            .logs
+            .push("[INFO] Stopping the virtual machine".to_string());
         report(&progress);
 
         if let Err(e) = stop_colima(&app_handle, &colima).await {
             progress.step = "VM stop failed".to_string();
-            progress.message = format!("Failed to stop Colima VM: {}", e);
+            progress.message = e.clone();
             progress.percentage = 100;
             progress.logs.push(format!("[ERROR] {}", e));
             report(&progress);
@@ -700,11 +710,11 @@ async fn stop_vm_of(app_handle: &AppHandle, colima: ManagedColima) -> Result<(),
         }
 
         progress.step = "Confirming VM shutdown...".to_string();
-        progress.message = "Waiting for the Colima VM to report as stopped".to_string();
+        progress.message = "Waiting for the virtual machine to report as stopped".to_string();
         progress.percentage = 70;
         progress
             .logs
-            .push("[INFO] Waiting for Colima VM to report as stopped".to_string());
+            .push("[INFO] Waiting for the virtual machine to report as stopped".to_string());
         report(&progress);
 
         if let Err(e) = wait_for_colima_stopped(&app_handle, &colima).await {
@@ -717,11 +727,11 @@ async fn stop_vm_of(app_handle: &AppHandle, colima: ManagedColima) -> Result<(),
         }
 
         progress.step = "VM stop complete".to_string();
-        progress.message = "Colima VM is stopped successfully".to_string();
+        progress.message = "The virtual machine stopped successfully".to_string();
         progress.percentage = 100;
         progress
             .logs
-            .push("[INFO] Colima VM stopped successfully".to_string());
+            .push("[INFO] The virtual machine stopped successfully".to_string());
         report(&progress);
 
         Ok(progress)

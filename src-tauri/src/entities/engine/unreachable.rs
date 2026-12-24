@@ -1,4 +1,5 @@
 use super::ColimaProfileStatus;
+use crate::entities::EngineChoice;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -7,6 +8,7 @@ pub enum EngineUnreachable {
     NoDockerCli,
     NoEngine,
     ColimaNotRunning {
+        choice: EngineChoice,
         profile: String,
         vm: ColimaProfileStatus,
     },
@@ -85,16 +87,29 @@ mod tests {
 
     #[test]
     fn sends_a_stopped_colima_and_a_missing_engine_in_the_shape_the_frontend_reads() {
-        assert_eq!(
-            serde_json::to_value(EngineStatus::Unreachable(
-                EngineUnreachable::ColimaNotRunning {
-                    profile: "default".to_string(),
-                    vm: ColimaProfileStatus::Stopped,
-                }
-            ))
-            .expect("serializable status"),
-            json!({ "Unreachable": { "kind": "ColimaNotRunning", "profile": "default", "vm": "Stopped" } })
-        );
+        for (choice, sent_choice) in [
+            (EngineChoice::NookatEngine, "nookat_engine"),
+            (EngineChoice::DetectedEngine, "detected_engine"),
+        ] {
+            assert_eq!(
+                serde_json::to_value(EngineStatus::Unreachable(
+                    EngineUnreachable::ColimaNotRunning {
+                        choice,
+                        profile: "nookat".to_string(),
+                        vm: ColimaProfileStatus::Stopped,
+                    }
+                ))
+                .expect("serializable status"),
+                json!({
+                    "Unreachable": {
+                        "kind": "ColimaNotRunning",
+                        "choice": sent_choice,
+                        "profile": "nookat",
+                        "vm": "Stopped"
+                    }
+                })
+            );
+        }
         assert_eq!(
             serde_json::to_value(EngineStatus::Unreachable(EngineUnreachable::NoDockerCli))
                 .expect("serializable status"),

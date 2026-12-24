@@ -1,3 +1,4 @@
+import { EngineChoice } from '../../types/config';
 import {
   EndpointFailure,
   EngineStatus,
@@ -5,8 +6,11 @@ import {
   EngineUnreachable,
   OperatingSystem,
 } from '../../types/engine-status';
+import { NOOKAT_ENGINE_NAME } from '../settings/engine-settings/engine-options';
 import { ColimaProfileStatus } from '../settings/engine-settings/types';
 import { formatMoment } from '../../utils/format';
+
+const COLIMA_NAME = 'Colima';
 
 export type EngineScreenKind =
   'checking' | 'running' | 'setup' | 'colima-stopped' | 'unreachable';
@@ -21,6 +25,7 @@ export interface EngineDiagnosis {
   detail: string | null;
   endpoint: string | null;
   nextStep: string | null;
+  engineToStart?: string;
 }
 
 interface DiagnosisContext {
@@ -140,7 +145,9 @@ function diagnoseUnreachable(
               : 'Start your Docker engine, then retry.',
           };
     case 'ColimaNotRunning':
-      return colimaNotRunning(reason.profile, reason.vm);
+      return reason.choice === EngineChoice.NookatEngine
+        ? nookatEngineNotRunning(reason.vm)
+        : colimaOfTheUserNotRunning(reason.profile, reason.vm);
     case 'Endpoint':
       return endpointFailure(
         reason.engine,
@@ -180,20 +187,66 @@ function setup(
   };
 }
 
-export function colimaName(profile: string): string {
-  return profile === 'default' ? 'Colima' : `Colima (${profile})`;
+export function managedEngineName(
+  choice: EngineChoice,
+  profile: string
+): string {
+  if (choice === EngineChoice.NookatEngine) {
+    return NOOKAT_ENGINE_NAME;
+  }
+  return profile === 'default' ? COLIMA_NAME : `${COLIMA_NAME} (${profile})`;
 }
 
-function colimaNotRunning(
-  profile: string,
-  vm: ColimaProfileStatus
-): EngineDiagnosis {
-  const name = colimaName(profile);
+function nookatEngineNotRunning(vm: ColimaProfileStatus): EngineDiagnosis {
   const stopped = {
     kind: 'colima-stopped' as const,
     label: 'Stopped',
     tone: 'warning' as const,
     endpoint: null,
+    engineToStart: NOOKAT_ENGINE_NAME,
+  };
+
+  switch (vm) {
+    case 'Missing':
+      return {
+        ...stopped,
+        title: 'Nookat Engine has no virtual machine yet',
+        detail:
+          'The programs of Nookat Engine are installed, but its virtual machine does not exist.',
+        nextStep: 'Start Nookat Engine to create its virtual machine.',
+      };
+    case 'Broken':
+      return {
+        ...stopped,
+        tone: 'error',
+        label: 'Broken',
+        title: 'Nookat Engine is broken',
+        detail: 'Nookat Engine reports its virtual machine as broken.',
+        nextStep:
+          'Start Nookat Engine again. If it keeps failing, the logs of the start show the reason.',
+      };
+    default:
+      return {
+        ...stopped,
+        title: 'Nookat Engine is stopped',
+        detail:
+          'Nookat Engine runs your containers in a small Linux virtual machine, and that virtual machine is not running.',
+        nextStep: 'Start Nookat Engine to see your containers.',
+      };
+  }
+}
+
+function colimaOfTheUserNotRunning(
+  profile: string,
+  vm: ColimaProfileStatus
+): EngineDiagnosis {
+  const name = managedEngineName(EngineChoice.DetectedEngine, profile);
+  const stopped = {
+    kind: 'colima-stopped' as const,
+    label: 'Stopped',
+    tone: 'warning' as const,
+    endpoint: null,
+    engineToStart: COLIMA_NAME,
   };
 
   switch (vm) {
