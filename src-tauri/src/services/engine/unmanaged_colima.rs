@@ -1,6 +1,6 @@
 use crate::entities::{
-    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, Engine, EngineChoice, EngineOptions,
-    EngineSetup, TerminalSetup,
+    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, Engine, EngineChoice, EngineLicense,
+    EngineOptions, EngineSetup, TerminalSetup,
 };
 use crate::services::engine::{colima_unmanaged, ColimaInstallation, InstalledColima};
 use crate::state::CurrentEngineSetup;
@@ -110,6 +110,11 @@ pub async fn binary_install_plan(_app: &AppHandle) -> Result<BinaryInstallPlan, 
     colima_unmanaged()
 }
 
+#[instrument(skip_all)]
+pub fn engine_licenses() -> Vec<EngineLicense> {
+    Vec::new()
+}
+
 #[instrument(skip_all, err)]
 pub async fn use_colima_docker_context(_app: &AppHandle) -> Result<(), String> {
     colima_unmanaged()
@@ -128,4 +133,14 @@ pub async fn connect_terminal_to_nookat_engine(_app: &AppHandle) -> Result<(), S
 #[instrument(skip_all, err)]
 pub async fn disconnect_terminal_from_nookat_engine(_app: &AppHandle) -> Result<(), String> {
     colima_unmanaged()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_no_licenses_where_nookat_engine_is_not_available() {
+        assert_eq!(engine_licenses(), []);
+    }
 }

@@ -12,6 +12,7 @@ import {
   EngineChoiceSection,
   EngineConfiguration,
   EngineHeader,
+  EngineLicenses,
   EngineProgress,
 } from './components';
 import { EngineHeaderStatus } from './components/engine-header';
@@ -374,6 +375,8 @@ export function EngineSettings() {
           }
         />
       )}
+
+      <EngineLicenses />
     </div>
   );
 }

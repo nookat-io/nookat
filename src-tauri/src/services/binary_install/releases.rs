@@ -28,16 +28,16 @@ pub struct ReleaseArtifact {
     pub check_command: &'static str,
 }
 
-const COLIMA: &str = "Colima";
-const COLIMA_VERSION: &str = "0.10.3";
-const LIMA: &str = "Lima";
-const LIMA_VERSION: &str = "2.3.2";
-const DOCKER_CLI: &str = "Docker CLI";
-const DOCKER_CLI_VERSION: &str = "29.10.0";
-const DOCKER_COMPOSE: &str = "Docker Compose";
-const DOCKER_COMPOSE_VERSION: &str = "5.8.1";
-const DOCKER_BUILDX: &str = "Docker Buildx";
-const DOCKER_BUILDX_VERSION: &str = "0.39.1";
+pub(super) const COLIMA: &str = "Colima";
+pub(super) const COLIMA_VERSION: &str = "0.10.3";
+pub(super) const LIMA: &str = "Lima";
+pub(super) const LIMA_VERSION: &str = "2.3.2";
+pub(super) const DOCKER_CLI: &str = "Docker CLI";
+pub(super) const DOCKER_CLI_VERSION: &str = "29.10.0";
+pub(super) const DOCKER_COMPOSE: &str = "Docker Compose";
+pub(super) const DOCKER_COMPOSE_VERSION: &str = "5.8.1";
+pub(super) const DOCKER_BUILDX: &str = "Docker Buildx";
+pub(super) const DOCKER_BUILDX_VERSION: &str = "0.39.1";
 
 const COLIMA_EXECUTABLE: ArtifactLayout = ArtifactLayout::Executable {
     install_as: "colima",

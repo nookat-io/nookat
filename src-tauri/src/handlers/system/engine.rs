@@ -1,7 +1,7 @@
 use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineSetup};
-use crate::entities::{ConnectedEngine, EngineChoice, EngineOptions, EngineStatus};
+use crate::entities::{ConnectedEngine, EngineChoice, EngineLicense, EngineOptions, EngineStatus};
 use crate::services::engine::{
-    binary_install_plan, describe_connected_engine, is_managed_colima_available,
+    binary_install_plan, describe_connected_engine, engine_licenses, is_managed_colima_available,
     managed_colima_endpoint, read_colima_vm, read_engine_options, restart_colima_vm,
     start_colima_vm, start_nookat_engine_setup, stop_colima_vm, stop_engine_not_in_use,
     use_colima_docker_context, COLIMA_MANAGED,
@@ -89,6 +89,13 @@ pub fn get_engine_setup(current: State<'_, CurrentEngineSetup>) -> Option<Engine
 pub async fn get_binary_install_plan(app: tauri::AppHandle) -> Result<BinaryInstallPlan, String> {
     debug!("Describing the binary installation");
     binary_install_plan(&app).await
+}
+
+#[tauri::command]
+#[instrument(skip_all)]
+pub fn get_engine_licenses() -> Vec<EngineLicense> {
+    debug!("Listing the licenses of the programs in Nookat Engine");
+    engine_licenses()
 }
 
 #[tauri::command]

@@ -1,10 +1,11 @@
 use crate::entities::{
     BinaryInstallPlan, ColimaEngineStopProgress, ColimaHost, ColimaProfileStatus, ColimaVm,
-    ColimaVmSettingsChanges, DockerCliContext, Engine, EngineChoice, EngineOptions, EngineSetup,
-    NookatEngineOption, TerminalSetup,
+    ColimaVmSettingsChanges, DockerCliContext, Engine, EngineChoice, EngineLicense, EngineOptions,
+    EngineSetup, NookatEngineOption, TerminalSetup,
 };
 use crate::services::binary_install::{
-    install_plan, install_releases, pinned_releases, Downloader, InstallEvent, ReleaseArtifact,
+    install_plan, install_releases, pinned_releases, program_licenses, Downloader, InstallEvent,
+    ReleaseArtifact,
 };
 use crate::services::colima::{
     colima_docker_context_name, colima_home, colima_profile_name, docker_responds_on,
@@ -369,6 +370,11 @@ pub async fn binary_install_plan(app_handle: &AppHandle) -> Result<BinaryInstall
         &pinned_releases(host.architecture),
         &NookatEngine::in_home(&home_dir()?).programs_prefix(),
     ))
+}
+
+#[instrument(skip_all)]
+pub fn engine_licenses() -> Vec<EngineLicense> {
+    program_licenses()
 }
 
 async fn is_colima_running(app_handle: &AppHandle, colima: &ManagedColima) -> Result<bool, String> {
