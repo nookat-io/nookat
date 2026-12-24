@@ -1,7 +1,7 @@
 use crate::entities::{
     BinaryInstallPlan, ColimaEngineStopProgress, ColimaHost, ColimaProfileStatus, ColimaVm,
-    ColimaVmSettingsChanges, DockerCliContext, Engine, EngineChoice, EngineOptions, EngineSetup,
-    NookatEngineOption, TerminalSetup,
+    ColimaVmSettingsChanges, DockerCliContext, Engine, EngineChoice, EngineOptions, EngineRemoval,
+    EngineSetup, NookatEngineOption, TerminalSetup,
 };
 use crate::services::binary_install::{
     install_plan, install_releases, pinned_releases, Downloader, InstallEvent, ReleaseArtifact,
@@ -15,11 +15,12 @@ use crate::services::engine::{
     belongs_to_the_user, find_detected_engine, nookat_engine_state, should_stop_vm, stop_if_unused,
     ColimaInstallation, CommandProgress, InstalledColima,
 };
+use crate::services::engine_removal::{self, delete_vm_for_a_new_setup, RemovalOperations};
 use crate::services::engine_setup::{start_setup, SetupOperations};
 use crate::services::shell::{
     colima_profile_status, inspect_current_docker_context, installed_colima_profile_status,
-    is_colima_available, list_colima_instances, read_colima_host, start_colima, stop_colima,
-    use_docker_context, DockerOfTheLoginShell,
+    is_colima_available, is_docker_command_available, list_colima_instances, read_colima_host,
+    start_colima, stop_colima, use_docker_context, user_installed_colima, DockerOfTheLoginShell,
 };
 use crate::services::terminal_setup::{
     read_docker_in_terminal, remove_nookat_context, use_nookat_context,
@@ -380,6 +381,31 @@ struct NookatEngineOnThisMac {
     colima: ManagedColima,
 }
 
+impl NookatEngineOnThisMac {
+    fn new(app_handle: &AppHandle) -> Result<Self, String> {
+        let engine = NookatEngine::in_home(&home_dir()?);
+        Ok(Self {
+            app_handle: app_handle.clone(),
+            colima: ManagedColima::NookatEngine(engine.clone()),
+            engine,
+        })
+    }
+
+    async fn forget_connection(&self) {
+        self.app_handle
+            .state::<SharedEngineState>()
+            .forget_connection()
+            .await;
+    }
+
+    async fn colima_of_the_user_needs_the_programs(&self) -> bool {
+        user_has_colima_profile()
+            && !user_installed_colima(&self.app_handle)
+                .await
+                .unwrap_or(false)
+    }
+}
+
 impl SetupOperations for NookatEngineOnThisMac {
     async fn read_host(&self) -> Result<ColimaHost, String> {
         read_colima_host(&self.app_handle).await
@@ -418,11 +444,38 @@ impl SetupOperations for NookatEngineOnThisMac {
 
     async fn choose_nookat_engine(&self) -> Result<(), String> {
         ConfigService::update_config(|config| config.choose_engine(EngineChoice::NookatEngine))?;
-        self.app_handle
-            .state::<SharedEngineState>()
-            .forget_connection()
-            .await;
+        self.forget_connection().await;
         Ok(())
+    }
+}
+
+impl RemovalOperations for NookatEngineOnThisMac {
+    async fn disconnect_terminal(&self) -> Result<(), String> {
+        if is_docker_command_available(&self.app_handle).await? {
+            disconnect_terminal_from_nookat_engine(&self.app_handle).await
+        } else {
+            terminal_setup::disconnect(&home_dir()?).map(|_| ())
+        }
+    }
+
+    async fn delete_vm(&self) -> Result<(), String> {
+        let deleted = engine_removal::delete_vm(&self.engine).await;
+        self.forget_connection().await;
+        deleted
+    }
+
+    async fn forget_the_engine(&self) -> Result<(), String> {
+        ConfigService::update_config(|config| config.forget_nookat_engine())?;
+        self.forget_connection().await;
+        Ok(())
+    }
+
+    async fn delete_programs(&self) -> Result<EngineRemoval, String> {
+        let programs_kept_for_colima = self.colima_of_the_user_needs_the_programs().await;
+        engine_removal::delete_programs(&self.engine, programs_kept_for_colima).await?;
+        Ok(EngineRemoval {
+            programs_kept_for_colima,
+        })
     }
 }
 
@@ -431,12 +484,8 @@ pub async fn start_nookat_engine_setup(
     app_handle: &AppHandle,
     current: &CurrentEngineSetup,
 ) -> Result<EngineSetup, String> {
-    let engine = NookatEngine::in_home(&home_dir()?);
-    let operations = NookatEngineOnThisMac {
-        app_handle: app_handle.clone(),
-        engine: engine.clone(),
-        colima: ManagedColima::NookatEngine(engine.clone()),
-    };
+    let operations = NookatEngineOnThisMac::new(app_handle)?;
+    let engine = operations.engine.clone();
     let app_handle = app_handle.clone();
 
     let requested = current.request();
@@ -449,6 +498,23 @@ pub async fn start_nookat_engine_setup(
         })
         .await,
     )
+}
+
+#[instrument(skip_all, err)]
+pub async fn reset_engine_of_nookat(
+    app_handle: &AppHandle,
+    current: &CurrentEngineSetup,
+) -> Result<EngineSetup, String> {
+    delete_vm_for_a_new_setup(&NookatEngineOnThisMac::new(app_handle)?, current).await?;
+    start_nookat_engine_setup(app_handle, current).await
+}
+
+#[instrument(skip_all, err)]
+pub async fn remove_engine_of_nookat(
+    app_handle: &AppHandle,
+    current: &CurrentEngineSetup,
+) -> Result<EngineRemoval, String> {
+    engine_removal::remove(&NookatEngineOnThisMac::new(app_handle)?, current).await
 }
 
 fn start_args_for(

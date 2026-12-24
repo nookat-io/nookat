@@ -1,10 +1,12 @@
-use crate::entities::{BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineSetup};
-use crate::entities::{ConnectedEngine, EngineChoice, EngineOptions, EngineStatus};
+use crate::entities::{
+    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, ConnectedEngine, EngineChoice,
+    EngineOptions, EngineRemoval, EngineSetup, EngineStatus,
+};
 use crate::services::engine::{
     binary_install_plan, describe_connected_engine, is_managed_colima_available,
-    managed_colima_endpoint, read_colima_vm, read_engine_options, restart_colima_vm,
-    start_colima_vm, start_nookat_engine_setup, stop_colima_vm, stop_engine_not_in_use,
-    use_colima_docker_context, COLIMA_MANAGED,
+    managed_colima_endpoint, read_colima_vm, read_engine_options, remove_engine_of_nookat,
+    reset_engine_of_nookat, restart_colima_vm, start_colima_vm, start_nookat_engine_setup,
+    stop_colima_vm, stop_engine_not_in_use, use_colima_docker_context, COLIMA_MANAGED,
 };
 use crate::state::{CurrentEngineSetup, SharedEngineState};
 use tauri::State;
@@ -75,6 +77,26 @@ pub async fn set_up_nookat_engine(
 ) -> Result<EngineSetup, String> {
     info!("Setting up Nookat Engine");
     start_nookat_engine_setup(&app, current.inner()).await
+}
+
+#[tauri::command]
+#[instrument(skip_all, err)]
+pub async fn reset_nookat_engine(
+    app: tauri::AppHandle,
+    current: State<'_, CurrentEngineSetup>,
+) -> Result<EngineSetup, String> {
+    info!("Resetting Nookat Engine");
+    reset_engine_of_nookat(&app, current.inner()).await
+}
+
+#[tauri::command]
+#[instrument(skip_all, err)]
+pub async fn remove_nookat_engine(
+    app: tauri::AppHandle,
+    current: State<'_, CurrentEngineSetup>,
+) -> Result<EngineRemoval, String> {
+    info!("Removing Nookat Engine");
+    remove_engine_of_nookat(&app, current.inner()).await
 }
 
 #[tauri::command]

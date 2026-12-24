@@ -1,6 +1,6 @@
 use crate::entities::{
     BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, Engine, EngineChoice, EngineOptions,
-    EngineSetup, TerminalSetup,
+    EngineRemoval, EngineSetup, TerminalSetup,
 };
 use crate::services::engine::{colima_unmanaged, ColimaInstallation, InstalledColima};
 use crate::state::CurrentEngineSetup;
@@ -74,6 +74,22 @@ pub async fn start_nookat_engine_setup(
     _app: &AppHandle,
     _current: &CurrentEngineSetup,
 ) -> Result<EngineSetup, String> {
+    colima_unmanaged()
+}
+
+#[instrument(skip_all, err)]
+pub async fn reset_engine_of_nookat(
+    _app: &AppHandle,
+    _current: &CurrentEngineSetup,
+) -> Result<EngineSetup, String> {
+    colima_unmanaged()
+}
+
+#[instrument(skip_all, err)]
+pub async fn remove_engine_of_nookat(
+    _app: &AppHandle,
+    _current: &CurrentEngineSetup,
+) -> Result<EngineRemoval, String> {
     colima_unmanaged()
 }
 
