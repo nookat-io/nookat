@@ -104,8 +104,20 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let command = app
-        .shell()
+    let command = login_shell_command_of_the_user(app, program, args);
+
+    match engine_bin_dir() {
+        Some(engine_bin) => command.env(ENGINE_BIN_ENV_VAR, engine_bin),
+        None => command,
+    }
+}
+
+fn login_shell_command_of_the_user<I, S>(app: &AppHandle, program: &str, args: I) -> Command
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    app.shell()
         .command("zsh")
         .args([
             "-l",
@@ -113,12 +125,7 @@ where
             EXEC_WITH_ENGINE_BIN_FIRST_AND_NO_IMPLICIT_PROFILE,
             program,
         ])
-        .args(args);
-
-    match engine_bin_dir() {
-        Some(engine_bin) => command.env(ENGINE_BIN_ENV_VAR, engine_bin),
-        None => command,
-    }
+        .args(args)
 }
 
 #[instrument(skip_all, err)]
@@ -191,6 +198,16 @@ async fn is_command_available(app: &AppHandle, command: &str) -> Result<bool, St
     let output = run_in_login_shell(app, "which", [command])
         .await
         .map_err(|e| format!("Failed to check {} availability: {}", command, e))?;
+
+    Ok(output.status.success())
+}
+
+#[instrument(skip_all, err)]
+pub async fn user_installed_colima(app: &AppHandle) -> Result<bool, String> {
+    let output = login_shell_command_of_the_user(app, "which", ["colima"])
+        .output()
+        .await
+        .map_err(|e| format!("Failed to look for the Colima of the user: {}", e))?;
 
     Ok(output.status.success())
 }

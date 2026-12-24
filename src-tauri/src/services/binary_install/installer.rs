@@ -260,6 +260,13 @@ fn restore_previous(previous: &Path, prefix: &Path) {
     }
 }
 
+pub fn uninstall_releases(prefix: &Path) {
+    if let Some(parent) = prefix.parent() {
+        KeptDownloads::in_folder(parent).remove();
+        remove_leftover_workspaces(parent);
+    }
+}
+
 fn remove_leftover_workspaces(parent: &Path) {
     for leftover in leftover_workspaces(parent) {
         info!(

@@ -67,6 +67,7 @@ interface PageSituation {
   colimaIsMissing: boolean;
   usesOtherEngine: boolean;
   setupGoesOn: boolean;
+  setupIsRunning: boolean;
   diagnosis: EngineScreenKind;
 }
 
@@ -77,6 +78,7 @@ export function visibleSections({
   colimaIsMissing,
   usesOtherEngine,
   setupGoesOn,
+  setupIsRunning,
   diagnosis,
 }: PageSituation) {
   const optionsAreLoading = options === undefined && !optionsAreUnreadable;
@@ -92,10 +94,13 @@ export function visibleSections({
   const offersSetup =
     setupIsTheOnlyWay && !optionsAreLoading && !setupNeedsAConfirmedSwitch;
   const setup = showsRequestedSetup || offersSetup;
+  const nookatEngineExists =
+    !!options && options.nookat_engine.state !== 'NotSetUp';
 
   return {
     choice: colimaIsSupported && (options === undefined || hasAChoice),
     setup,
     configuration: !setup && !setupWaitsForTheOptions && !hasNothingToConfigure,
+    removal: colimaIsSupported && nookatEngineExists && !setupIsRunning,
   };
 }

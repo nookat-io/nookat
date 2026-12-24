@@ -38,7 +38,7 @@ hex = "0.4"
 flate2 = "1"
 tar = "0.4"
 tempfile = "3.24"
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "process"] }
 
 sentry = { version = "0.49", features = ["panic", "tracing"] }
 sentry-tracing = "0.49"

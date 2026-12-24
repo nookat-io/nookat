@@ -6,6 +6,7 @@ const FOLDER_IN_HOME: &str = ".nookat";
 const PROFILE: &str = "nookat";
 const LIMA_HOME_IN_COLIMA_HOME: &str = "_lima";
 const LIMA_INSTANCE: &str = "colima-nookat";
+const FILE_WATCHER: &str = "/colima daemon start nookat";
 const LONGEST_LIMA_SOCKET: &str = "ssh.sock.1234567890123456";
 const MACOS_SOCKET_PATH_LIMIT: usize = 104;
 
@@ -71,8 +72,15 @@ impl NookatEngine {
         self.folder.join("vm")
     }
 
-    fn docker_config(&self) -> PathBuf {
+    pub fn docker_config(&self) -> PathBuf {
         self.folder.join("docker")
+    }
+
+    pub fn runs_as(&self, command: &str) -> bool {
+        let names_the_folder = [self.colima_home(), self.colima_home_as_lima_resolves_it()]
+            .iter()
+            .any(|folder| command.contains(&format!("{}/", folder.display())));
+        names_the_folder || command.contains(FILE_WATCHER)
     }
 
     pub fn colima_launch(
@@ -283,6 +291,44 @@ mod tests {
             output_in(launch, "/bin/sh", &["-c", "env from the engine"]),
             "from the engine\n"
         );
+    }
+
+    #[test]
+    fn recognises_its_programs_and_not_those_of_another_colima() {
+        let engine = NookatEngine::in_home(Path::new("/Users/me"));
+        let bin = "/Users/me/.nookat/engine/bin";
+
+        for command in [
+            format!("{bin}/limactl hostagent --pidfile /Users/me/.nookat/vm/_lima/colima-nookat/ha.pid"),
+            format!("{bin}/limactl usernet -p /Users/me/.nookat/vm/_lima/_networks/user-v2/usernet_user-v2.pid"),
+            format!("{bin}/colima daemon start nookat --inotify --inotify-dir /Users/me/"),
+        ] {
+            assert!(engine.runs_as(&command), "{command}");
+        }
+        for command in [
+            format!("{bin}/limactl hostagent --pidfile /Users/me/.colima/_lima/colima/ha.pid"),
+            format!("{bin}/colima daemon start default --inotify --inotify-dir /Users/me/"),
+            "/Applications/Nookat.app/Contents/MacOS/nookat".to_string(),
+        ] {
+            assert!(!engine.runs_as(&command), "{command}");
+        }
+    }
+
+    #[test]
+    fn recognises_its_programs_behind_a_link_because_lima_follows_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let real_vm = dir.path().join("disk");
+        std::fs::create_dir_all(&real_vm).unwrap();
+        std::fs::create_dir_all(dir.path().join(".nookat")).unwrap();
+        symlink(&real_vm, dir.path().join(".nookat/vm")).unwrap();
+        let real_vm = std::fs::canonicalize(real_vm).unwrap();
+
+        let command = format!(
+            "limactl hostagent --pidfile {}/_lima/ha.pid",
+            real_vm.display()
+        );
+
+        assert!(NookatEngine::in_home(dir.path()).runs_as(&command));
     }
 
     fn engine_whose_longest_socket_has(length: usize) -> NookatEngine {

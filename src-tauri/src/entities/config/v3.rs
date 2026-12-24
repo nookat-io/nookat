@@ -44,6 +44,14 @@ impl AppConfigV3 {
     }
 
     #[cfg(any(target_os = "macos", test))]
+    pub fn forget_nookat_engine(&mut self) {
+        self.engine
+            .choice
+            .take_if(|choice| *choice == EngineChoice::NookatEngine);
+        self.engine.setup_unfinished = false;
+    }
+
+    #[cfg(any(target_os = "macos", test))]
     pub fn choose_engine_if_undecided(&mut self, choice: EngineChoice) {
         self.engine.choice.get_or_insert(choice);
     }
@@ -226,5 +234,28 @@ mod tests {
             VersionedAppConfig::V3(deserialized) => assert_eq!(deserialized, config),
             _ => panic!("Expected V3 config"),
         }
+    }
+
+    #[test]
+    fn forgetting_the_nookat_engine_leaves_the_choice_open_only_when_it_was_in_use() {
+        let after_removal = |choice| {
+            let mut config = AppConfigV3::default();
+            config.engine.choice = choice;
+            config.engine.setup_unfinished = true;
+            config.forget_nookat_engine();
+            config.engine
+        };
+
+        assert_eq!(
+            after_removal(Some(EngineChoice::NookatEngine)),
+            EngineSettings::default()
+        );
+        assert_eq!(
+            after_removal(Some(EngineChoice::DetectedEngine)),
+            EngineSettings {
+                choice: Some(EngineChoice::DetectedEngine),
+                ..EngineSettings::default()
+            }
+        );
     }
 }

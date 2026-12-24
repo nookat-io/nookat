@@ -114,6 +114,7 @@ export function useEngineOptions(connectedEndpoint: string | null | undefined) {
     operation,
     failure,
     showNookatEngineInUse,
+    readAgain: read,
     retry: () => {
       setReadError(null);
       return read();
