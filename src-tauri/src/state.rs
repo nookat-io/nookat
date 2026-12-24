@@ -7,9 +7,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
-#[cfg(any(target_os = "macos", test))]
-use tokio::sync::MutexGuard;
-use tokio::sync::{futures::Notified, Mutex, Notify};
+use tokio::sync::{futures::Notified, Mutex, MutexGuard, Notify};
 use tracing::{debug, instrument, warn};
 
 const ENGINE_CONNECTED_EVENT: &str = "engine-connected";
@@ -240,6 +238,8 @@ impl Drop for RunningPull<'_> {
 #[derive(Clone, Default)]
 pub struct CurrentEngineSetup {
     setup: Arc<std::sync::Mutex<Option<EngineSetup>>>,
+    requests: Arc<std::sync::Mutex<usize>>,
+    engine_change: Arc<Mutex<()>>,
     #[cfg(any(target_os = "macos", test))]
     latest_answer: Arc<Mutex<Option<EngineSetup>>>,
 }
@@ -256,6 +256,47 @@ impl CurrentEngineSetup {
     pub fn forget_failure(&self) {
         self.lock()
             .take_if(|setup| setup.status == EngineSetupStatus::Failed);
+    }
+
+    pub fn forget_unfinished(&self, forget_remembered: impl FnOnce()) {
+        self.forget_failure();
+        let requests = self.requests();
+        if *requests == 0 && self.current().is_none() {
+            forget_remembered();
+        }
+    }
+
+    pub async fn exclude_other_engine_changes(&self) -> MutexGuard<'_, ()> {
+        self.engine_change.lock().await
+    }
+
+    pub async fn switch_engine<Forgetting>(
+        &self,
+        store_choice: impl FnOnce() -> Result<(), String>,
+        forget_connection: impl FnOnce() -> Forgetting,
+    ) -> Result<(), String>
+    where
+        Forgetting: Future<Output = ()>,
+    {
+        let _no_other_change = self.exclude_other_engine_changes().await;
+        store_choice()?;
+        self.forget_failure();
+        forget_connection().await;
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub fn request(&self) -> RequestedEngineSetup {
+        *self.requests() += 1;
+        RequestedEngineSetup {
+            current: self.clone(),
+        }
+    }
+
+    fn requests(&self) -> std::sync::MutexGuard<'_, usize> {
+        self.requests
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<EngineSetup>> {
@@ -294,6 +335,25 @@ impl CurrentEngineSetup {
         let running = running_setup(&mut current)?;
         running.fail(error);
         Some(running.clone())
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub struct RequestedEngineSetup {
+    current: CurrentEngineSetup,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl RequestedEngineSetup {
+    pub fn current(&self) -> &CurrentEngineSetup {
+        &self.current
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Drop for RequestedEngineSetup {
+    fn drop(&mut self) {
+        *self.current.requests() -= 1;
     }
 }
 
@@ -444,6 +504,103 @@ mod tests {
         find(&connection, no_engine()).await;
         connection.forget(|| setup.forget_failure()).await;
         assert!(setup.current().is_some());
+    }
+
+    async fn switch(setup: &CurrentEngineSetup, connection: &EngineConnection) {
+        setup
+            .switch_engine(|| Ok(()), || connection.forget(|| {}))
+            .await
+            .expect("a stored choice");
+    }
+
+    #[tokio::test]
+    async fn a_changed_choice_forgets_a_failed_setup_even_without_a_connected_engine() {
+        let connection = EngineConnection::new();
+        let setup = failed_setup();
+        let forgotten = connection.forgotten.notified();
+
+        switch(&setup, &connection).await;
+
+        assert_eq!(setup.current(), None);
+        tokio::time::timeout(WAIT, forgotten)
+            .await
+            .expect("the connection is forgotten too");
+    }
+
+    #[tokio::test]
+    async fn a_changed_choice_leaves_a_running_setup_alone() {
+        let connection = EngineConnection::new();
+        let setup = CurrentEngineSetup::default();
+        let running = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
+        assert_eq!(setup.begin(&running), Ok(()));
+
+        switch(&setup, &connection).await;
+
+        assert_eq!(setup.current(), Some(running));
+    }
+
+    #[tokio::test]
+    async fn a_choice_that_could_not_be_stored_changes_nothing() {
+        let setup = failed_setup();
+
+        let switched = setup
+            .switch_engine(
+                || Err("no space".to_string()),
+                || async { panic!("the connection stays") },
+            )
+            .await;
+
+        assert_eq!(switched, Err("no space".to_string()));
+        assert!(setup.current().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_choice_changes_only_after_another_engine_change_has_ended() {
+        let connection = EngineConnection::new();
+        let setup = CurrentEngineSetup::default();
+        let other_change = setup.exclude_other_engine_changes().await;
+        let stored = Cell::new(false);
+        let store_choice = || {
+            stored.set(true);
+            Ok(())
+        };
+        let forget_connection = || connection.forget(|| {});
+        let mut switching = std::pin::pin!(setup.switch_engine(store_choice, forget_connection));
+
+        let waited = tokio::time::timeout(Duration::from_millis(50), &mut switching).await;
+        assert!(waited.is_err());
+        assert!(!stored.get());
+
+        drop(other_change);
+        assert_eq!(switching.await, Ok(()));
+        assert!(stored.get());
+    }
+
+    fn forgets_the_remembered_setup(setup: &CurrentEngineSetup) -> bool {
+        let forgotten = Cell::new(false);
+        setup.forget_unfinished(|| forgotten.set(true));
+        forgotten.get()
+    }
+
+    #[test]
+    fn a_setup_stays_remembered_from_its_request_until_it_fails() {
+        let setup = CurrentEngineSetup::default();
+        assert!(forgets_the_remembered_setup(&setup));
+
+        let first_request = setup.request();
+        let second_request = setup.request();
+        assert!(!forgets_the_remembered_setup(&setup));
+        drop(first_request);
+        assert!(!forgets_the_remembered_setup(&setup));
+
+        let first_state = EngineSetup::starting_at(EngineSetupStep::DownloadPrograms);
+        assert_eq!(setup.begin(&first_state), Ok(()));
+        drop(second_request);
+        assert!(!forgets_the_remembered_setup(&setup));
+
+        setup.fail_if_running("no network");
+        assert!(forgets_the_remembered_setup(&setup));
+        assert_eq!(setup.current(), None);
     }
 
     #[tokio::test]

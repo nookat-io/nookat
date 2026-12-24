@@ -12,6 +12,8 @@ use bollard::Docker;
 #[cfg(any(target_os = "macos", test))]
 use connected_engine::describe_managed_colima;
 use connected_engine::is_same_local_socket;
+#[cfg(any(target_os = "macos", test))]
+use std::future::Future;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tracing::{debug, instrument, warn};
@@ -149,6 +151,22 @@ fn check_engine_is_unused(
     Ok(())
 }
 
+#[cfg(any(target_os = "macos", test))]
+async fn stop_if_unused<Stopping>(
+    engine: EngineChoice,
+    setup: &CurrentEngineSetup,
+    read_choice: impl FnOnce() -> Result<Option<EngineChoice>, String>,
+    stop: impl FnOnce() -> Stopping,
+) -> Result<(), String>
+where
+    Stopping: Future<Output = Result<(), String>>,
+{
+    let _no_other_change = setup.exclude_other_engine_changes().await;
+    let setup_runs = setup.running().is_some();
+    check_engine_is_unused(engine, read_choice()?, setup_runs)?;
+    stop().await
+}
+
 #[cfg(target_os = "macos")]
 async fn find_detected_engine(
     app: &AppHandle,
@@ -269,12 +287,14 @@ pub fn forget_unfinished_setup(app: &AppHandle) {
     let Some(setup) = app.try_state::<CurrentEngineSetup>() else {
         return;
     };
-    setup.forget_failure();
-    if setup.current().is_none() && is_setup_remembered() {
+    setup.forget_unfinished(|| {
+        if !is_setup_remembered() {
+            return;
+        }
         if let Err(e) = remember_setup(false) {
             warn!("Failed to forget the unfinished setup of Nookat Engine: {e}");
         }
-    }
+    });
 }
 
 async fn connect_to_the_nookat_engine(app: &AppHandle, endpoint: String) -> Result<Engine, String> {
@@ -507,14 +527,17 @@ mod tests {
         check_engine_is_unused, choice_to_store, colima_unmanaged, connection_to_a_detected_engine,
         detected_engine_behind, endpoints_in_docker_cli_order, nookat_engine_state,
         nookat_engine_unreachable, offers_the_setup, reason_after_a_choice, reason_before_a_choice,
-        should_stop_vm, unreachable_reason, without_the_nookat_engine, ColimaInstallation,
-        InstalledColima, COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
+        should_stop_vm, stop_if_unused, unreachable_reason, without_the_nookat_engine,
+        ColimaInstallation, InstalledColima, COLIMA_MANAGED, DEFAULT_DOCKER_HOST,
     };
     use crate::entities::{
         ColimaProfileStatus, DetectedEngineOption, DetectedEngineState, EndpointFailure, Engine,
         EngineChoice, EngineUnreachable, NookatEngineState,
     };
+    use crate::state::CurrentEngineSetup;
     use bollard::Docker;
+    use std::cell::Cell;
+    use std::time::Duration;
 
     const ORBSTACK: &str = "unix:///Users/me/.orbstack/run/docker.sock";
     const DOCKER_DESKTOP: &str = "unix:///Users/me/.docker/run/docker.sock";
@@ -1220,6 +1243,52 @@ mod tests {
                 Ok(())
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_stop_that_waited_for_a_switch_sees_the_new_choice() {
+        let setup = CurrentEngineSetup::default();
+        let choice = Cell::new(EngineChoice::DetectedEngine);
+        let switch = setup.exclude_other_engine_changes().await;
+        let mut stopping = std::pin::pin!(stop_if_unused(
+            EngineChoice::NookatEngine,
+            &setup,
+            || Ok(Some(choice.get())),
+            || async { panic!("the engine in use is never stopped") },
+        ));
+
+        let waited = tokio::time::timeout(Duration::from_millis(50), &mut stopping).await;
+        assert!(waited.is_err());
+        choice.set(EngineChoice::NookatEngine);
+        drop(switch);
+
+        assert_eq!(
+            stopping.await,
+            Err("Nookat uses this engine now, so it was not stopped.".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn the_choice_does_not_change_until_a_stop_has_ended() {
+        let setup = CurrentEngineSetup::default();
+        let stopped = Cell::new(false);
+        let stop = stop_if_unused(
+            EngineChoice::NookatEngine,
+            &setup,
+            || Ok(None),
+            || async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                stopped.set(true);
+                Ok(())
+            },
+        );
+        let store_choice = || {
+            assert!(stopped.get());
+            Ok(())
+        };
+        let switch = setup.switch_engine(store_choice, || async {});
+
+        assert_eq!(tokio::join!(stop, switch), (Ok(()), Ok(())));
     }
 
     #[test]

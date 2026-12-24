@@ -12,8 +12,8 @@ use crate::services::colima::{
     ColimaProfileConfig, ManagedColima, NookatEngine, PROFILE_ENV_VAR,
 };
 use crate::services::engine::{
-    belongs_to_the_user, check_engine_is_unused, find_detected_engine, nookat_engine_state,
-    should_stop_vm, ColimaInstallation, CommandProgress, InstalledColima,
+    belongs_to_the_user, find_detected_engine, nookat_engine_state, should_stop_vm, stop_if_unused,
+    ColimaInstallation, CommandProgress, InstalledColima,
 };
 use crate::services::engine_setup::{start_setup, SetupOperations};
 use crate::services::shell::{
@@ -193,10 +193,16 @@ pub async fn stop_engine_not_in_use(
     setup: &CurrentEngineSetup,
     engine: EngineChoice,
 ) -> Result<(), String> {
-    let setup_runs = setup.running().is_some();
-    let choice = ConfigService::get_config()?.engine.choice;
-    check_engine_is_unused(engine, choice, setup_runs)?;
+    stop_if_unused(
+        engine,
+        setup,
+        || Ok(ConfigService::get_config()?.engine.choice),
+        || stop_without_events(app_handle, engine),
+    )
+    .await
+}
 
+async fn stop_without_events(app_handle: &AppHandle, engine: EngineChoice) -> Result<(), String> {
     let colima = colima_of(engine)?;
     let is_running = installed_colima_profile_status(app_handle, &colima)
         .await
@@ -431,16 +437,16 @@ pub async fn start_nookat_engine_setup(
     };
     let app_handle = app_handle.clone();
 
+    let requested = current.request();
     if let Err(e) = remember_setup(true) {
         warn!("Nookat will not offer to continue this setup after a restart: {e}");
     }
-    Ok(start_setup(
-        operations,
-        engine,
-        current.clone(),
-        move |setup: &EngineSetup| emit(&app_handle, ENGINE_SETUP_UPDATE, setup),
+    Ok(
+        start_setup(operations, engine, requested, move |setup: &EngineSetup| {
+            emit(&app_handle, ENGINE_SETUP_UPDATE, setup)
+        })
+        .await,
     )
-    .await)
 }
 
 fn start_args_for(

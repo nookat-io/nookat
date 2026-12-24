@@ -70,10 +70,12 @@ pub async fn update_engine_choice(
     choice: EngineChoice,
 ) -> Result<(), String> {
     debug!("Updating engine choice to: {:?}", choice);
-    ConfigService::update_config(|config| config.choose_engine(choice))?;
-    setup.forget_failure();
-    state.forget_connection().await;
-    Ok(())
+    setup
+        .switch_engine(
+            || ConfigService::update_config(|config| config.choose_engine(choice)),
+            || state.forget_connection(),
+        )
+        .await
 }
 
 #[tauri::command]
