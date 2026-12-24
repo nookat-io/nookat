@@ -2,7 +2,10 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EngineStatus } from '../../../../types/engine-status';
+import type {
+  EndpointFailure,
+  EngineStatus,
+} from '../../../../types/engine-status';
 import {
   ColimaEngineStopProgressType,
   ColimaVm,
@@ -12,17 +15,16 @@ import {
 import { useEngineSettingsState } from './use-engine-settings-state';
 
 const RUNNING: EngineStatus = { Running: 'Docker' };
-const NOT_ANSWERING: EngineStatus = {
+const colimaSocket = (failure: EndpointFailure): EngineStatus => ({
   Unreachable: {
     kind: 'Endpoint',
     engine: 'Colima',
     endpoint: 'unix:///Users/me/.colima/default/docker.sock',
-    failure: { kind: 'Refused' },
+    failure,
   },
-};
-const COLIMA_STOPPED: EngineStatus = {
-  Unreachable: { kind: 'ColimaNotRunning', profile: 'default', vm: 'Stopped' },
-};
+});
+const NOT_ANSWERING = colimaSocket({ kind: 'Refused' });
+const COLIMA_STOPPED = colimaSocket({ kind: 'NothingThere' });
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
