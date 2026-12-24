@@ -31,7 +31,7 @@ pub struct ReleaseArtifact {
 const COLIMA: &str = "Colima";
 const COLIMA_VERSION: &str = "0.10.3";
 const LIMA: &str = "Lima";
-const LIMA_VERSION: &str = "2.2.1";
+const LIMA_VERSION: &str = "2.3.2";
 const DOCKER_CLI: &str = "Docker CLI";
 const DOCKER_CLI_VERSION: &str = "29.10.0";
 const DOCKER_COMPOSE: &str = "Docker Compose";
@@ -70,11 +70,11 @@ const APPLE_SILICON_RELEASES: [ReleaseArtifact; 5] = [
         name: LIMA,
         version: LIMA_VERSION,
         url: Cow::Borrowed(
-            "https://github.com/lima-vm/lima/releases/download/v2.2.1/lima-2.2.1-Darwin-arm64.tar.gz",
+            "https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwin-arm64.tar.gz",
         ),
-        sha256: Cow::Borrowed("9e9eacce88f37e185c346bad73aa6136f738d8cdf8c3bb23cd42b071824bc66e"),
-        download_bytes: 38_328_082,
-        unpacked_bytes: 81_620_424,
+        sha256: Cow::Borrowed("40fcf4757d218735382c25ac69b82eb6cff87e85f55eb476352372080d92cf51"),
+        download_bytes: 53_190_364,
+        unpacked_bytes: 118_725_364,
         layout: ArtifactLayout::PrefixArchive,
         check_command: "limactl",
     },
@@ -133,11 +133,11 @@ const INTEL_RELEASES: [ReleaseArtifact; 5] = [
         name: LIMA,
         version: LIMA_VERSION,
         url: Cow::Borrowed(
-            "https://github.com/lima-vm/lima/releases/download/v2.2.1/lima-2.2.1-Darwin-x86_64.tar.gz",
+            "https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwin-x86_64.tar.gz",
         ),
-        sha256: Cow::Borrowed("6b776e4bc41f358e6ee01fefcc78e2eb26f11635a0fcff632234af77a566c6c4"),
-        download_bytes: 24_958_659,
-        unpacked_bytes: 51_622_918,
+        sha256: Cow::Borrowed("ee8fdd7001c04ae27056b212cef451a5453fa9533858a2d74773dc8a179f9f6f"),
+        download_bytes: 39_772_557,
+        unpacked_bytes: 88_531_093,
         layout: ArtifactLayout::PrefixArchive,
         check_command: "limactl",
     },

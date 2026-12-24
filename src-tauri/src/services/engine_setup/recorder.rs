@@ -294,15 +294,15 @@ mod tests {
             recorder.setup.download,
             Some(EngineSetupDownload {
                 component: "Docker CLI 29.10.0".to_string(),
-                received_bytes: 15_656_320 + 38_328_082 + 1_000,
-                total_bytes: 161_234_729,
+                received_bytes: 15_656_320 + 53_190_364 + 1_000,
+                total_bytes: 176_097_011,
             })
         );
         assert_eq!(
             recorder.setup.logs,
             [
                 "[INFO] Verified the SHA-256 digest of Colima 0.10.3",
-                "[INFO] Verified the SHA-256 digest of Lima 2.2.1",
+                "[INFO] Verified the SHA-256 digest of Lima 2.3.2",
                 "[INFO] Downloading https://download.docker.com/mac/static/stable/aarch64/docker-29.10.0.tgz",
             ]
         );
