@@ -83,13 +83,8 @@ jobs:
 
     - name: Install Linux packages
       if: runner.os == 'Linux'
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          libwebkit2gtk-4.1-dev \
-          libappindicator3-dev \
-          librsvg2-dev \
-          patchelf
+      timeout-minutes: 10
+      uses: ./.github/actions/install-linux-packages
 
     - name: Restore the Rust build cache
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

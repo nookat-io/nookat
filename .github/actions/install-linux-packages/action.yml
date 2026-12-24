@@ -1,0 +1,33 @@
+name: Install Linux packages
+description: Installs the system packages that Tauri and the factory need from the files saved for this runner image, or downloads them and saves the files
+
+inputs:
+  save-cache:
+    description: Save the downloaded packages, on runs outside pull requests
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Read the version of the runner image
+      id: image
+      shell: bash
+      run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the downloaded packages
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/linux-packages
+        key: linux-packages-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ hashFiles('.github/actions/install-linux-packages/**') }}
+
+    - name: Install the packages
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/install.sh" ~/linux-packages
+
+    - name: Save the downloaded packages
+      if: inputs.save-cache == 'true' && steps.restore.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/linux-packages
+        key: ${{ steps.restore.outputs.cache-primary-key }}
