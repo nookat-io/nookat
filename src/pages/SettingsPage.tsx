@@ -36,7 +36,7 @@ export default function SettingsPage() {
         </TabsList>
       </header>
 
-      <div className="flex-1 overflow-auto">
+      <div className="relative flex-1 overflow-auto">
         <div className="px-6 py-8">
           <TabsContent value="general">
             <GeneralSettings />

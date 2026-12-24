@@ -40,7 +40,7 @@ function AppContent() {
       <div className="flex-1 flex flex-col min-w-0">
         <EngineProvider>
           <Header />
-          <main className="flex-1 overflow-auto">
+          <main className="relative flex-1 overflow-auto">
             <PageErrorBoundary>
               <Routes>
                 <Route

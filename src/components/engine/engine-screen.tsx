@@ -92,7 +92,7 @@ export function EngineScreen({
     diagnosis.tone === 'error' ? TriangleAlert : KIND_ICONS[diagnosis.kind];
 
   return (
-    <div className="h-full overflow-auto">
+    <div className="relative h-full overflow-auto">
       <div
         className={cn(
           'mx-auto flex min-h-full w-full flex-col justify-center gap-6 px-6 py-8',
