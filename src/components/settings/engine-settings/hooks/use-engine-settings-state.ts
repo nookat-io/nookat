@@ -252,6 +252,29 @@ export function useEngineSettingsState(): [
     readColima();
   }, [readColima]);
 
+  const isOperating =
+    installationStep === 'starting-vm' ||
+    installationStep === 'restarting' ||
+    installationStep === 'validating' ||
+    stopStep === 'stopping-vm' ||
+    stopStep === 'complete';
+  const engineStatusKey = JSON.stringify(engineStatus);
+  const lastEngineStatusKey = useRef(engineStatusKey);
+  useEffect(() => {
+    const statusChanged = lastEngineStatusKey.current !== engineStatusKey;
+    lastEngineStatusKey.current = engineStatusKey;
+    if (statusChanged && !isOperating) {
+      readColima();
+    }
+  }, [engineStatusKey, isOperating, readColima]);
+
+  const operationFailed = installationStep === 'error' || stopStep === 'error';
+  useEffect(() => {
+    if (operationFailed) {
+      readColima();
+    }
+  }, [operationFailed, readColima]);
+
   useEffect(() => {
     fetchEngineDetails();
   }, [engineAnswers, fetchEngineDetails]);

@@ -12,6 +12,17 @@ import {
 import { useEngineSettingsState } from './use-engine-settings-state';
 
 const RUNNING: EngineStatus = { Running: 'Docker' };
+const NOT_ANSWERING: EngineStatus = {
+  Unreachable: {
+    kind: 'Endpoint',
+    engine: 'Colima',
+    endpoint: 'unix:///Users/me/.colima/default/docker.sock',
+    failure: { kind: 'Refused' },
+  },
+};
+const COLIMA_STOPPED: EngineStatus = {
+  Unreachable: { kind: 'ColimaNotRunning', profile: 'default', vm: 'Stopped' },
+};
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -874,4 +885,101 @@ describe('useEngineSettingsState', () => {
     expect(state().dockerContextError).toBe('context "colima" does not exist');
     expect(state().isSwitchingDockerContext).toBe(false);
   });
+});
+
+describe('Colima that changes outside of the page', () => {
+  it('follows a stop and a start in a terminal', async () => {
+    let vm = runningProfile();
+    mockBackend({ colimaVm: async () => vm });
+    const { state, rerender } = renderEngineSettings();
+    const status = () => state().colimaVm?.profile.status;
+    await waitFor(() => expect(status()).toBe('Running'));
+
+    engine.status = NOT_ANSWERING;
+    rerender();
+    await act(flushPromises);
+    vm = stoppedProfile();
+    engine.status = COLIMA_STOPPED;
+    rerender();
+    await waitFor(() => expect(status()).toBe('Stopped'));
+
+    vm = runningProfile();
+    engine.status = RUNNING;
+    rerender();
+    await waitFor(() => expect(status()).toBe('Running'));
+  });
+
+  it('keeps the changes that the user has not applied yet', async () => {
+    mockBackend({
+      colimaVm: inOrder(
+        async () => runningProfile(),
+        async () => stoppedProfile()
+      ),
+    });
+    const { state, actions, rerender } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+    act(() => actions().changeSetting('cpus', 4));
+
+    engine.status = COLIMA_STOPPED;
+    rerender();
+
+    await waitFor(() =>
+      expect(state().colimaVm?.profile.status).toBe('Stopped')
+    );
+    expect(state().changes).toEqual({ cpus: 4 });
+  });
+
+  it('is not read again while the same status is reported', async () => {
+    const backend = mockBackend();
+    const { state, rerender } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+
+    engine.status = { Running: 'Docker' };
+    rerender();
+    await act(flushPromises);
+
+    expect(backend.count('get_colima_vm')).toBe(1);
+  });
+
+  it('is not read in the middle of a restart', async () => {
+    const backend = mockBackend({
+      restartEngine: () => new Promise<null>(() => {}),
+    });
+    const { state, actions, rerender } = renderEngineSettings();
+    await waitFor(() => expect(state().colimaVm).not.toBeNull());
+    act(() => {
+      actions().handleRestartEngine();
+    });
+
+    engine.status = COLIMA_STOPPED;
+    rerender();
+    await act(flushPromises);
+
+    expect(backend.count('get_colima_vm')).toBe(1);
+  });
+
+  it.each(['handleStartEngine', 'handleRestartEngine'] as const)(
+    'is read again when %s fails',
+    async operation => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const fail = () => Promise.reject('the machine did not start');
+      mockBackend({
+        startEngine: fail,
+        restartEngine: fail,
+        colimaVm: inOrder(
+          async () => runningProfile(),
+          async () => stoppedProfile()
+        ),
+      });
+      const { state, actions } = renderEngineSettings();
+      await waitFor(() => expect(state().colimaVm).not.toBeNull());
+
+      await act(() => actions()[operation]());
+
+      await waitFor(() =>
+        expect(state().colimaVm?.profile.status).toBe('Stopped')
+      );
+      expect(state().error).toBe('the machine did not start');
+    }
+  );
 });
