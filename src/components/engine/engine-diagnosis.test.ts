@@ -57,7 +57,7 @@ describe('diagnoseEngine', () => {
   });
 
   it.each<EngineUnreachable>([{ kind: 'NoDockerCli' }, { kind: 'NoEngine' }])(
-    'offers to set up Colima on a Mac without an engine ($kind), without calling it an error',
+    'offers to set up Nookat Engine on a Mac without an engine ($kind), without calling it an error',
     reason => {
       const diagnosis = diagnoseEngine(unreachable(reason), onMac);
 
@@ -65,10 +65,38 @@ describe('diagnoseEngine', () => {
         kind: 'setup',
         tone: 'neutral',
         label: 'Not set up',
-        title: 'Set up a container engine',
-        nextStep: 'Install Colima to run containers.',
+        title: 'Set up Nookat Engine',
+        endpoint: null,
+        nextStep: 'Install and start Nookat Engine to run containers.',
       });
       expect(JSON.stringify(diagnosis)).not.toMatch(/error/i);
+    }
+  );
+
+  it.each<[EndpointFailure, string]>([
+    [{ kind: 'NothingThere' }, 'Docker Desktop is not running'],
+    [{ kind: 'NoAnswer' }, 'Docker Desktop does not answer'],
+    [{ kind: 'PermissionDenied' }, 'Nookat has no access to Docker Desktop'],
+  ])(
+    'offers the setup next to an engine nobody chose that fails with %o',
+    (failure, problem) => {
+      expect(
+        diagnoseEngine(
+          unreachable({
+            kind: 'UnchosenEndpoint',
+            engine: 'Docker Desktop',
+            endpoint: 'unix:///Users/me/.docker/run/docker.sock',
+            failure,
+          }),
+          onMac
+        )
+      ).toMatchObject({
+        kind: 'setup',
+        tone: 'neutral',
+        title: 'Set up Nookat Engine',
+        detail: `${problem}. Nookat connects to it by itself as soon as it answers.`,
+        endpoint: 'unix:///Users/me/.docker/run/docker.sock',
+      });
     }
   );
 

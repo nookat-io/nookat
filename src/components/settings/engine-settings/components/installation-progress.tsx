@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { Button } from '../../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../ui/card';
 import { Progress } from '../../../ui/progress';
@@ -12,6 +11,7 @@ import {
   ColimaEngineStopProgressType,
 } from '../types';
 import { Callout } from '../../../ui/callout';
+import { LogLines } from './log-lines';
 
 const FAILURE_TITLES: Record<EngineOperation, string> = {
   install: 'Installation failed',
@@ -38,14 +38,6 @@ export function InstallationProgress({
   className = '',
 }: InstallationProgressProps) {
   const logs = progress.logs ?? [];
-  const logBox = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const box = logBox.current;
-    if (box) {
-      box.scrollTop = box.scrollHeight;
-    }
-  }, [progress.logs]);
 
   const isActive =
     step === 'installing' ||
@@ -110,22 +102,7 @@ export function InstallationProgress({
         {logs.length > 0 && (
           <div className="space-y-2">
             <h4 className="text-sm font-medium text-muted-foreground">Logs</h4>
-            <div
-              ref={logBox}
-              role="log"
-              className="bg-muted/50 rounded-md p-3 max-h-32 overflow-y-auto"
-            >
-              <div className="space-y-1">
-                {logs.map((log, index) => (
-                  <div
-                    key={index}
-                    className="text-xs font-mono text-muted-foreground wrap-anywhere"
-                  >
-                    {log}
-                  </div>
-                ))}
-              </div>
-            </div>
+            <LogLines lines={logs} />
           </div>
         )}
       </CardContent>

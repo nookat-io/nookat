@@ -48,6 +48,14 @@ pub fn profile_config_path(colima_home: &Path, profile: &str) -> PathBuf {
     colima_home.join(profile).join(PROFILE_CONFIG_FILE)
 }
 
+pub fn has_colima_profile(colima_home: &Path) -> bool {
+    std::fs::read_dir(colima_home).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| entry.path().join(PROFILE_CONFIG_FILE).is_file())
+    })
+}
+
 pub fn colima_docker_socket(colima_home: &Path, profile: &str) -> PathBuf {
     colima_home.join(profile).join(DOCKER_SOCKET_FILE)
 }
@@ -218,6 +226,33 @@ mod tests {
     fn a_named_profile_drops_the_lima_instance_prefix_like_colima_does() {
         assert_eq!(colima_profile_name(Some("nookat-e2e")), "nookat-e2e");
         assert_eq!(colima_profile_name(Some("colima-nookat-e2e")), "nookat-e2e");
+    }
+
+    #[test]
+    fn a_folder_with_a_colima_config_is_a_profile_whatever_its_name() {
+        for profile in ["default", "work"] {
+            let home = tempfile::tempdir().unwrap();
+            let config = profile_config_path(home.path(), profile);
+            std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+            std::fs::write(&config, PROFILE_CONFIG).unwrap();
+
+            assert!(has_colima_profile(home.path()), "{profile}");
+        }
+    }
+
+    #[test]
+    fn a_colima_folder_without_a_colima_config_in_a_subfolder_has_no_profile() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(!has_colima_profile(&home.path().join("missing")));
+        assert!(!has_colima_profile(home.path()));
+
+        std::fs::create_dir_all(home.path().join("_lima").join("colima")).unwrap();
+        std::fs::create_dir_all(home.path().join("default")).unwrap();
+        for config_in_a_wrong_place in ["colima.yaml", "_lima/colima/colima.yaml"] {
+            std::fs::write(home.path().join(config_in_a_wrong_place), PROFILE_CONFIG).unwrap();
+        }
+
+        assert!(!has_colima_profile(home.path()));
     }
 
     fn resolve_home(env: &[(&str, &str)], existing_dirs: &[&str]) -> PathBuf {

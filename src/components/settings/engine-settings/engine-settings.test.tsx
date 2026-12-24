@@ -1,23 +1,29 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
-import { emit } from '@tauri-apps/api/event';
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineSettings } from './engine-settings';
 import { ConnectedEngine } from './types';
 import { ContainerState } from '../../containers/container-types';
+import {
+  announceSetup,
+  ENGINE_PROGRAMS_PLAN,
+  engineSetup,
+} from '../../../tests/engine-setup';
+import { EngineSetup } from '../../../types/engine-setup';
 import { EngineState } from '../../../types/engine-state';
 import { EngineStatus, OperatingSystem } from '../../../types/engine-status';
 
 const engineStatus = vi.hoisted(() => ({
   current: 'Unknown' as EngineStatus,
   operatingSystem: 'macos' as OperatingSystem,
+  refetch: vi.fn(async () => {}),
 }));
 
 vi.mock('../../../hooks/use-engine-status', () => ({
   useEngineStatus: () => ({
     status: engineStatus.current,
-    refetch: async () => {},
+    refetch: engineStatus.refetch,
     isChecking: false,
     colimaManaged: true,
     operatingSystem: engineStatus.operatingSystem,
@@ -101,16 +107,10 @@ const NOOKAT_COLIMA_ENGINE: ConnectedEngine = {
   is_managed_colima: true,
 };
 
-const BINARY_INSTALL_PLAN = {
-  install_dir: '/Users/me/.nookat/engine',
-  bin_dir: '/Users/me/.nookat/engine/bin',
-  components: [
-    { name: 'Colima', version: '0.10.3' },
-    { name: 'Lima', version: '2.2.1' },
-    { name: 'Docker CLI', version: '29.10.0' },
-  ],
-  download_bytes: 64_315_959,
-  installed_bytes: 130_450_970,
+const NOOKAT_ENGINE: ConnectedEngine = {
+  name: 'Nookat Engine',
+  endpoint: 'unix:///Users/me/.nookat/vm/nookat/docker.sock',
+  is_managed_colima: true,
 };
 
 interface Backend {
@@ -123,8 +123,9 @@ interface Backend {
   profileStatus?: string;
   activatesDockerContext?: boolean;
   otherEngineAnswers?: boolean;
-  homebrewAvailable?: boolean;
   colimaInstalled?: boolean;
+  isColimaInstalled?: () => boolean;
+  runningSetup?: EngineSetup | null;
   dockerContext?: typeof ORBSTACK_CONTEXT | null;
   operatingSystem?: { beforeSwitch: string; afterSwitch: string };
 }
@@ -136,14 +137,14 @@ function mockBackend({
   profileStatus = 'Stopped',
   activatesDockerContext = true,
   otherEngineAnswers = false,
-  homebrewAvailable = true,
   colimaInstalled = true,
+  isColimaInstalled = () => colimaInstalled,
+  runningSetup = null,
   dockerContext = null,
   operatingSystem,
 }: Backend = {}) {
   const startRequests: unknown[] = [];
   const restartRequests: unknown[] = [];
-  const installRequests: unknown[] = [];
   const contextSwitches: unknown[] = [];
   const calls: string[] = [];
   mockIPC(
@@ -162,14 +163,15 @@ function mockBackend({
         case 'get_terminal_setup':
           return null;
         case 'check_homebrew_availability':
-          return homebrewAvailable;
+          return true;
         case 'check_colima_availability':
-          return colimaInstalled;
+          return isColimaInstalled();
         case 'get_binary_install_plan':
-          return BINARY_INSTALL_PLAN;
-        case 'install_colima_command':
-          installRequests.push(args);
-          return null;
+          return ENGINE_PROGRAMS_PLAN;
+        case 'get_engine_setup':
+          return runningSetup;
+        case 'set_up_nookat_engine':
+          return engineSetup();
         case 'use_colima_docker_context_command':
           contextSwitches.push(args);
           return null;
@@ -208,7 +210,6 @@ function mockBackend({
   return {
     startRequests,
     restartRequests,
-    installRequests,
     contextSwitches,
     count: (cmd: string) => calls.filter(call => call === cmd).length,
   };
@@ -543,55 +544,117 @@ describe('EngineSettings', () => {
     expect(screen.getByLabelText('CPU cores')).toHaveValue(8);
   });
 
-  it('installs the engine binaries on a Mac without Homebrew and offers to start the engine afterwards', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const user = userEvent.setup();
-    const { installRequests, startRequests } = mockBackend({
-      homebrewAvailable: false,
-      colimaInstalled: false,
-      profileStatus: 'Missing',
-    });
+  const setupButton = () =>
+    screen.findByRole('button', { name: 'Set up Nookat Engine' });
+
+  it.each([true, false])(
+    'shows the setup of Nookat Engine instead of Colima without an engine (Colima programs installed: %s)',
+    async colimaInstalled => {
+      engineStatus.current = { Unreachable: { kind: 'NoDockerCli' } };
+      const backend = mockBackend({
+        colimaInstalled,
+        profileStatus: 'Missing',
+      });
+      render(<EngineSettings />);
+
+      expect(await setupButton()).toBeEnabled();
+      await waitFor(() =>
+        expect(backend.count('check_colima_availability')).toBe(1)
+      );
+      await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+
+      expect(await engineHeading('Nookat Engine')).toBeInTheDocument();
+      expect(await engineHeading('Container engine')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Start Engine' })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('VM resources')).not.toBeInTheDocument();
+    }
+  );
+
+  it('offers Nookat Engine when the chosen engine does not answer and Colima is not installed', async () => {
+    engineStatus.current = {
+      Unreachable: {
+        kind: 'Endpoint',
+        engine: 'OrbStack',
+        endpoint: ORBSTACK_ENGINE.endpoint,
+        failure: { kind: 'NothingThere' },
+      },
+    };
+    mockBackend({ colimaInstalled: false });
     render(<EngineSettings />);
-    const install = await screen.findByRole('button', {
-      name: 'Install Colima',
-    });
-    await waitFor(() => expect(install).toBeEnabled());
 
-    await user.click(install);
-    expect(installRequests).toEqual([{ method: 'Binary' }]);
-    await act(() => emit('installation-complete'));
-
-    const prompt = await screen.findByRole('dialog');
-    expect(within(prompt).getByText('Start the engine?')).toBeInTheDocument();
-    await user.click(
-      within(prompt).getByRole('button', { name: 'Start Engine' })
-    );
-
-    expect(startRequests).toEqual([{ changes: {} }]);
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    );
+    expect(await setupButton()).toBeEnabled();
   });
 
-  it('does not check Homebrew and Colima again when the user switches the installation method', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('keeps showing a running setup although its programs already count as an installed Colima', async () => {
+    engineStatus.current = {
+      Unreachable: {
+        kind: 'Endpoint',
+        engine: 'OrbStack',
+        endpoint: ORBSTACK_ENGINE.endpoint,
+        failure: { kind: 'NothingThere' },
+      },
+    };
+    mockBackend({ runningSetup: engineSetup({ step: 'DownloadImage' }) });
+    render(<EngineSettings />);
+
+    expect(await screen.findByText(/^About 330 MB\./)).toBeInTheDocument();
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+    expect(
+      screen.getByRole('button', { name: 'Setting up...' })
+    ).toBeDisabled();
+    expect(screen.queryByText('VM resources')).not.toBeInTheDocument();
+  });
+
+  it('shows the machine of Nookat Engine as soon as its setup completes', async () => {
     const user = userEvent.setup();
+    engineStatus.current = { Unreachable: { kind: 'NoEngine' } };
+    const connectedEngine: Backend['connectedEngine'] = { beforeSwitch: null };
+    const colima = { colimaInstalled: false };
     const backend = mockBackend({
-      colimaInstalled: false,
-      profileStatus: 'Missing',
+      connectedEngine,
+      isColimaInstalled: () => colima.colimaInstalled,
+      profileStatus: 'Running',
     });
     render(<EngineSettings />);
-    const install = await screen.findByRole('button', {
-      name: 'Install Colima',
-    });
-    await waitFor(() => expect(install).toBeEnabled());
+    await user.click(await setupButton());
+    expect(backend.count('set_up_nookat_engine')).toBe(1);
 
-    await user.click(screen.getByText('Binary Installation'));
-    await user.click(screen.getByText('Install via Homebrew'));
+    colima.colimaInstalled = true;
+    connectedEngine.beforeSwitch = NOOKAT_ENGINE;
+    engineStatus.current = { Running: 'Docker' };
+    engineStatus.refetch.mockClear();
+    await announceSetup({ status: 'Complete', step: 'StartVm' });
+
+    expect(engineStatus.refetch).toHaveBeenCalledTimes(1);
+    expect(await engineHeading('VM resources')).toBeInTheDocument();
+    expect(screen.getByLabelText('CPU cores')).toHaveValue(8);
+    expect(await engineHeading('Nookat Engine')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('list', { name: 'Setup steps' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows no Colima section next to a connected engine when Colima is not installed', async () => {
+    engineStatus.current = { Running: 'Docker' };
+    const backend = mockBackend({
+      connectedEngine: { beforeSwitch: ORBSTACK_ENGINE },
+      otherEngineAnswers: true,
+      colimaInstalled: false,
+    });
+    render(<EngineSettings />);
+
+    expect(await engineHeading('OrbStack')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(backend.count('check_colima_availability')).toBe(1)
+    );
     await act(() => new Promise(resolve => setTimeout(resolve, 0)));
 
-    expect(backend.count('check_homebrew_availability')).toBe(1);
-    expect(backend.count('check_colima_availability')).toBe(1);
+    expect(screen.queryByText(/Use Colima instead/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Set up Nookat Engine' })
+    ).not.toBeInTheDocument();
   });
 
   it('warns that Nookat and terminal docker commands use OrbStack while Colima runs, and switches both to Colima', async () => {

@@ -148,18 +148,35 @@ function diagnoseUnreachable(
         reason.failure,
         operatingSystem
       );
+    case 'UnchosenEndpoint': {
+      const failure = endpointFailure(
+        reason.engine,
+        reason.endpoint,
+        reason.failure,
+        operatingSystem
+      );
+      return colimaManaged
+        ? setup(
+            `${failure.title}. Nookat connects to it by itself as soon as it answers.`,
+            reason.endpoint
+          )
+        : failure;
+    }
   }
 }
 
-function setup(detail: string): EngineDiagnosis {
+function setup(
+  detail: string,
+  endpoint: string | null = null
+): EngineDiagnosis {
   return {
     kind: 'setup',
     label: 'Not set up',
     tone: 'neutral',
-    title: 'Set up a container engine',
+    title: 'Set up Nookat Engine',
     detail,
-    endpoint: null,
-    nextStep: 'Install Colima to run containers.',
+    endpoint,
+    nextStep: 'Install and start Nookat Engine to run containers.',
   };
 }
 

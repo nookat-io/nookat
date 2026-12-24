@@ -35,6 +35,11 @@ impl AppConfigV3 {
     pub fn choose_engine(&mut self, choice: EngineChoice) {
         self.engine.choice = Some(choice);
     }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub fn choose_engine_if_undecided(&mut self, choice: EngineChoice) {
+        self.engine.choice.get_or_insert(choice);
+    }
 }
 
 impl From<AppConfigV2> for AppConfigV3 {

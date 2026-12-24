@@ -15,6 +15,11 @@ pub enum EngineUnreachable {
         endpoint: String,
         failure: EndpointFailure,
     },
+    UnchosenEndpoint {
+        engine: String,
+        endpoint: String,
+        failure: EndpointFailure,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -51,6 +56,28 @@ mod tests {
                     "engine": "Docker Desktop",
                     "endpoint": "unix:///Users/me/.docker/run/docker.sock",
                     "failure": { "kind": "Failed", "error": "broken pipe" }
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn sends_an_endpoint_nobody_chose_with_the_fields_of_an_endpoint() {
+        assert_eq!(
+            serde_json::to_value(EngineStatus::Unreachable(
+                EngineUnreachable::UnchosenEndpoint {
+                    engine: "Docker Desktop".to_string(),
+                    endpoint: "unix:///Users/me/.docker/run/docker.sock".to_string(),
+                    failure: EndpointFailure::NothingThere,
+                }
+            ))
+            .expect("serializable status"),
+            json!({
+                "Unreachable": {
+                    "kind": "UnchosenEndpoint",
+                    "engine": "Docker Desktop",
+                    "endpoint": "unix:///Users/me/.docker/run/docker.sock",
+                    "failure": { "kind": "NothingThere" }
                 }
             })
         );

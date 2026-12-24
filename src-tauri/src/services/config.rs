@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "macos", test))]
+use crate::entities::EngineChoice;
 use crate::entities::{AppConfig, AppConfigV1, VersionedAppConfig};
 use chrono::Utc;
 use std::fs::{self, File};
@@ -181,6 +183,15 @@ fn change_config(
     Ok(unreadable_backup)
 }
 
+#[cfg(any(target_os = "macos", test))]
+#[instrument(skip_all)]
+pub fn store_engine_choice_if_undecided(path: &Path, choice: EngineChoice) -> Result<(), String> {
+    let unreadable_backup =
+        change_config(path, |config| config.choose_engine_if_undecided(choice))?;
+    remember_unreadable_backup(unreadable_backup);
+    Ok(())
+}
+
 fn serialize_config(config: &AppConfig) -> Result<String, String> {
     serde_json::to_string_pretty(&VersionedAppConfig::from(config.clone()))
         .map_err(|e| format!("Failed to serialize config: {}", e))
@@ -207,12 +218,15 @@ fn replace_config_file(path: &Path, content: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entities::{
-        EngineChoice, EngineSettings, Language, StartupSettings, TelemetrySettings, Theme,
-    };
+    use crate::entities::{EngineSettings, Language, StartupSettings, TelemetrySettings, Theme};
     use chrono::DateTime;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
     use std::thread;
     use std::time::{Duration, SystemTime};
+    use tracing::{Event, Level, Subscriber};
+    use tracing_subscriber::layer::{Context, SubscriberExt};
+    use tracing_subscriber::Layer;
 
     fn config_path_in(directory: &tempfile::TempDir) -> PathBuf {
         directory.path().join(".nookat").join("config.json")
@@ -600,5 +614,50 @@ mod tests {
         assert_eq!(config.theme, Theme::Dark);
         assert!(config.sidebar_collapsed);
         assert_eq!(stored_json(&path)["engine"]["choice"], "detected_engine");
+    }
+
+    #[test]
+    fn test_detected_engine_is_stored_only_while_the_choice_is_open() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_path_in(&home);
+        let store_detected_engine = || {
+            store_engine_choice_if_undecided(&path, EngineChoice::DetectedEngine).unwrap();
+            load_config(&path).unwrap().config.engine.choice
+        };
+
+        assert_eq!(store_detected_engine(), Some(EngineChoice::DetectedEngine));
+
+        change_config(&path, |config| {
+            config.choose_engine(EngineChoice::NookatEngine)
+        })
+        .unwrap();
+
+        assert_eq!(store_detected_engine(), Some(EngineChoice::NookatEngine));
+    }
+
+    #[derive(Clone, Default)]
+    struct ErrorEvents(Arc<AtomicUsize>);
+
+    impl<S: Subscriber> Layer<S> for ErrorEvents {
+        fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+            if *event.metadata().level() == Level::ERROR {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[test]
+    fn test_a_choice_that_cannot_be_stored_is_returned_without_an_error_event() {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(home.path().join(".nookat"), "a file instead of the folder").unwrap();
+        let errors = ErrorEvents::default();
+        let subscriber = tracing_subscriber::registry().with(errors.clone());
+
+        let stored = tracing::subscriber::with_default(subscriber, || {
+            store_engine_choice_if_undecided(&config_path_in(&home), EngineChoice::DetectedEngine)
+        });
+
+        assert!(stored.is_err());
+        assert_eq!(errors.0.load(Ordering::Relaxed), 0);
     }
 }

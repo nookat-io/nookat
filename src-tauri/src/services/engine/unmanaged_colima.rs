@@ -1,6 +1,6 @@
 use crate::entities::{
-    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineSetup, InstallationMethod,
-    TerminalSetup,
+    BinaryInstallPlan, ColimaVm, ColimaVmSettingsChanges, EngineChoice, EngineSetup,
+    InstallationMethod, TerminalSetup,
 };
 use crate::services::engine::{colima_unmanaged, InstalledColima};
 use crate::state::CurrentEngineSetup;
@@ -11,7 +11,23 @@ pub fn managed_colima_endpoint() -> Option<String> {
     None
 }
 
-pub fn chosen_nookat_engine_endpoint() -> Option<String> {
+pub fn engine_choice() -> Option<EngineChoice> {
+    Some(EngineChoice::DetectedEngine)
+}
+
+pub fn store_choice_if_undecided(_choice: EngineChoice) -> Result<(), String> {
+    colima_unmanaged()
+}
+
+pub fn user_has_colima_profile() -> bool {
+    false
+}
+
+pub fn are_nookat_engine_programs_installed() -> bool {
+    false
+}
+
+pub fn nookat_engine_endpoint() -> Option<String> {
     None
 }
 

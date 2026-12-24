@@ -9,8 +9,8 @@ use crate::services::binary_install::{
 };
 use crate::services::colima::{
     colima_docker_context_name, colima_home, colima_profile_name, docker_responds_on,
-    parse_current_docker_context, parse_profile_config, performance_warnings, ColimaProfileConfig,
-    ManagedColima, NookatEngine, PROFILE_ENV_VAR,
+    has_colima_profile, parse_current_docker_context, parse_profile_config, performance_warnings,
+    ColimaProfileConfig, ManagedColima, NookatEngine, PROFILE_ENV_VAR,
 };
 use crate::services::engine::{should_stop_vm, CommandProgress, InstalledColima};
 use crate::services::engine_setup::{start_setup, SetupOperations};
@@ -22,7 +22,7 @@ use crate::services::shell::{
 use crate::services::terminal_setup::{
     read_docker_in_terminal, remove_nookat_context, use_nookat_context,
 };
-use crate::services::{terminal_setup, ConfigService};
+use crate::services::{store_engine_choice_if_undecided, terminal_setup, ConfigService};
 use crate::state::{CurrentEngineSetup, SharedEngineState};
 use serde::Serialize;
 use std::future::Future;
@@ -49,6 +49,10 @@ fn home_dir() -> Result<PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "Could not determine home directory".to_string())
 }
 
+fn colima_home_of_the_user(home: &Path) -> PathBuf {
+    colima_home(home, |name| std::env::var(name).ok(), |dir| dir.exists())
+}
+
 fn managed_colima() -> Result<ManagedColima, String> {
     let home = home_dir()?;
     match ConfigService::get_config()?.engine.choice {
@@ -56,7 +60,7 @@ fn managed_colima() -> Result<ManagedColima, String> {
             Ok(ManagedColima::NookatEngine(NookatEngine::in_home(&home)))
         }
         Some(EngineChoice::DetectedEngine) | None => Ok(ManagedColima::OfTheUser {
-            home: colima_home(&home, |name| std::env::var(name).ok(), |dir| dir.exists()),
+            home: colima_home_of_the_user(&home),
             profile: colima_profile_name(std::env::var(PROFILE_ENV_VAR).ok().as_deref()),
         }),
     }
@@ -66,11 +70,25 @@ pub fn managed_colima_endpoint() -> Option<String> {
     managed_colima().ok().map(|colima| colima.docker_endpoint())
 }
 
-pub fn chosen_nookat_engine_endpoint() -> Option<String> {
-    managed_colima()
-        .ok()
-        .filter(|colima| matches!(colima, ManagedColima::NookatEngine(_)))
-        .map(|colima| colima.docker_endpoint())
+pub fn engine_choice() -> Option<EngineChoice> {
+    ConfigService::get_config().ok()?.engine.choice
+}
+
+pub fn store_choice_if_undecided(choice: EngineChoice) -> Result<(), String> {
+    store_engine_choice_if_undecided(&ConfigService::get_config_path()?, choice)
+}
+
+pub fn user_has_colima_profile() -> bool {
+    home_dir().is_ok_and(|home| has_colima_profile(&colima_home_of_the_user(&home)))
+}
+
+pub fn are_nookat_engine_programs_installed() -> bool {
+    home_dir().is_ok_and(|home| NookatEngine::in_home(&home).colima().is_file())
+}
+
+pub fn nookat_engine_endpoint() -> Option<String> {
+    let home = home_dir().ok()?;
+    Some(ManagedColima::NookatEngine(NookatEngine::in_home(&home)).docker_endpoint())
 }
 
 pub async fn installed_managed_colima(
