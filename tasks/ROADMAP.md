@@ -2,7 +2,7 @@
 
 This roadmap puts every task in `tasks/` into a release.
 A release ships every two weeks, and the timing of each one is set separately, so this file names only the release and its scope.
-Release numbers continue from v0.1.12, which shipped the notarized app, and the public launch takes v0.2.0.
+Release numbers continue from v0.1.13, which shipped the Nookat Engine on macOS, and the public launch takes v0.2.0.
 
 ## Direction
 
@@ -15,7 +15,8 @@ Before the launch, the first install has to work without friction, and Nookat ne
 ## How the order was chosen
 
 - Fix the first install before the launch: a notarized app, a Homebrew cask, an engine that installs itself, and errors that say what to do.
-- Decide before building: the model engine measurement comes before the Models page, and the conversations with developers come before the wedge.
+- Decide before building: the model engine was measured before the Models page, and the conversations with developers come before the wedge.
+- A release addresses macOS, Linux and Windows wherever the feature allows it, even if it takes longer.
 - Make the app look finished before the launch: confirmations that protect data, one colour system, denser lists and a clear Settings page.
 - After the launch, the developer's daily loop comes first: Compose, logs, proxies and registries, and what happens inside a container.
 - Then breadth: images, Linux, networks, data and security.
@@ -36,19 +37,18 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | Release | Theme | Tasks |
 | --- | --- | --- |
-| v0.1.13 | Nookat Engine | DIST-013, DIST-004 |
-| v0.1.14 | Models | MODEL-001, PERF-004 |
+| v0.1.14 | Models | MODEL-001 |
 | v0.1.15 | The wedge | the wedge (new task), TECH-002 |
-| v0.1.16 | Feels finished | UX-013 |
+| v0.1.16 | Feels finished | UX-013, PERF-004 |
 | v0.2.0 | Launch | TECH-003, UX-002, UX-003, UX-015 |
-| v0.2.1 | The Compose loop | DIST-007, ORCHESTRATION-001, MONITOR-004, DIST-017 |
+| v0.2.1 | The Compose loop | DIST-007, ORCHESTRATION-001, MONITOR-004, DIST-017, DIST-013 |
 | v0.2.2 | Proxies and private registries | ENGINE-006, ENGINE-004, ENGINE-005 |
 | v0.2.3 | Inside a container | MONITOR-001, MONITOR-003, DEBUG-001 |
 | v0.2.4 | At a glance | MONITOR-002, VOLUME-003, TRAY-005, TRAY-002, CLI-001 |
 | v0.2.5 | Change containers after creation | CONTAINER-007, CONTAINER-008, VOLUME-004, NETWORK-004 |
 | v0.2.6 | Reliable at scale | PERF-008, PERF-003, TECH-001 |
 | v0.2.7 | Build and publish images | IMAGE-005, IMAGE-006 |
-| v0.2.8 | Linux engine | DIST-015, DIST-006, LPAGE-001 |
+| v0.2.8 | Linux engine and app stores | DIST-015, DIST-006, DIST-004, LPAGE-001 |
 | v0.2.9 | How containers connect | NETWORK-007, ORCHESTRATION-003, NETWORK-005 |
 | v0.2.10 | Files and volume data | DEBUG-002, VOLUME-001 |
 | v0.2.11 | Know your images | SECURITY-002, SECURITY-008, SECURITY-001 |
@@ -62,9 +62,8 @@ Before the launch, the first install has to work without friction, and Nookat ne
 
 | What | Needed by |
 | --- | --- |
-| Fix the pass threshold, then run the #214 measurement: `colima model run` on `krunkit` against native Ollama, same model, same quantization, same Mac. | v0.1.13 and v0.1.14 |
+| Get a Linux computer with a GPU and a Windows computer with Docker Desktop for the checks before the tag, owned or rented. | v0.1.14 |
 | Hold ten conversations with developers who build LLM features locally, with the share that confirms the hypothesis set before the first one. | v0.1.15 |
-| Decide whether the Models page comes to Linux. | v0.2.8 |
 | Buy a Windows code-signing certificate or an Azure Trusted Signing account, and open a Partner Center account. | v0.2.16 |
 | Colima publishes a release with Windows binaries, which is outside our control. | v0.2.16 |
 
@@ -76,42 +75,21 @@ Write a task for each before its release starts.
 | Work | Release |
 | --- | --- |
 | Opt-in funnel events in Aptabase: app started, engine ready, model downloaded, first request served. | v0.1.14 |
-| The model reachable from any container under one stable host name, with no network setup; add it to MODEL-001. | v0.1.14 |
-| The default catalog: which small models are offered and where they come from; add it to MODEL-001. | v0.1.14 |
 | The wedge, whose leading hypothesis is that every model call from the app is visible. | v0.1.15 |
 | Models pinned per project, so a team runs the same model. | v0.2.1 |
 
-## v0.1.13 - Nookat Engine
-
-**Outcome:** On macOS the engine ships inside the DMG as the Nookat Engine.
-It installs without network access apart from the VM image, leaves `~/.colima`, `~/.ssh/config` and the user's Docker context alone, and gives the terminal `docker`, `docker compose` and `docker buildx` once the user agrees.
-
-- **[DIST-013](distribution/DIST-013-bundled-nookat-engine-macos.md)** Ship Colima inside Nookat as the built-in Nookat Engine on macOS.
-  It is the largest task in the roadmap, so the release carries only small tasks next to it.
-  The app is notarized, so every bundled Mach-O needs the Developer ID signature and the hardened runtime, and `limactl` keeps its virtualization entitlements.
-  The #214 measurement decides whether `krunkit` is bundled with the engine.
-  The cask in `nookat-io/homebrew-tap` already zaps all of `~/.nookat`, so make its `zap` stop the engine VM first, and give it a `sha256` per architecture if the DMG splits.
-- **[DIST-004](distribution/DIST-004-app-store-packaging-submission-macos.md)** Package and submit to the Mac App Store.
-  Answer its viability question and nothing more: a bundled VM engine rules out the App Store sandbox, so the expected outcome is to close the task with that reason.
-
-**Depends on:** the #214 measurement.
-
-**Runs alongside:** the ten conversations, which feed v0.1.15 and need no code.
-
 ## v0.1.14 - Models
 
-**Outcome:** On an Apple silicon Mac, a new user goes from install to a model answering a request from a container in a few minutes, without a terminal, checked on a clean macOS user account.
+**Outcome:** On macOS, Linux and Windows, a new user goes from install to a model answering a request from a container in a few minutes, without a terminal.
+The page is the same on all three.
 
 - **[MODEL-001](model/MODEL-001-models-page-local-llms.md)** Add a Models page to run local LLMs.
-  Build it on the engine the #214 measurement chose: `colima model` on `krunkit` if the VM path passed, or a native engine on the host (llama.cpp or MLX) if it did not.
-  In the second case, rewrite the task's scope before the release starts.
-  Add the stable host name and the default catalog from "Work with no task yet" to its scope.
-- **[PERF-004](perf/PERF-004-progress-cancellation-long-operations.md)** Show progress for long operations and let users cancel them.
-  Model pulls take several GB, so they follow the same progress and cancel pattern as image pulls, the wizard pull, bulk actions, prunes and the engine install.
+  The #214 measurement decided where the model runs: on the host with `llama-server` from llama.cpp, and not in the engine's VM.
+  It is a large task, so the release carries only small tasks next to it.
 - **New: funnel events.**
   `page_viewed` alone cannot tell a model user from a container user, and the launch needs to be measured from its first day.
 
-**Depends on:** v0.1.13.
+**Runs alongside:** the ten conversations, which feed v0.1.15 and need no code.
 
 ## v0.1.15 - The wedge
 
@@ -133,6 +111,7 @@ It installs without network access apart from the VM image, leaves `~/.colima`, 
 The design review in #341 found this gap and chose to keep the current layout.
 
 - **[UX-013](ux/UX-013-dense-list-pages.md)** Make the list pages dense enough for a working session.
+- **[PERF-004](perf/PERF-004-progress-cancellation-long-operations.md)** Show progress for bulk actions, prunes and the pull in the creation wizard, and let users cancel them.
 
 ## v0.2.0 - Launch
 
@@ -141,7 +120,7 @@ A visitor installs Nookat with one command, and the app feels finished to someon
 
 - **[TECH-003](tech/TECH-003-end-to-end-testing.md)** Test whole user flows end to end.
   Lock in the flows the launch depends on before tagging it.
-  Cover the flows its scope lists and add the Models page, which, like the engine setup, is macOS only and so runs against mocked IPC.
+  Cover the flows its scope lists and add the Models page, which runs against mocked IPC, because a real model is a download of more than a gigabyte.
 - **[UX-002](ux/UX-002-comprehensive-keyboard-shortcuts.md)** Add keyboard shortcuts.
   The app menu that lists them is where macOS users look first.
 - **[UX-003](ux/UX-003-accessibility-improvements.md)** Fix accessibility gaps.
@@ -155,7 +134,7 @@ A visitor installs Nookat with one command, and the app feels finished to someon
 - A comparison page on nookat.io with the same table.
 - While the launch is live, merge only fixes.
 
-**Depends on:** v0.1.13 to v0.1.16.
+**Depends on:** v0.1.14 to v0.1.16.
 
 ## v0.2.1 - The Compose loop
 
@@ -165,10 +144,11 @@ A visitor installs Nookat with one command, and the app feels finished to someon
   After the launch there are users to protect.
   Start with the updater and CI, and add Snap channels and Store flighting when those listings exist.
 - **[ORCHESTRATION-001](orchestration/ORCHESTRATION-001-docker-compose-service-management.md)** Manage Docker Compose projects.
-  Answer its open question with the Compose plugin that DIST-013 bundles, so behaviour stays identical to `docker compose`.
+  Answer its open question with the Compose plugin that the Nookat Engine installs, so behaviour stays identical to `docker compose`.
 - **[MONITOR-004](monitor/MONITOR-004-log-aggregation-filtering.md)** Follow, tail and combine container logs, including the combined view of a Compose project.
 - **[DIST-017](distribution/DIST-017-homebrew-official-cask.md)** Move the Homebrew cask into `homebrew/cask`, so `brew install --cask nookat` works without the tap.
   It waits on Homebrew's notability threshold, which the launch is the likeliest to clear, and it ships on its own as soon as that is met.
+- **[DIST-013](distribution/DIST-013-bundled-nookat-engine-macos.md)** Finish the Nookat Engine on macOS: `/var/run/docker.sock` for Testcontainers and IDEs, and an engine that starts and stops with Nookat.
 - **New: models pinned per project.**
   Decide the mechanism once the project view exists, for example Compose's top-level `models:` element.
 
@@ -179,7 +159,7 @@ A visitor installs Nookat with one command, and the app feels finished to someon
 - **[ENGINE-006](engine/ENGINE-006-registry-authentication.md)** Sign in to Docker Hub and other registries.
   It also lifts Docker Hub's anonymous pull limit, and IMAGE-006 needs it to push.
 - **[ENGINE-004](engine/ENGINE-004-docker-daemon-configuration-editor.md)** Edit the Docker daemon config of the engine VM.
-  Since DIST-013 it writes the profile Nookat owns, not `~/.colima`.
+  Since v0.1.13 it writes the profile Nookat owns, not `~/.colima`.
 - **[ENGINE-005](engine/ENGINE-005-proxy-server-configuration-interface.md)** Configure a proxy for the engine.
   It shares the `colima.yaml` writer with ENGINE-004, so it lands after it.
   Check that model pulls go through the proxy too.
@@ -205,7 +185,7 @@ A visitor installs Nookat with one command, and the app feels finished to someon
   The health and resource alerts need MONITOR-003 and MONITOR-001 from v0.2.3.
 - **[CLI-001](cli/CLI-001-nookat-command-and-local-api.md)** Make Nookat usable from a CLI and a local API.
   This release carries only the research and the design, and the implementation gets its own tasks after it.
-  The command uses the `~/.nookat/bin` directory that DIST-013 puts on the PATH.
+  The command uses the `~/.nookat/bin` directory that the Nookat Engine puts on the PATH.
 
 ## v0.2.5 - Change containers after creation
 
@@ -235,17 +215,16 @@ A visitor installs Nookat with one command, and the app feels finished to someon
 - **[IMAGE-006](image/IMAGE-006-image-tagging-versioning-system.md)** Tag and push images.
   It needs ENGINE-006 from v0.2.2 and the change detection from PERF-008 in v0.2.6.
 
-## v0.2.8 - Linux engine
+## v0.2.8 - Linux engine and app stores
 
 **Outcome:** A Linux user without Docker installs and runs the managed engine without root, and Nookat is in the Snap Store.
 
 - **[DIST-015](distribution/DIST-015-managed-colima-engine-linux.md)** Install and run Colima as the managed engine on Linux.
 - **[DIST-006](distribution/DIST-006-snap-craft-packaging-submission-ubuntu.md)** Package and submit to the Snap Store.
   Decide its confinement together with DIST-015, as both tasks ask.
+- **[DIST-004](distribution/DIST-004-app-store-packaging-submission-macos.md)** Package and submit to the Mac App Store.
 - **[LPAGE-001](landing-page/LPAGE-001-update-landing-page-appstore-msstore-snapstore.md)** Add app store badges to the landing page, starting with the Snap Store.
   The `brew` command for the Nookat tap is already on the site, and the Microsoft Store badge follows DIST-005.
-
-**Decision:** whether the Models page comes to Linux, using the launch data on Linux users.
 
 ## v0.2.9 - How containers connect
 
@@ -263,7 +242,7 @@ A visitor installs Nookat with one command, and the app feels finished to someon
 
 - **[DEBUG-002](debug/DEBUG-002-file-browser-containers-volumes.md)** Browse files in containers and volumes.
 - **[VOLUME-001](volume/VOLUME-001-volume-backup-restore-functionality.md)** Back up, restore and migrate volumes.
-  Migration also lets users move the data they left in their old Colima profile into the Nookat Engine from DIST-013.
+  Migration also lets users move the data they left in their old Colima profile into the Nookat Engine.
 
 Both reach a volume through a short-lived helper container, so build it once.
 
@@ -292,7 +271,7 @@ Both reach a volume through a short-lived helper container, so build it once.
 **Outcome:** On Apple silicon with macOS 26, Nookat runs on Apple container through socktainer, says plainly what that engine cannot do, and switches between engines without a restart.
 
 - **[ENGINE-009](engine/ENGINE-009-apple-container-engine.md)** Support Apple container as an additional engine on macOS.
-  It sits late on purpose: Apple container and socktainer are both under heavy development, and the engine picker builds on the Nookat Engine from DIST-013.
+  It sits late on purpose: Apple container and socktainer are both under heavy development, and the engine picker builds on the Nookat Engine.
 
 ## v0.2.14 - Languages
 
