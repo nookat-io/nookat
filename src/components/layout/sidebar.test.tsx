@@ -1,9 +1,22 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
+import type { Update } from '@tauri-apps/plugin-updater';
 import { Profiler } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppConfig, Language, Theme } from '../../types/config';
+
+const updater = vi.hoisted(() => ({ check: vi.fn() }));
+vi.mock('@tauri-apps/plugin-updater', () => updater);
+
+const toast = vi.hoisted(() => ({
+  success: vi.fn(),
+  info: vi.fn(),
+  error: vi.fn(),
+}));
+vi.mock('sonner', () => ({ toast }));
+
+const availableUpdate = { version: '1.2.3' } as Update;
 
 function savedConfig(sidebarCollapsed: boolean): AppConfig {
   return {
@@ -41,22 +54,39 @@ async function sidebarWithSavedConfig(
         saved.push(sidebarCollapsed);
         return saveSidebar(sidebarCollapsed);
       }
+      case 'update_last_update_check':
+        return null;
       default:
         throw new Error(`Unexpected command ${cmd}`);
     }
   });
   vi.resetModules();
-  const [{ Sidebar }, { MemoryRouter }, { ConfigService }] = await Promise.all([
+  const [
+    { Sidebar },
+    { MemoryRouter, useLocation },
+    { ConfigService },
+    { UpdaterProvider },
+  ] = await Promise.all([
     import('./sidebar'),
     import('react-router-dom'),
     import('../../lib/config'),
+    import('../../lib/updater-provider'),
   ]);
+
+  function CurrentPath() {
+    const { pathname, search } = useLocation();
+    return <output aria-label="path">{pathname + search}</output>;
+  }
+
   const renderSidebar = (onCommit?: () => void) =>
     render(
       <MemoryRouter>
-        <Profiler id="sidebar" onRender={() => onCommit?.()}>
-          <Sidebar />
-        </Profiler>
+        <UpdaterProvider>
+          <Profiler id="sidebar" onRender={() => onCommit?.()}>
+            <Sidebar />
+          </Profiler>
+          <CurrentPath />
+        </UpdaterProvider>
       </MemoryRouter>
     );
   return { renderSidebar, configService: ConfigService.getInstance(), saved };
@@ -65,7 +95,88 @@ async function sidebarWithSavedConfig(
 const toggleButton = () =>
   screen.getByRole('button', { name: /(Expand|Collapse) sidebar/ });
 
+function withAutomaticUpdateChecks(config: AppConfig): AppConfig {
+  return {
+    ...config,
+    startup: { ...config.startup, check_for_updates: true },
+  };
+}
+
 describe('Sidebar', () => {
+  beforeEach(() => {
+    updater.check.mockReset();
+    toast.success.mockClear();
+    localStorage.clear();
+  });
+
+  it('shows an update found by the automatic check on every page and without a toast', async () => {
+    updater.check.mockResolvedValue(availableUpdate);
+    const user = userEvent.setup();
+    const { renderSidebar } = await sidebarWithSavedConfig(
+      withAutomaticUpdateChecks(savedConfig(false))
+    );
+    renderSidebar();
+    await screen.findByText('Nookat 1.2.3 is available');
+
+    for (const page of [
+      'Images',
+      'Volumes',
+      'Networks',
+      'Settings',
+      'Containers',
+    ]) {
+      await user.click(screen.getByRole('link', { name: page }));
+      expect(screen.getByText('Nookat 1.2.3 is available')).toBeVisible();
+    }
+
+    expect(updater.check).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('shows an update as one icon button that opens the general settings when it is collapsed', async () => {
+    updater.check.mockResolvedValue(availableUpdate);
+    const user = userEvent.setup();
+    const { renderSidebar } = await sidebarWithSavedConfig(
+      withAutomaticUpdateChecks(savedConfig(true))
+    );
+    renderSidebar();
+
+    const update = await screen.findByRole('button', {
+      name: 'Nookat 1.2.3 is available',
+    });
+    expect(update).toHaveAttribute('title', 'Nookat 1.2.3 is available');
+    expect(
+      screen.queryByRole('button', { name: 'Install Update' })
+    ).not.toBeInTheDocument();
+
+    await user.click(update);
+
+    expect(screen.getByLabelText('path')).toHaveTextContent(
+      '/settings?tab=general'
+    );
+  });
+
+  it('keeps a hidden update hidden when it is collapsed', async () => {
+    updater.check.mockResolvedValue(availableUpdate);
+    const user = userEvent.setup();
+    const { renderSidebar } = await sidebarWithSavedConfig(
+      withAutomaticUpdateChecks(savedConfig(false))
+    );
+    renderSidebar();
+    await user.click(
+      await screen.findByRole('button', { name: 'Hide this update' })
+    );
+
+    await user.click(toggleButton());
+
+    await waitFor(() =>
+      expect(toggleButton()).toHaveAccessibleName('Expand sidebar')
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Nookat 1.2.3 is available' })
+    ).not.toBeInTheDocument();
+  });
+
   it('opens collapsed when the saved config says so', async () => {
     const { renderSidebar } = await sidebarWithSavedConfig(savedConfig(true));
 

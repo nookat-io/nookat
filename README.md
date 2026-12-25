@@ -104,9 +104,10 @@ The zap leaves the Colima VM in `~/.colima` alone, because a Colima you installe
 
 Nookat gets new versions through the signed Tauri updater.
 **Check for updates** in **Settings > General** is off on a fresh install, so Nookat does not look for new versions until you turn it on.
-With it on, Nookat checks once a day, retries every hour after a failed check, and announces a new version.
+With it on, Nookat checks at every start and every four hours while it runs, and tries again an hour after a failed check.
+A new version shows in the sidebar until you install or hide it.
 **Check Now** checks once on demand.
-**Install Update** in **Settings > General** downloads and installs the new version, then restarts Nookat.
+**Install Update** in the sidebar or in **Settings > General** downloads and installs the new version, then restarts Nookat.
 
 ## Development Setup
 

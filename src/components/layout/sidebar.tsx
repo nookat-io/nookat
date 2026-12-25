@@ -5,6 +5,7 @@ import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { useConfig } from '../../hooks/use-config';
 import { NAVIGATION } from './navigation';
+import { UpdateNotice } from './update-notice';
 
 export function Sidebar() {
   const { config, updateSidebarCollapsed } = useConfig();
@@ -92,6 +93,8 @@ export function Sidebar() {
           );
         })}
       </nav>
+
+      <UpdateNotice collapsed={collapsed} />
     </div>
   );
 }

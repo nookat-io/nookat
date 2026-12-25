@@ -112,21 +112,25 @@ describe('GeneralSettings', () => {
     toast.error.mockClear();
   });
 
-  it('does not check for updates, toast or save the config when the settings open', async () => {
+  it('does not check for updates again, toast or save the config when the settings open', async () => {
+    updater.check.mockResolvedValue(null);
     const { lastCheckRecords, showSettings } = await renderGeneralSettings({
       startup: { check_for_updates: true, last_update_check: minutesAgo(1) },
     });
     await screen.findByRole('switch', { name: 'Check for updates' });
+    await screen.findByRole('button', { name: 'Check Now' });
+    expect(updater.check).toHaveBeenCalledTimes(1);
+    expect(lastCheckRecords).toHaveBeenCalledTimes(1);
 
     showSettings(false);
     showSettings(true);
     await screen.findByRole('switch', { name: 'Check for updates' });
 
-    expect(updater.check).not.toHaveBeenCalled();
+    expect(updater.check).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.info).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
-    expect(lastCheckRecords).not.toHaveBeenCalled();
+    expect(lastCheckRecords).toHaveBeenCalledTimes(1);
   });
 
   it('shows an update found at startup with its Install Update button', async () => {
