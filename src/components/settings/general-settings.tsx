@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Switch } from '../ui/switch';
 import { Button } from '../ui/button';
-import { Progress } from '../ui/progress';
 import { Callout } from '../ui/callout';
+import {
+  InstallUpdateButton,
+  UpdateInstallationStatus,
+} from '../common/update-installation';
 import { useConfig } from '../../hooks/use-config';
 import { useUpdater } from '../../hooks/use-updater';
 import { TelemetrySettings } from '../../types/config';
@@ -21,9 +24,6 @@ const TELEMETRY_SETTING_NAMES: Record<keyof TelemetrySettings, string> = {
   error_reporting: 'Crash reporting',
 };
 
-const megabytes = (bytes: number) =>
-  Math.round((bytes / 1024 / 1024) * 100) / 100;
-
 export function GeneralSettings() {
   const {
     config,
@@ -32,17 +32,8 @@ export function GeneralSettings() {
     updateTelemetrySettings,
     updateStartupSettings,
   } = useConfig();
-  const {
-    isChecking,
-    updateAvailable,
-    currentUpdate,
-    checkForUpdates,
-    downloadAndInstall,
-    isBusy,
-    isDownloading,
-    isInstalling,
-    progress,
-  } = useUpdater();
+  const { isChecking, updateAvailable, currentUpdate, checkForUpdates } =
+    useUpdater();
   const [saving, setSaving] = useState(false);
 
   const currentVersion = import.meta.env.VITE_APP_VERSION || 'unknown';
@@ -191,33 +182,10 @@ export function GeneralSettings() {
             <SettingsRow
               label={`Nookat ${currentUpdate.version} is available`}
               description={
-                isDownloading && progress ? (
-                  <div className="mt-1 w-64 space-y-1.5">
-                    <Progress value={progress.percentage} className="h-1.5" />
-                    <p className="text-xs tabular-nums">
-                      {megabytes(progress.downloaded)} MB of{' '}
-                      {megabytes(progress.total)} MB
-                    </p>
-                  </div>
-                ) : isInstalling ? (
-                  'Installing the update...'
-                ) : (
-                  'Nookat restarts to finish the update'
-                )
+                <UpdateInstallationStatus progressClassName="mt-1 w-64" />
               }
             >
-              <Button
-                size="sm"
-                onClick={downloadAndInstall}
-                disabled={isBusy || saving}
-              >
-                <Download className="h-4 w-4 mr-2" aria-hidden="true" />
-                {isDownloading
-                  ? 'Downloading...'
-                  : isInstalling
-                    ? 'Installing...'
-                    : 'Install Update'}
-              </Button>
+              <InstallUpdateButton disabled={saving} />
             </SettingsRow>
           )}
           <SettingsRow

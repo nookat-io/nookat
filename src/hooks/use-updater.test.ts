@@ -167,14 +167,14 @@ describe('useUpdater', () => {
     expect(result.current.hasUpdate).toBe(false);
   });
 
-  it('announces an update found by the automatic check', async () => {
+  it('offers an update found by the automatic check without a toast', async () => {
     updater.check.mockResolvedValueOnce(availableUpdate);
     mockBackend(true);
     const { result } = await renderUpdater();
 
     await waitFor(() => expect(result.current.hasUpdate).toBe(true));
 
-    expect(toast.success).toHaveBeenCalledWith('Update available: v1.2.3');
+    expect(toast.success).not.toHaveBeenCalled();
     expect(result.current.currentUpdate).toEqual({
       version: '1.2.3',
       date: '2026-11-01',
@@ -255,7 +255,7 @@ describe('useUpdater', () => {
     expect(result.current.isBusy).toBe(false);
   });
 
-  it('reports an update found by Check Now even when it was announced already', async () => {
+  it('reports an update found by Check Now even when the automatic check found it already', async () => {
     updater.check.mockResolvedValue(availableUpdate);
     mockBackend(true);
     const { result } = await renderUpdater();
@@ -263,7 +263,26 @@ describe('useUpdater', () => {
 
     await act(async () => result.current.checkForUpdates());
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    expect(toast.success).toHaveBeenCalledWith('Update available: v1.2.3');
+  });
+
+  it('starts one download when the installation is requested twice', async () => {
+    mockBackend(false);
+    const update = installableUpdate(async () => {});
+    updater.check.mockResolvedValueOnce(update);
+    const { result } = await renderUpdater();
+    await act(async () => result.current.checkForUpdates());
+    await waitFor(() => expect(result.current.hasUpdate).toBe(true));
+
+    await act(async () => {
+      await Promise.all([
+        result.current.downloadAndInstall(),
+        result.current.downloadAndInstall(),
+      ]);
+    });
+
+    expect(update.downloadAndInstall).toHaveBeenCalledTimes(1);
   });
 
   it('shows the error of a failed manual check', async () => {

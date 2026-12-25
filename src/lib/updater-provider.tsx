@@ -12,30 +12,15 @@ import {
 } from '../contexts/updater-context';
 
 const AUTOMATIC_CHECK_RETRY_MS = 60 * 60 * 1000;
-const AUTOMATIC_CHECK_INTERVAL_MS = 24 * AUTOMATIC_CHECK_RETRY_MS;
+const AUTOMATIC_CHECK_INTERVAL_MS = 4 * AUTOMATIC_CHECK_RETRY_MS;
 const AUTOMATIC_CHECK_EVALUATION_MS = 60 * 1000;
+const CHECK_FAILED = 'Failed to check for updates';
 
-type CheckOutcomesToAnnounce = 'every-outcome' | 'available-update-only';
-
-function isAutomaticCheckDue(
-  config: AppConfig | null,
-  lastAutomaticAttemptAt: number | null,
-  now: number
-) {
-  if (!config?.startup.check_for_updates) {
-    return false;
+function firstAutomaticCheckAt({ startup }: AppConfig) {
+  if (startup.check_for_updates || !startup.last_update_check) {
+    return 0;
   }
-  if (
-    lastAutomaticAttemptAt !== null &&
-    now - lastAutomaticAttemptAt < AUTOMATIC_CHECK_RETRY_MS
-  ) {
-    return false;
-  }
-  const lastSuccessfulCheck = config.startup.last_update_check;
-  return (
-    !lastSuccessfulCheck ||
-    now - Date.parse(lastSuccessfulCheck) >= AUTOMATIC_CHECK_INTERVAL_MS
-  );
+  return Date.parse(startup.last_update_check) + AUTOMATIC_CHECK_INTERVAL_MS;
 }
 
 async function restartToRunInstalledUpdate() {
@@ -60,8 +45,8 @@ export function UpdaterProvider({ children }: { children: React.ReactNode }) {
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [updateInstance, setUpdateInstance] = useState<Update | null>(null);
-  const lastAutomaticAttemptAt = useRef<number | null>(null);
-  const announcedVersions = useRef(new Set<string>());
+  const nextAutomaticCheckAt = useRef<number | null>(null);
+  const installationRunning = useRef(false);
 
   const recordLastCheck = useCallback(async () => {
     try {
@@ -71,57 +56,56 @@ export function UpdaterProvider({ children }: { children: React.ReactNode }) {
     }
   }, [updateLastUpdateCheck]);
 
-  const announceUpdate = useCallback(
-    (version: string, announce: CheckOutcomesToAnnounce) => {
-      const alreadyAnnounced = announcedVersions.current.has(version);
-      announcedVersions.current.add(version);
-      if (announce === 'every-outcome' || !alreadyAnnounced) {
-        toast.success(`Update available: v${version}`);
-      }
-    },
-    []
-  );
-
-  const runCheck = useCallback(
-    async (announce: CheckOutcomesToAnnounce) => {
-      setPendingCheckCount(count => count + 1);
-      try {
-        const update = await check();
-        setError(null);
-        setUpdateAvailable(update !== null);
-        setUpdateInstance(update);
-        setCurrentUpdate(
-          update && {
-            version: update.version,
-            date: update.date,
-            body: update.body,
-            pubDate: undefined,
-          }
-        );
-
-        if (update) {
-          announceUpdate(update.version, announce);
-        } else if (announce === 'every-outcome') {
-          toast.info('No updates available');
+  const runCheck = useCallback(async () => {
+    setPendingCheckCount(count => count + 1);
+    try {
+      const update = await check();
+      nextAutomaticCheckAt.current = Date.now() + AUTOMATIC_CHECK_INTERVAL_MS;
+      setError(null);
+      setUpdateAvailable(update !== null);
+      setUpdateInstance(update);
+      setCurrentUpdate(
+        update && {
+          version: update.version,
+          date: update.date,
+          body: update.body,
+          pubDate: undefined,
         }
+      );
+      await recordLastCheck();
+      return update;
+    } catch (err) {
+      console.error('Failed to check for updates:', err);
+      setError(errorMessage(err, CHECK_FAILED));
+      throw err;
+    } finally {
+      setPendingCheckCount(count => count - 1);
+    }
+  }, [recordLastCheck]);
 
-        await recordLastCheck();
-      } catch (err) {
-        console.error('Failed to check for updates:', err);
-        const message = errorMessage(err, 'Failed to check for updates');
-        setError(message);
-        if (announce === 'every-outcome') {
-          toast.error(message);
-        }
-      } finally {
-        setPendingCheckCount(count => count - 1);
+  const checkNow = useCallback(async () => {
+    try {
+      const update = await runCheck();
+      if (update) {
+        toast.success(`Update available: v${update.version}`);
+      } else {
+        toast.info('No updates available');
       }
-    },
-    [announceUpdate, recordLastCheck]
-  );
+    } catch (err) {
+      toast.error(errorMessage(err, CHECK_FAILED));
+    }
+  }, [runCheck]);
 
   const checkForUpdates = useCallback(() => {
-    void runCheck('every-outcome');
+    void checkNow();
+  }, [checkNow]);
+
+  const checkAutomatically = useCallback(async () => {
+    const scheduleRetry = () => {
+      nextAutomaticCheckAt.current = Date.now() + AUTOMATIC_CHECK_RETRY_MS;
+    };
+    scheduleRetry();
+    await runCheck().catch(scheduleRetry);
   }, [runCheck]);
 
   const downloadAndInstall = useCallback(async () => {
@@ -129,7 +113,11 @@ export function UpdaterProvider({ children }: { children: React.ReactNode }) {
       toast.error('No update available to install');
       return;
     }
+    if (installationRunning.current) {
+      return;
+    }
 
+    installationRunning.current = true;
     setIsDownloading(true);
     setError(null);
 
@@ -187,32 +175,35 @@ export function UpdaterProvider({ children }: { children: React.ReactNode }) {
       setIsDownloading(false);
       setIsInstalling(false);
       setProgress(null);
+    } finally {
+      installationRunning.current = false;
     }
   }, [currentUpdate, updateInstance]);
 
   const latestConfig = useRef(config);
-  const latestRunCheck = useRef(runCheck);
+  const latestCheckAutomatically = useRef(checkAutomatically);
 
   const runAutomaticCheckIfDue = useCallback(() => {
-    const now = Date.now();
-    if (
-      !isAutomaticCheckDue(
-        latestConfig.current,
-        lastAutomaticAttemptAt.current,
-        now
-      )
-    ) {
+    if (!latestConfig.current) {
       return;
     }
-    lastAutomaticAttemptAt.current = now;
-    void latestRunCheck.current('available-update-only');
+    nextAutomaticCheckAt.current ??= firstAutomaticCheckAt(
+      latestConfig.current
+    );
+    if (
+      latestConfig.current.startup.check_for_updates &&
+      !installationRunning.current &&
+      Date.now() >= nextAutomaticCheckAt.current
+    ) {
+      void latestCheckAutomatically.current();
+    }
   }, []);
 
   useEffect(() => {
     latestConfig.current = config;
-    latestRunCheck.current = runCheck;
+    latestCheckAutomatically.current = checkAutomatically;
     runAutomaticCheckIfDue();
-  }, [config, runCheck, runAutomaticCheckIfDue]);
+  }, [config, checkAutomatically, runAutomaticCheckIfDue]);
 
   useEffect(() => {
     const interval = setInterval(

@@ -3,7 +3,7 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import type { Update } from '@tauri-apps/plugin-updater';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppConfig, Language, Theme } from '../types/config';
+import { AppConfig, Language, StartupSettings, Theme } from '../types/config';
 
 const updater = vi.hoisted(() => ({ check: vi.fn() }));
 vi.mock('@tauri-apps/plugin-updater', () => updater);
@@ -28,7 +28,10 @@ function hoursAgo(hours: number) {
   return new Date(Date.now() - hours * HOUR_MS).toISOString();
 }
 
-function configWithLastCheck(lastUpdateCheck: string | undefined): AppConfig {
+function configWithLastCheck(
+  lastUpdateCheck: string | undefined,
+  checksAutomatically = true
+): AppConfig {
   return {
     theme: Theme.Dark,
     language: Language.English,
@@ -36,7 +39,7 @@ function configWithLastCheck(lastUpdateCheck: string | undefined): AppConfig {
     startup: {
       start_on_system_startup: false,
       minimize_to_tray: true,
-      check_for_updates: true,
+      check_for_updates: checksAutomatically,
       auto_update_settings: false,
       last_update_check: lastUpdateCheck,
     },
@@ -49,10 +52,13 @@ function configWithLastCheck(lastUpdateCheck: string | undefined): AppConfig {
   };
 }
 
-function mockBackend(lastUpdateCheck: string | undefined) {
-  let config = configWithLastCheck(lastUpdateCheck);
+function mockBackend(
+  lastUpdateCheck: string | undefined,
+  { checksAutomatically = true } = {}
+) {
+  let config = configWithLastCheck(lastUpdateCheck, checksAutomatically);
   const lastCheckRecords = vi.fn();
-  mockIPC(cmd => {
+  mockIPC((cmd, args) => {
     switch (cmd) {
       case 'get_config':
         return config;
@@ -66,6 +72,11 @@ function mockBackend(lastUpdateCheck: string | undefined) {
           },
         };
         return null;
+      case 'update_startup_settings': {
+        const { settings } = args as { settings: StartupSettings };
+        config = { ...config, startup: settings };
+        return null;
+      }
       case 'update_sidebar_collapsed':
         return null;
       case 'plugin:autostart|is_enabled':
@@ -75,6 +86,11 @@ function mockBackend(lastUpdateCheck: string | undefined) {
     }
   });
   return { lastCheckRecords };
+}
+
+async function click(name: string) {
+  fireEvent.click(screen.getByRole('button', { name }));
+  await settle();
 }
 
 const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
@@ -89,8 +105,14 @@ async function renderProvider({ reactStrictMode = false } = {}) {
   const { ConfigService } = await import('./config');
 
   function FoundUpdate() {
-    const { currentUpdate } = useUpdater();
-    return <p>{currentUpdate ? currentUpdate.version : 'No update'}</p>;
+    const { currentUpdate, checkForUpdates, downloadAndInstall } = useUpdater();
+    return (
+      <>
+        <p>{currentUpdate ? currentUpdate.version : 'No update'}</p>
+        <button onClick={checkForUpdates}>Check Now</button>
+        <button onClick={downloadAndInstall}>Install Update</button>
+      </>
+    );
   }
 
   render(
@@ -104,6 +126,15 @@ async function renderProvider({ reactStrictMode = false } = {}) {
   return {
     collapseSidebar: () =>
       act(() => ConfigService.getInstance().updateSidebarCollapsed(true)),
+    switchAutomaticChecksOn: () =>
+      act(async () => {
+        const configService = ConfigService.getInstance();
+        const { startup } = await configService.loadConfig();
+        await configService.updateStartupSettings({
+          ...startup,
+          check_for_updates: true,
+        });
+      }),
   };
 }
 
@@ -148,9 +179,9 @@ describe('UpdaterProvider', () => {
     vi.useRealTimers();
   });
 
-  it('checks for updates at startup when the last check is more than a day old', async () => {
+  it('checks for updates once at startup even when the last check was a minute ago', async () => {
     updater.check.mockResolvedValue(null);
-    const { lastCheckRecords } = mockBackend(hoursAgo(25));
+    const { lastCheckRecords } = mockBackend(hoursAgo(1 / 60));
 
     await renderProvider();
 
@@ -160,7 +191,7 @@ describe('UpdaterProvider', () => {
 
   it('checks only once at startup under StrictMode', async () => {
     updater.check.mockResolvedValue(null);
-    mockBackend(hoursAgo(25));
+    mockBackend(hoursAgo(1 / 60));
 
     await renderProvider({ reactStrictMode: true });
 
@@ -176,44 +207,72 @@ describe('UpdaterProvider', () => {
     expect(updater.check).toHaveBeenCalledTimes(1);
   });
 
-  it('waits until a day has passed since the last check before checking again', async () => {
-    updater.check.mockResolvedValue(null);
-    mockBackend(hoursAgo(1));
-
-    await renderProvider();
-    expect(updater.check).not.toHaveBeenCalled();
-
-    await passHours(22);
-    expect(updater.check).not.toHaveBeenCalled();
-
-    await passHours(1);
-    expect(updater.check).toHaveBeenCalledTimes(1);
-  });
-
-  it('checks again a day after its own successful check while it keeps running', async () => {
+  it('checks again four hours after its own successful check and not before', async () => {
     updater.check.mockResolvedValue(null);
     const { lastCheckRecords } = mockBackend(undefined);
 
     await renderProvider();
-    await passHours(23);
+    await passHours(4 - 1 / 60);
     expect(updater.check).toHaveBeenCalledTimes(1);
 
-    await passHours(1);
+    await passHours(1 / 60);
     expect(updater.check).toHaveBeenCalledTimes(2);
     expect(lastCheckRecords).toHaveBeenCalledTimes(2);
   });
 
-  it('announces an update found by automatic checks once per version', async () => {
+  it('counts the four hours from Check Now when that was the last successful check', async () => {
+    updater.check.mockResolvedValue(null);
+    mockBackend(undefined);
+
+    await renderProvider();
+    await passHours(3);
+    await click('Check Now');
+    expect(updater.check).toHaveBeenCalledTimes(2);
+
+    await passHours(4 - 1 / 60);
+    expect(updater.check).toHaveBeenCalledTimes(2);
+
+    await passHours(1 / 60);
+    expect(updater.check).toHaveBeenCalledTimes(3);
+  });
+
+  it('offers an update found by automatic checks without a toast', async () => {
     updater.check.mockResolvedValue(availableUpdate);
     mockBackend(hoursAgo(25));
 
     await renderProvider();
-    await passHours(24);
+    await passHours(4);
 
     expect(updater.check).toHaveBeenCalledTimes(2);
-    expect(toast.success).toHaveBeenCalledTimes(1);
-    expect(toast.success).toHaveBeenCalledWith('Update available: v1.2.3');
+    expect(toast.success).not.toHaveBeenCalled();
     expect(screen.getByText('1.2.3')).toBeInTheDocument();
+  });
+
+  it('does not check on its own while an update is being installed', async () => {
+    updater.check.mockResolvedValue({
+      ...availableUpdate,
+      downloadAndInstall: () => new Promise(() => {}),
+    });
+    mockBackend(undefined);
+
+    await renderProvider();
+    await click('Install Update');
+    await passHours(5);
+
+    expect(updater.check).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for four hours since the last check when automatic checks are switched on later', async () => {
+    updater.check.mockResolvedValue(null);
+    mockBackend(hoursAgo(1), { checksAutomatically: false });
+
+    const { switchAutomaticChecksOn } = await renderProvider();
+    await switchAutomaticChecksOn();
+    await passHours(3 - 1 / 60);
+    expect(updater.check).not.toHaveBeenCalled();
+
+    await passHours(1 / 60);
+    expect(updater.check).toHaveBeenCalledTimes(1);
   });
 
   it('retries a failed automatic check an hour later without telling the user', async () => {
@@ -225,12 +284,13 @@ describe('UpdaterProvider', () => {
     await renderProvider();
     expect(updater.check).toHaveBeenCalledTimes(1);
     expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByText('No update')).toBeInTheDocument();
     expect(lastCheckRecords).not.toHaveBeenCalled();
 
-    await passHours(0.5);
+    await passHours(59 / 60);
     expect(updater.check).toHaveBeenCalledTimes(1);
 
-    await passHours(0.5);
+    await passHours(1 / 60);
     expect(updater.check).toHaveBeenCalledTimes(2);
     expect(toast.error).not.toHaveBeenCalled();
     expect(lastCheckRecords).toHaveBeenCalledTimes(1);
@@ -253,14 +313,14 @@ describe('UpdaterProvider', () => {
     expect(updater.check).toHaveBeenCalledTimes(2);
   });
 
-  it('checks again a day after its successful check when the config changes in between', async () => {
+  it('checks again four hours after its successful check when the config changes in between', async () => {
     updater.check.mockResolvedValue(null);
     mockBackend(hoursAgo(25));
 
     const { collapseSidebar } = await renderProvider();
     expect(updater.check).toHaveBeenCalledTimes(1);
 
-    await passHours(23.5);
+    await passHours(3.5);
     await collapseSidebar();
     expect(updater.check).toHaveBeenCalledTimes(1);
 
@@ -268,24 +328,20 @@ describe('UpdaterProvider', () => {
     expect(updater.check).toHaveBeenCalledTimes(2);
   });
 
-  it('does not check on its own when automatic checks are off', async () => {
-    const config = {
-      ...configWithLastCheck(undefined),
-      startup: {
-        ...configWithLastCheck(undefined).startup,
-        check_for_updates: false,
-      },
-    };
-    mockIPC(cmd => {
-      if (cmd === 'get_config') return config;
-      if (cmd === 'plugin:autostart|is_enabled') return false;
-      throw new Error(`Unexpected command ${cmd}`);
-    });
+  it('checks only on demand when automatic checks are off', async () => {
+    updater.check.mockResolvedValue(availableUpdate);
+    mockBackend(undefined, { checksAutomatically: false });
 
     await renderProvider();
-    await passHours(48);
-
+    await passHours(24);
     expect(updater.check).not.toHaveBeenCalled();
+
+    await click('Check Now');
+    await passHours(24);
+
+    expect(updater.check).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith('Update available: v1.2.3');
+    expect(screen.getByText('1.2.3')).toBeInTheDocument();
   });
 
   it('navigates while the update check has not answered yet', async () => {
@@ -303,7 +359,7 @@ describe('UpdaterProvider', () => {
 
   it('navigates while a manual update check has not answered yet', async () => {
     updater.check.mockReturnValue(new Promise(() => {}));
-    mockBackend(hoursAgo(1));
+    mockBackend(hoursAgo(1), { checksAutomatically: false });
 
     await renderProviderAroundRoutes();
     expect(updater.check).not.toHaveBeenCalled();
